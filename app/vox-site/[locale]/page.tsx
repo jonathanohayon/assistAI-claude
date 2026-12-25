@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { signUpPath } from "@/lib/auth/sign-in-path";
 import { tryDemo } from "@/lib/demo-agent/public";
 import { publishedDemo } from "@/lib/demo-agent/published";
+import { voxTestCardTitle } from "@/components/vox/test-card-title";
 import { voxMicTestEnabled } from "@/lib/live-test/voice-test";
 import { voiceTryEnabled } from "@/lib/voice-try/handler";
 import { VOICE_TRY_LOCALES } from "@/lib/voice-try/policy";
@@ -73,7 +74,7 @@ export default async function VoxHome({ params }: { params: Promise<{ locale: st
       locale={locale}
       sampleAgent={VOX_SAMPLE_AGENT_LIVE}
       demo={tryDemo(published, locale)}
-      voiceWay={micTest ? { signupHref: signUpPath("vox", locale), micLabel: t("account.voiceStyle.mic.idle") } : undefined}
+      voiceWay={micTest ? { signupHref: signUpPath("vox", locale), micLabel: voxTestCardTitle(locale) } : undefined}
       voiceTry={voiceTry ? { signupHref: signUpPath("vox", locale) } : undefined}
     />
   );

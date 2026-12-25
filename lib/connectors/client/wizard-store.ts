@@ -57,7 +57,7 @@ import {
   type ProposeRefusal,
   type UpdateBody,
 } from "./wizard-requests";
-import { wizardUrlProblem, type WizardUrlProblem } from "./wizard-url";
+import { refusedAddress, wizardUrlProblem, type RefusedAddress } from "./wizard-url";
 
 /** Claim tries in all while the server says a twin claim is still buying. */
 export const CLAIM_IN_PROGRESS_TRIES = 3;
@@ -70,7 +70,7 @@ export type WizardDraft = { name: string; url: string; mode: ConnectorMode; voic
 /** A problem on step 1, by field: the client check, or the server's refusal. */
 export type DetailsProblem =
   | { field: "name"; reason: "empty" | "too_long" }
-  | { field: "url"; reason: WizardUrlProblem | "unsafe" }
+  | { field: "url"; reason: RefusedAddress }
   | { field: "voice"; reason: "invalid" }
   | { field: "form"; reason: CreateRefusal };
 
@@ -241,8 +241,8 @@ export function updateBodyOf(saved: CreateBody, d: WizardDraft, initialVoiceId =
   return Object.keys(body).length ? body : null;
 }
 
-const formProblem = (refused: CreateRefusal, fields: string[]): DetailsProblem => {
-  if (refused === "unsafe_url") return { field: "url", reason: "unsafe" };
+const formProblem = (refused: CreateRefusal, fields: string[], url: string, allowedPorts: readonly number[]): DetailsProblem => {
+  if (refused === "unsafe_url") return { field: "url", reason: refusedAddress(url, allowedPorts) };
   if (refused === "voice") return { field: "voice", reason: "invalid" };
   if (refused === "invalid" && fields.includes("name")) return { field: "name", reason: "empty" };
   if (refused === "invalid" && fields.includes("url")) return { field: "url", reason: "invalid" };
@@ -392,7 +392,7 @@ export function createWizard(input: WizardInput) {
         set({ busy: true, problem: null });
         const body = bodyOf(state.draft, initialVoiceId);
         const r = await req.create(body);
-        if (!r.ok) return set({ busy: false, problem: formProblem(r.refused, r.fields) });
+        if (!r.ok) return set({ busy: false, problem: formProblem(r.refused, r.fields, state.draft.url, allowedPorts) });
         if (!r.connector) return set({ busy: false, problem: { field: "form", reason: "generic" } });
         saved = body;
         // On the demo the secret is of no use to the customer: not shown, straight to the test. It is held (memory
@@ -409,7 +409,7 @@ export function createWizard(input: WizardInput) {
       if (body) {
         set({ busy: true, problem: null });
         const r = await req.update(state.connector.id, body);
-        if (!r.ok) return set({ busy: false, problem: formProblem(r.refused, r.fields) });
+        if (!r.ok) return set({ busy: false, problem: formProblem(r.refused, r.fields, state.draft.url, allowedPorts) });
         input.onChanged?.();
         saved = { ...saved!, ...body, url: body.url ?? saved!.url, ...(body.voiceConfig ?? saved!.voiceConfig ? { voiceConfig: body.voiceConfig ?? saved!.voiceConfig } : {}) };
         // Another address or mode voids the last test, as on the server (last_test_at / last_test_ok): the step follows.

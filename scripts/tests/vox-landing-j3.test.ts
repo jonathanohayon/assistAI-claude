@@ -29,6 +29,7 @@ import { join } from "node:path";
 import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
 import { createElement, isValidElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { voxTestCardTitle } from "../../components/vox/test-card-title";
 
 // "react" as the two driven client components see it (the hook driver).
 const DRIVER = join(__dirname, "lib", "react-hook-driver.ts");
@@ -229,7 +230,7 @@ async function main() {
     const leaves = (o: unknown): string[] => (typeof o === "string" ? [o] : o && typeof o === "object" ? Object.values(o).flatMap(leaves) : []);
     const elsewhere = new Set(Object.entries(V).filter(([k]) => k !== "auth" && k !== "account").flatMap(([, v]) => leaves(v)));
     // VP 14/12: the try card names the mic button by its REAL label (the one account string the landing shows, on purpose)
-    const micLabel = V.account.voiceStyle.mic.idle;
+    const micLabel = voxTestCardTitle(l);
     const probe = [...leaves(V.auth), ...leaves(V.account)].filter((s) => s !== micLabel && s.length >= 16 && !/^\{/.test(s) && ![...elsewhere].some((e) => e.includes(s)));
     assert.ok(probe.length > 50);
     assert.deepEqual(probe.filter((s) => textOf(all).includes(s)), [], `${l}: no auth / account string, every block on`);
