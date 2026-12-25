@@ -5598,9 +5598,6 @@
     line-height: var(--vx-lh-h2-compact);
     letter-spacing: var(--vx-track-h2);
     overflow-wrap: anywhere;
-    /* a long word on a phone breaks with a dash, at a syllable, where the browser can */
-    hyphens: auto;
-    hyphenate-limit-chars: 10 4 4;
   }
   .vx-agent-head__number {
     margin: 0;

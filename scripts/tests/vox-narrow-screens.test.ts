@@ -33,6 +33,10 @@ assert.match(rule("  .vx-editor .vx-panel__row dd > * + :is(.vx-field__help, .vx
 // 5. The prices ladder keeps its first and last headings on a phone.
 assert.match(rule("    .vx-pricing__r .vx-spec thead"), /position: static;[\s\S]*clip-path: none;/);
 
+// An agent's name is the customer's own: it wraps, and no dash is ever added to it.
+assert.match(rule("  .vx-agent-head__name"), /overflow-wrap: anywhere;/);
+assert.doesNotMatch(rule("  .vx-agent-head__name"), /hyphens/);
+
 // 6. A fine scale: its two words above it when five 44 px stops and the words don't fit on one line.
 const h = createElement as unknown as (type: unknown, props: object) => ReactElement;
 const scale = renderToStaticMarkup(h(FineScale, { scaleKey: "warmth", label: "Chaleur", low: "neutre", high: "chaleureuse", defaultWord: "par défaut", stopDefaultLabel: "Par défaut", stopLabel: (n: number) => `Cran ${n}`, value: 2, rtl: false, onPick() {} }));
