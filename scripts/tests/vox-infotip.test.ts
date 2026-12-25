@@ -278,6 +278,8 @@ async function main() {
     assert.ok(focusHolds(infoTipNext), "focus-opened: the pointer leaving keeps it open");
     assert.ok(!run(["focus-in", "hover-in", "hover-out", "focus-out"]).open, "focus-opened then hovered: focus leaving after the pointer left closes it");
     // Presence: a hover-out that always closes is RED.
+    // The delay before it closes (the browser suite only sees that it closes, a busy machine being late).
+    assert.match(readFileSync(path.join(process.cwd(), "components/vox/InfoTip.tsx"), "utf8"), /export const HOVER_OUT_MS = 200;[\s\S]*setTimeout\(\(\) => send\("hover-out"\), HOVER_OUT_MS\)/, "hover-out: 200 ms");
     const hoverOutCloses: typeof infoTipNext = (s, e) => (e === "hover-out" ? { ...s, hovered: false, open: false } : infoTipNext(s, e));
     assert.ok(!focusHolds(hoverOutCloses), "mutant: a hover-out that closes a focus-opened note fails");
   }
