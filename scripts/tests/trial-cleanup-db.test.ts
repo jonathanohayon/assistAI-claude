@@ -56,6 +56,11 @@ async function main() {
   const { sql } = await import("drizzle-orm");
   const { NextRequest } = await import("next/server");
   const { db } = await import("../../lib/db");
+  // The orphan-events count runs at 04:xx UTC only: here it always sees 04:30, so its line is the same kind at any
+  // time of day, and a run that crosses 05:00 compares like with like.
+  const { orphanEventsScrubHook } = await import("../../lib/events/orphan-scrub-run");
+  const orphanRun = orphanEventsScrubHook.run;
+  orphanEventsScrubHook.run = (now, routeStartMs) => orphanRun(new Date(new Date(now).setUTCHours(4, 30, 0, 0)), routeStartMs);
   const { trialCleanupDeps } = await import("../../lib/trial-cleanup-deps");
   const { trialWarningDays, TRIAL_WARNING_TIME_ZONE } = await import("../../lib/trial-end-email");
   const { GET } = await import("../../app/api/cron/trial-cleanup/route");
@@ -197,7 +202,7 @@ async function main() {
     // The response shape, key for key (#689 added the voice-try steps' two summary counts, always present;
     // #708 added the orphan-events step's summary line, always present).
     assert.deepEqual(Object.keys(body), ["ok", "warnedCount", "warningsFailedCount", "pausedCount", "numbersReleasedCount", "tryRowsPurged", "ledgerPruned", "orphanEvents", "unresolvedNumberReleases"]);
-    assert.equal(typeof body.orphanEvents, "string", "the orphan-events summary is a line");
+    assert.match(String(body.orphanEvents), /^orphan events to scrub: .*\(scan \d+ ms\)/, "the orphan-events summary is a line, with its counts and its time");
     assert.equal(body.pausedCount, 3, "off: only the expired trials are paused");
     assert.equal((await user(1)).subscription_status, "trial_paused");
     assert.equal((await user(2)).subscription_status, "trial_paused");
@@ -218,8 +223,10 @@ async function main() {
     for (const e of ev) assert.deepEqual(Object.keys(e.metadata), ["trialEndsAt"], "off: the previous event metadata");
     offResults.push({ body, snap });
   }
+  // The orphan-events line carries a measured time: only that figure is masked, its counts are compared.
+  const untimed = (body: Record<string, unknown>) => ({ ...body, orphanEvents: String(body.orphanEvents).replace(/\(scan \d+ ms\)/, "(scan N ms)") });
   for (const r of offResults.slice(1)) {
-    assert.deepEqual(r.body, offResults[0].body, "every off value: the same response");
+    assert.deepEqual(untimed(r.body), untimed(offResults[0].body), "every off value: the same response");
     assert.deepEqual(r.snap, offResults[0].snap, "every off value: the same rows");
   }
   console.log("ok 1 switch off: same response and rows for unset/off/garbage; no minutes pause, no e-mail");
