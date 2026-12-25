@@ -68,6 +68,7 @@ import { barAnswer, type Awaited, type Press } from "./save-answer";
 import { VoiceAgentRole, VoiceAnswerAtBar, VoiceSaveReport, type VoiceSaveHandle } from "./voice-dirty";
 import { voxVoiceCurrent, voxVoiceLabel } from "./voice-label";
 import { AddressHelp } from "./AddressHelp";
+import { TestExchange } from "./TestExchange";
 import { SignInAgain } from "./SignInAgain";
 import { voxCurrentOutsideList, voxPickableVoices, type VoxVoiceChoice } from "./voices";
 import { useToast } from "./Toast";
@@ -671,6 +672,7 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
           {/* Same tone as the wizard (#526 captures): a failed test reads in the error colour. */}
           <p className={testFailed ? "vx-editor__status vx-editor__status--error" : "vx-editor__status"} role="status" data-test-failed={testFailed ? "true" : "false"} data-test={e.test === null ? "" : typeof e.test === "string" ? e.test : e.test.kind}>
             {testLine()}
+            <TestExchange test={e.test} demo={sample} />
             <SignInAgain locale={locale} refused={e.test !== null && typeof e.test === "object" && e.test.kind === "refused" ? e.test.refused : null} />
           </p>
         </Card>
