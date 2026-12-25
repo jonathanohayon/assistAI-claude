@@ -27,6 +27,7 @@ import { db } from "@/lib/db";
 import { agentConfigs, connectors, phoneNumbers, users } from "@/lib/db/schema";
 import { openStoredSecret } from "@/lib/crypto/unreadable-secret";
 import { sealForStorage } from "@/lib/crypto/secret-box";
+import { publishedDemo } from "@/lib/demo-agent/published";
 import { firstConnectorId } from "@/lib/connectors/first-connector";
 import { logEvent } from "@/lib/logger";
 import { connectorEngineLanguageRefusal } from "@/lib/engine-language-save";
@@ -37,7 +38,7 @@ import { voxFreeUnlimited } from "@/lib/free-unlimited";
 import { ACCOUNT_PRODUCTS_PICK, entitlementOf, getCatalogueRow, loadProductTrials } from "@/lib/products";
 import { generateClientAgentSecret } from "@/lib/tools/client-agent-secret";
 import { clientAgentEnabled, clientAgentMode } from "@/lib/tools/client-agent-switch";
-import { runClientAgentTest, type ConnectorAgentTestResult } from "@/lib/tools/client-agent-test";
+import { clientAgentTestQuestion, runClientAgentTest, type ConnectorAgentTestResult } from "@/lib/tools/client-agent-test";
 import { parseTools } from "@/lib/tools/store";
 import { WRONG_SITE } from "@/lib/site-offers";
 import { newResourceRefused } from "@/lib/sites-live";
@@ -59,6 +60,7 @@ import { connectorEngine, pinEngineVoice } from "./voice-engine";
 import { accountConfig, connectorCallEngine } from "./voice-choice";
 import { accountEngine } from "./voice-engine-switch";
 import { loadConnectorsPage } from "./page";
+import { demoTestQuestion, exchangeAnswer, type TestExchange } from "./test-exchange";
 import type { ConnectorCreate, ConnectorPatch } from "./validate";
 import { isConnectorUuid } from "./validate";
 import type { ConnectorsPageView, ConnectorView } from "./types";
@@ -743,6 +745,9 @@ const LANGUAGES = ["fr", "he", "en"];
  * `beforeReach` runs once, right before the agent is called (after every
  * refusal): the route counts the account's agent budget there, so a refused
  * test is neither counted nor written; a non-null outcome is returned as is.
+ * `exchange` (./test-exchange.ts): the question and the answer, for the owner's
+ * own vox session only (never an admin's ?asUserId), of a passed test that was
+ * stored. In this answer only: never in the row, the event or a log.
  */
 export async function testConnector(
   a: ConnectorActor,
@@ -786,7 +791,13 @@ export async function testConnector(
   const held = beforeReach ? await beforeReach() : null;
   if (held) return held;
   // E1: the stored secret opened; unreadable = absent (reported).
-  const result: ConnectorAgentTestResult = await runClientAgentTest({ url, secret: openStoredSecret("client_agent", stored), language: lang, mode });
+  const demoQuestion = await demoTestQuestion(url, lang, () => publishedDemo.get());
+  const shown = !a.viaAsUserId && (await accountSiteRole(a.userId))?.site === "vox";
+  const heard: { answer?: string } = {};
+  const result: ConnectorAgentTestResult = await runClientAgentTest(
+    { url, secret: openStoredSecret("client_agent", stored), language: lang, mode, ...(demoQuestion ? { question: demoQuestion } : {}) },
+    shown ? { onAnswer: (t) => void (heard.answer = t) } : {},
+  );
   let lastTestAt: string | null = null;
   if (id !== LEGACY_CONNECTOR_ID) {
     const at = new Date();
@@ -807,5 +818,7 @@ export async function testConnector(
     // One line: scripts/tests/connectors-write.test.ts checks every event's metadata (no secret, no url).
     metadata: { connectorId: id, mode: result.mode, budgetMs: result.budgetMs, ...(result.ok ? { ok: true, ms: result.ms } : { ok: false, reason: result.reason, ...(result.ms !== undefined ? { ms: result.ms } : {}) }) },
   });
-  return { ok: true, status: 200, body: { ...result, lastTestAt } };
+  const answer = result.ok && lastTestAt !== null && heard.answer !== undefined ? exchangeAnswer(heard.answer) : null;
+  const exchange: TestExchange | null = answer === null ? null : { question: demoQuestion ?? clientAgentTestQuestion(lang), answer };
+  return { ok: true, status: 200, body: { ...result, lastTestAt, ...(exchange ? { exchange } : {}) } };
 }
