@@ -84,10 +84,10 @@ function Method({ method, t }: { method: string; t: VoxCallsT }) {
   );
 }
 
+/** p50 / max + the measured count (+ notes). `ofKey`: the count's wording. */
 /**
  * p50 / max + the measured count (+ notes). The p50 always carries its
- * count BESIDE it, in the same group ("Délai habituel 1,37 s (5 tours mesurés
- * sur 7)", 25/12: no trade word, no "5 / 7" that reads like a score);
+ * count BESIDE it, in the same group ("p50 1,37 s sur 5 tours mesurés / 7");
  * at 0 measured turns, no p50 / max at all: "aucun tour mesuré ({total} tours)".
  * `ofKey`: the count's wording (reply / agent, or first sound).
  */

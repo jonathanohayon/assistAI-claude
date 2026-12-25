@@ -26,11 +26,11 @@
       "newest": "Revenir aux plus récents"
     },
     "figures": {
-      "p50": "Délai habituel",
-      "max": "Le plus long",
+      "p50": "p50",
+      "max": "max",
       "notMeasured": "non mesuré",
-      "over": "({measured, plural, one {# tour mesuré} other {# tours mesurés}} sur {total})",
-      "firstSoundOver": "({measured, plural, one {# tour avec phrase d'attente} other {# tours avec phrase d'attente}})",
+      "over": "sur {measured, plural, one {# tour mesuré} other {# tours mesurés}} / {total}",
+      "firstSoundOver": "sur {measured, plural, one {# tour avec phrase d'attente} other {# tours avec phrase d'attente}}",
       "noneMeasured": "aucun tour mesuré ({total, plural, one {# tour} other {# tours}})",
       "method": "Méthode"
     },

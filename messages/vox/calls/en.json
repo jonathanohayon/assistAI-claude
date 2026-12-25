@@ -26,11 +26,11 @@
       "newest": "Back to the latest"
     },
     "figures": {
-      "p50": "Typical delay",
-      "max": "Longest",
+      "p50": "p50",
+      "max": "max",
       "notMeasured": "not measured",
-      "over": "({measured} of {total, plural, one {# turn} other {# turns}} measured)",
-      "firstSoundOver": "({measured, plural, one {# turn with a waiting phrase} other {# turns with a waiting phrase}})",
+      "over": "over {measured, plural, one {# measured turn} other {# measured turns}} / {total}",
+      "firstSoundOver": "over {measured, plural, one {# turn with a waiting phrase} other {# turns with a waiting phrase}}",
       "noneMeasured": "no measured turn ({total, plural, one {# turn} other {# turns}})",
       "method": "Method"
     },
