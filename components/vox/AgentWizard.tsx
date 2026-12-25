@@ -26,7 +26,7 @@
 //   agent answers) when the line is wide enough; every panel is the kit card
 //   (.vx-panel).
 // Every refusal is one sentence from the copy, by kind: never a raw code.
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 
@@ -34,7 +34,7 @@ import { createSeesPlan } from "@/lib/connectors/client/claim-see-plan";
 import { DEFAULT_CONNECTOR_LIMITS } from "@/lib/connectors/limits";
 import { useWizard } from "@/lib/connectors/client/use-wizard";
 import { wizardUnsaved } from "@/lib/connectors/client/wizard-store";
-import { WIZARD_STEPS, wizardTestDone, wizardTestSucceeded, type DetailsProblem, type WizardDraft, type WizardResume, type WizardStep } from "@/lib/connectors/client/wizard-store";
+import { WIZARD_STEPS, wizardTestDone, wizardTestSucceeded, type DetailsProblem, type WizardResume, type WizardStep } from "@/lib/connectors/client/wizard-store";
 import { CONTAINS_MAX, CONTAINS_MIN } from "@/lib/connectors/number-contains";
 import type { NumberCostKind, NumberGateRefusal } from "@/lib/connectors/number-cost-kind";
 import type { ConnectorMode } from "@/lib/connectors/types";
@@ -68,8 +68,6 @@ import { useToast } from "./Toast";
 import { VoicePicker } from "./VoicePicker";
 import { voxPickableVoices, type VoxVoiceChoice } from "./voices";
 import { useLeaveWarning } from "./leave-warning";
-import { forgetUnsaved, keepUnsaved, SETUP_UNSAVED, unsavedFor } from "./unsaved-memory";
-import { UnsavedKept } from "./UnsavedKept";
 import { LeaveGuard } from "./LeaveGuard";
 
 export type AgentWizardProps = {
@@ -146,9 +144,6 @@ export function testStepVariants(succeeded: boolean): { run: "primary" | "second
 export type VoxWizardContractCard = { title: string; code: string };
 export type VoxWizardContract = { sends: VoxWizardContractCard; replies: VoxWizardContractCard };
 
-/** What is kept of step 1 while the visitor is elsewhere in the app. */
-type KeptSetup = { draft: WizardDraft; choice: AgentChoiceValue | null; ownUrl: string };
-
 const MODES: readonly ConnectorMode[] = ["lead", "voice"];
 
 function problemKey(p: DetailsProblem | null, field: DetailsProblem["field"]): string | null {
@@ -177,16 +172,10 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, unfinis
     refreshRail();
   };
   // Demo or own (AgentChoice). The own address typed so far is kept while the demo is chosen.
-  const arrival = initialAgentChoice({ sampleAgent, resume });
-  // Typed here before a Back, while no agent was created yet: put back over the same empty form (./unsaved-memory.ts).
-  const unsavedKey = useMemo(() => ({ account: resume ? null : accountId, of: SETUP_UNSAVED }), [resume, accountId]);
-  const emptyForm = JSON.stringify([arrival, voiceChoice?.current ?? null, voiceIds]);
-  const [back] = useState(() => unsavedFor<KeptSetup>(unsavedKey, emptyForm));
-  const [restored, setRestored] = useState(back !== null);
-  const [choice, setChoice] = useState<AgentChoiceValue | null>(back ? back.choice : arrival);
-  const [ownUrl, setOwnUrl] = useState(back?.ownUrl ?? "");
+  const [choice, setChoice] = useState<AgentChoiceValue | null>(() => initialAgentChoice({ sampleAgent, resume }));
+  const [ownUrl, setOwnUrl] = useState("");
   const demo = choice === "demo";
-  const w = useWizard({ writable: true, numbersOpen, allowedPorts, voiceIds, initialVoiceId: voiceChoice?.current ?? null, resume: resume ?? undefined, initialUrl: arrival === "demo" ? SAMPLE_AGENT_URL : undefined, restore: back?.draft, demoUrl: SAMPLE_AGENT_URL, numberRefusal, country: numberCountries?.defaultCountry, onChanged, accountId });
+  const w = useWizard({ writable: true, numbersOpen, allowedPorts, voiceIds, initialVoiceId: voiceChoice?.current ?? null, resume: resume ?? undefined, initialUrl: demo ? SAMPLE_AGENT_URL : undefined, demoUrl: SAMPLE_AGENT_URL, numberRefusal, country: numberCountries?.defaultCountry, onChanged, accountId });
   const choose = (next: AgentChoiceValue) => {
     if (next === choice) return;
     if (next === "demo") setOwnUrl(w.draft.url);
@@ -196,24 +185,6 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, unfinis
   // Typed and not saved yet: leaving asks first, inside the app (LeaveGuard) and out of it (the browser).
   const unsaved = wizardUnsaved(w, SAMPLE_AGENT_URL);
   useLeaveWarning(unsaved);
-  const typed = unsaved && !w.connector;
-  if (restored && !typed) setRestored(false);
-  useEffect(() => {
-    if (typed) keepUnsaved(unsavedKey, emptyForm, { draft: w.draft, choice, ownUrl } satisfies KeptSetup);
-    else forgetUnsaved(unsavedKey);
-  }, [typed, unsavedKey, emptyForm, w.draft, choice, ownUrl]);
-  const submitDetails = async () => {
-    await w.submitDetails();
-    // Created: said here too, the visitor may have left the page while it was.
-    if (w.get().connector) forgetUnsaved(unsavedKey);
-  };
-  // « Les annuler »: the form as on arrival. The button goes with its line: the keyboard's place moves to the step's title.
-  const startOver = () => {
-    w.startOver();
-    setChoice(arrival);
-    setOwnUrl("");
-    heading.current?.focus();
-  };
   const heading = useRef<HTMLHeadingElement>(null);
   const first = useRef(true);
   const root = useRef<HTMLDivElement>(null);
@@ -451,7 +422,7 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, unfinis
           </p>
         ) : null}
         <div className="vx-editor__actions">
-          <Button onClick={() => void submitDetails()} waiting={w.busy} data-next="details">
+          <Button onClick={() => void w.submitDetails()} waiting={w.busy} data-next="details">
             {w.secret ? t("account.wizard.details.toTest") : t("account.wizard.details.continue")}
           </Button>
           <TextLink href={voxHref(locale, "agents")}>{t("account.wizard.back")}</TextLink>
@@ -668,7 +639,6 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, unfinis
 
   return (
     <div className="vx-editor vx-wizard" data-step={w.step} ref={root}>
-      {restored ? <UnsavedKept waiting={w.busy} onDiscard={startOver} /> : null}
       {numberRefusal && w.step !== "number" ? (
         // Said up front on steps 1 and 2 only (VP 14/12: the early warning); step 3 says it once, inside its card.
         <p className="vx-note vx-account__readonly" data-number-refusal-intro={numberRefusal}>
@@ -703,7 +673,7 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, unfinis
         <span className="vx-wizard__of">{t("account.wizard.stepOf", { n: index + 1, total: WIZARD_STEPS.length })}</span> {stepTitle(w.step)}
       </h2>
       {w.step === "details" ? details() : w.step === "test" ? test() : number()}
-      <LeaveGuard active={unsaved} fresh={!w.connector} onLeave={() => forgetUnsaved(unsavedKey)} />
+      <LeaveGuard active={unsaved} fresh={!w.connector} />
     </div>
   );
 }

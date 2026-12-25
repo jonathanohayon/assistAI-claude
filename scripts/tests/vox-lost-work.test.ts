@@ -239,7 +239,7 @@ async function main() {
 
     const src = readFileSync(path.join(__dirname, "../..", "components/vox/AgentWizard.tsx"), "utf8");
     assert.match(src, /const unsaved = wizardUnsaved\(w, SAMPLE_AGENT_URL\);\s+useLeaveWarning\(unsaved\);/);
-    assert.match(src, /<LeaveGuard active=\{unsaved\} fresh=\{!w\.connector\} onLeave=/);
+    assert.match(src, /<LeaveGuard active=\{unsaved\} fresh=\{!w\.connector\} \/>/);
     console.log("  ✓ the set-up: typed and not saved = held; nothing typed, or saved = free");
   }
   console.log("vox-lost-work: all passed");

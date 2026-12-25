@@ -188,8 +188,6 @@ export type WizardInput = {
    * null / absent = not known to be refused.
    */
   numberRefusal?: ClaimRefusal | null;
-  /** Step 1 as typed before the visitor left the page, over this same empty form: put back, still unsaved. Never with `resume`. */
-  restore?: WizardDraft | null;
   /** The country chosen at first (the server's default); absent = WIZARD_COUNTRY. */
   country?: string;
   /**
@@ -284,7 +282,7 @@ export function createWizard(input: WizardInput) {
   const opened: WizardDraft = { name: resume?.name ?? "", url: resume ? (resume.url ?? "") : (input.initialUrl ?? ""), mode: resume?.mode ?? "lead", voiceId: preselected };
   let state: WizardState = {
     step: resume ? "number" : "details",
-    draft: resume ? opened : (input.restore ?? opened),
+    draft: opened,
     base: opened,
     problem: null,
     busy: false,
@@ -389,10 +387,6 @@ export function createWizard(input: WizardInput) {
       return () => {
         listeners.delete(l);
       };
-    },
-    /** Step 1 as the page opened; nothing once the agent exists. */
-    startOver() {
-      if (!state.connector && !state.busy) change(state.base);
     },
     setName: (name: string) => change({ name }),
     setUrl: (url: string) => change({ url }),
