@@ -269,6 +269,17 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, unfinis
     const voiceErr = err("voice");
     const formErr = err("form");
     const locked = w.busy;
+    // What to paste, and the no-code start page. With the choice on screen they sit in the address's own row, which opens
+    // UNDER the choice: above the form, they pushed it down under the finger on a switch (25/12). The demo needs neither.
+    const addressIntro = (
+      <>
+        <p className={choice ? "vx-wizard__note" : "vx-wizard__intro"}>{t("account.wizard.details.intro")}</p>
+        <p className={choice ? "vx-wizard__note" : "vx-wizard__intro"} data-wizard-help>
+          {t("account.wizard.details.helpQuestion")}{" "}
+          <TextLink href={voxHref(locale, "start")}>{t("account.wizard.details.helpLink")}</TextLink>
+        </p>
+      </>
+    );
     return (
       <>
         {unfinished && !w.connector ? (
@@ -277,14 +288,7 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, unfinis
             <TextLink href={voxResumeHref(locale, unfinished.id)}>{t("account.wizard.details.unfinishedLink")}</TextLink>
           </p>
         ) : null}
-        {demo ? null : <p className="vx-wizard__intro">{t("account.wizard.details.intro")}</p>}
-        {/* Discoverability: the no-code start page, right under the intro. The demo needs no address, so no help to create one. */}
-        {demo ? null : (
-          <p className="vx-wizard__intro" data-wizard-help>
-            {t("account.wizard.details.helpQuestion")}{" "}
-            <TextLink href={voxHref(locale, "start")}>{t("account.wizard.details.helpLink")}</TextLink>
-          </p>
-        )}
+        {choice ? null : addressIntro}
         <div className={contract ? "vx-wizard__split" : undefined} data-wizard-split={contract ? "details" : undefined}>
         <div className="vx-wizard__main">
         <Panel title={stepTitle("details")}>
@@ -325,6 +329,7 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, unfinis
               <LabelTip label={<label htmlFor={`${ids}-url`}>{t("account.wizard.details.url")}</label>} tip={tips ? <InfoTip content={tips.address} topic="address" /> : null} />
             }
           >
+            {choice ? addressIntro : null}
             <Input
               id={`${ids}-url`}
               mono
@@ -424,9 +429,14 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, unfinis
         </div>
         {contract ? (
           // Beside the form: what Tamara sends, what the agent answers (the contract facts, built on the server), as the kit's code blocks.
+          // Not with the demo agent, which has « rien à installer » (25/12): their column stays, empty, so no field moves on a switch.
           <div className="vx-wizard__aside" data-wizard-contract="">
-            <CodeBlock label={contract.sends.title}>{contract.sends.code}</CodeBlock>
-            <CodeBlock label={contract.replies.title}>{contract.replies.code}</CodeBlock>
+            {demo ? null : (
+              <>
+                <CodeBlock label={contract.sends.title}>{contract.sends.code}</CodeBlock>
+                <CodeBlock label={contract.replies.title}>{contract.replies.code}</CodeBlock>
+              </>
+            )}
           </div>
         ) : null}
         </div>
