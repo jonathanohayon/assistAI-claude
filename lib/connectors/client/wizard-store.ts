@@ -277,8 +277,8 @@ export function createWizard(input: WizardInput) {
   // A resumed agent: the server hands its own voiceChoice (initialVoiceId =
   // its current voice); only a CHANGE is sent.
   let saved: CreateBody | null = resume ? { name: resume.name, url: resume.url ?? "", mode: resume.mode } : null;
-  /** The secret of an agent created on the demo, not shown (see submitDetails). */
-  let demoSecret: string | null = null;
+  /** This set-up has shown the agent's secret: it is not made again. */
+  let secretShown = false;
   const opened: WizardDraft = { name: resume?.name ?? "", url: resume ? (resume.url ?? "") : (input.initialUrl ?? ""), mode: resume?.mode ?? "lead", voiceId: preselected };
   let state: WizardState = {
     step: resume ? "number" : "details",
@@ -410,34 +410,37 @@ export function createWizard(input: WizardInput) {
         if (!r.ok) return set({ busy: false, problem: formProblem(r.refused, r.fields, state.draft.url, allowedPorts) });
         if (!r.connector) return set({ busy: false, problem: { field: "form", reason: "generic" } });
         saved = body;
-        // On the demo the secret is of no use to the customer: not shown, straight to the test. It is held (memory
-        // only) in case they come back and put their own agent instead; later, « Régénérer » on its page gives one.
+        // On the demo the secret is of no use to the customer: not shown, not kept, straight to the test. Their own
+        // address, put in its place later, comes with a new one (below), here or in a set-up opened again.
         const onDemo = body.url === input.demoUrl;
-        demoSecret = onDemo ? r.generatedSecret : null;
-        set({ busy: false, base: sent, connector: { id: r.connector.id }, secret: onDemo ? null : r.generatedSecret });
+        const secret = onDemo ? null : r.generatedSecret;
+        secretShown = !!secret;
+        set({ busy: false, base: sent, connector: { id: r.connector.id }, secret });
         input.onChanged?.();
         // With no secret to show, nothing holds the customer on this step.
         if (!state.secret) goTo("test");
         return;
       }
-      const body = saved ? updateBodyOf(saved, state.draft, initialVoiceId) : null;
-      if (body) {
+      const changes = saved ? updateBodyOf(saved, state.draft, initialVoiceId) : null;
+      if (changes) {
+        // Their own address replaces the demo's, whose secret they never saw: a new one, in the same write.
+        const body = changes.url !== undefined && saved?.url === input.demoUrl && !secretShown ? { ...changes, rotateSecret: true as const } : changes;
         const sent = state.draft;
         set({ busy: true, problem: null });
         const r = await req.update(state.connector.id, body);
         if (!r.ok) return set({ busy: false, problem: formProblem(r.refused, r.fields, state.draft.url, allowedPorts) });
         input.onChanged?.();
         set({ base: sent });
-        saved = { ...saved!, ...body, url: body.url ?? saved!.url, ...(body.voiceConfig ?? saved!.voiceConfig ? { voiceConfig: body.voiceConfig ?? saved!.voiceConfig } : {}) };
+        saved = { ...saved!, ...changes, url: body.url ?? saved!.url, ...(body.voiceConfig ?? saved!.voiceConfig ? { voiceConfig: body.voiceConfig ?? saved!.voiceConfig } : {}) };
         // Another address or mode voids the last test, as on the server (last_test_at / last_test_ok): the step follows.
         if (voidsTest(body)) {
           tested++;
           set({ busy: false, test: testAfterChange(state.test, body), lastTest: { lastTestAt: null, lastTestOk: null } });
         } else set({ busy: false });
-        if (demoSecret && saved.url !== input.demoUrl) {
-          // Their own agent replaces the demo: its secret now, once, as after a create.
-          set({ secret: demoSecret, problem: null });
-          demoSecret = null;
+        if (r.generatedSecret) {
+          // Shown now, once, as after a create.
+          secretShown = true;
+          set({ secret: r.generatedSecret, problem: null });
           return;
         }
       }

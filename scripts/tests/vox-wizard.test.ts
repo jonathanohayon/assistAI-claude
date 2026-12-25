@@ -487,7 +487,10 @@ async function main() {
   // 3b-demo. The demo agent has no server of the customer's to verify Tamara with: no secret to copy, straight to the test.
   {
     const demoUrl = "https://demo.example.test/sample-agent";
-    const f = fakeServer({ create: () => CREATED(), update: () => ({ status: 200, body: { connector: {} } }) });
+    // The first try is refused: nothing changed on the server, so nothing is shown, and the next one asks again.
+    const NEW = `whsec_${"n".repeat(24)}`;
+    const updates: { status: number; body: unknown }[] = [{ status: 500, body: {} }];
+    const f = fakeServer({ create: () => CREATED(), update: () => updates.shift() ?? { status: 200, body: { connector: {}, generatedSecret: NEW } } });
     const w = createWizard({ ...input(f), initialUrl: demoUrl, demoUrl });
     w.setName("agent-commandes");
     await Promise.all([w.submitDetails(), w.submitDetails()]);
@@ -501,14 +504,40 @@ async function main() {
     w.back();
     w.setUrl("https://agent.example.test/tamara");
     await w.submitDetails();
-    assert.equal(f.of("update").length, 1);
-    assert.deepEqual([w.get().step, w.get().secret], ["details", SECRET], "their own agent replaces the demo: the secret holds step 1");
+    assert.deepEqual([w.get().step, w.get().secret, w.get().problem?.field], ["details", null, "form"], "refused: no secret, the reason, the same step");
     await w.submitDetails();
-    assert.deepEqual([w.get().step, w.get().secret, f.of("update").length], ["test", null, 1], "then the test");
+    const asked = { url: "https://agent.example.test/tamara", rotateSecret: true };
+    assert.deepEqual(f.of("update").map((c) => c.body), [asked, asked], "a new secret in the same write as the address");
+    assert.deepEqual([w.get().step, w.get().secret], ["details", NEW], "their own agent replaces the demo: that new secret holds step 1");
+    await w.submitDetails();
+    assert.deepEqual([w.get().step, w.get().secret, f.of("update").length], ["test", null, 2], "then the test");
     w.back();
     w.setName("devis-atelier");
     await w.submitDetails();
     assert.equal(w.get().secret, null, "shown once");
+    assert.deepEqual(f.of("update").at(-1)!.body, { name: "devis-atelier" }, "another change makes no new secret");
+    // Back to the demo, then their own again: the secret they copied still works, it is not replaced.
+    for (const url of [demoUrl, "https://agent.example.test/tamara"]) {
+      w.back();
+      w.setUrl(url);
+      await w.submitDetails();
+      assert.deepEqual(f.of("update").at(-1)!.body, { url }, "already shown in this set-up → kept");
+      assert.equal(w.get().secret, null);
+    }
+    // The set-up opened again on an agent left on the demo: the same, with nothing in memory.
+    const again = async (url: string, answer: object = { generatedSecret: NEW }) => {
+      const s = fakeServer({ update: () => ({ status: 200, body: { connector: {}, ...answer } }) });
+      const r = createWizard({ ...input(s), initialVoiceId: "liat", demoUrl, resume: { id: "11111111-1111-4111-8111-111111111111", name: "agent-commandes", mode: "lead", url } });
+      r.back();
+      r.back();
+      r.setUrl("https://agent.example.test/autre");
+      await r.submitDetails();
+      return [s.of("update")[0].body, r.get().step, r.get().secret];
+    };
+    const other = { url: "https://agent.example.test/autre" };
+    assert.deepEqual(await again(demoUrl), [{ ...other, rotateSecret: true }, "details", NEW], "resumed on the demo → a new secret, shown");
+    assert.deepEqual(await again(demoUrl, {}), [{ ...other, rotateSecret: true }, "test", null], "no secret in the answer → none shown");
+    assert.deepEqual(await again("https://agent.example.test/tamara"), [other, "test", null], "resumed on their own address → never replaced, and an unasked secret is not shown");
     // The customer's own address, on the same wizard: its secret still holds step 1.
     const g = fakeServer({ create: () => CREATED() });
     const own = createWizard({ ...input(g), initialUrl: demoUrl, demoUrl });
