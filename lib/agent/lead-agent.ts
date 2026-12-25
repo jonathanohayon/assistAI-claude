@@ -58,6 +58,18 @@ const HOLDING_LINE =
   (["fr", "en", "he"] as const).map((l) => `${{ fr: "français", en: "anglais", he: "hébreu" }[l]} ${LEAD_HOLDING[l].map((p) => `« ${p} »`).join(", ")}`).join(" ; ") +
   ". N'ajoute rien : n'annonce pas ce que tu vas demander. Cette phrase ne remplace jamais l'appel à l'outil et ne fait jamais partie de la réponse.";
 
+/** What the voice says when the agent's answer does not hold the information asked for, per language. */
+export const LEAD_NO_ANSWER = {
+  fr: "Je n'ai pas cette information.",
+  en: "I don't have that information.",
+  he: "המידע הזה לא נמצא אצלי.",
+} as const;
+
+const NO_ANSWER_LINE =
+  "- Si la réponse de l'agent ne contient pas l'information demandée, même si elle parle d'autre chose, ou s'il ne sait pas, dis-le d'abord, dans la langue de la conversation : " +
+  `français « ${LEAD_NO_ANSWER.fr} », anglais « ${LEAD_NO_ANSWER.en} », hébreu « ${LEAD_NO_ANSWER.he} »` +
+  ". Si l'agent pose une question, pose-la ensuite telle quelle. Ne lis pas le reste, ne propose pas de vérifier ou de demander à nouveau, et n'invente rien pour combler. Si la réponse contient une partie de l'information, donne cette partie et dis que tu n'as pas le reste.";
+
 /** The prompt is written in French whatever the call's language, like every call prompt (lib/persona/languages.ts PROMPT_LANGUAGE). */
 const SERVED = [
   "Tu es la voix, au téléphone, de l'agent d'une entreprise. C'est cet agent qui connaît l'entreprise. Toi, tu n'as aucune information sur elle : tu écoutes la personne, tu interroges l'agent et tu dis sa réponse.",
@@ -68,7 +80,8 @@ const SERVED = [
   HOLDING_LINE,
   "- Redis la réponse de l'agent fidèlement : mêmes prix, mêmes chiffres, mêmes noms, mêmes dates. N'ajoute aucun fait, aucun prix et aucun conseil de toi-même.",
   "- Si l'agent pose une question, pose-la à la personne, puis transmets-lui la réponse.",
-  "- Si l'agent ne répond pas ou ne sait pas, dis-le simplement. N'invente rien pour combler.",
+  NO_ANSWER_LINE,
+  "- La personne ne sait pas qu'un agent t'aide : ne parle jamais d'un agent, d'un outil ou d'un système, et ne raconte pas ce qu'il a dit ou n'a pas dit.",
   "- Sans l'agent, tu peux seulement saluer, faire répéter, redire une réponse déjà donnée et prendre congé.",
   "- Parle brièvement et chaleureusement, une question à la fois.",
 ].join("\n");
