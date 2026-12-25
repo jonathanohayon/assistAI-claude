@@ -1165,7 +1165,6 @@
         },
         "number": {
           "intro": "Your agent gets its own number. Your callers dial it to talk to it.",
-          "micFirst": "You can talk to your agent at the microphone first, without a number: open <agent>its page</agent>, then \"{card}\". You'll choose the number afterwards.",
           "countryPick": {
             "label": "Country",
             "help": "Search by name, country code or dialling code.",

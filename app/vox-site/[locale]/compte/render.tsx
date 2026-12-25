@@ -109,8 +109,6 @@ export async function renderWizardPage(locale: string, deps: VoxAccountDeps, res
   const deferred = voxTrialDeferred(w);
   const reused = voxTrialReused(w) && !deferred;
   const supportUrl = supportWhatsappUrl("vox", l, deps.env);
-  // The microphone test is refused by the calls' own account rule: no invitation to it while the calls are paused.
-  const micFirst = voxMicTestEnabled(deps.env) && w.callsServed && !reused && !deferred;
   const back = (
     <div className="vx-wrap vx-account__back">
       <TextLink href={voxHref(l, "agents")}>{t("account.wizard.back")}</TextLink>
@@ -163,7 +161,7 @@ export async function renderWizardPage(locale: string, deps: VoxAccountDeps, res
       <div className="vx-wrap vx-account__wrap">
         {deferred ? <TrialDeferredLine t={t} waUrl={supportUrl} /> : reused ? <TrialReusedLine t={t} locale={l} /> : null}
         {/* One wizard per agent: « Continuer avec cet agent » changes ?agent= on the SAME page, and without the key React would keep the empty step 1. */}
-        <AgentWizard key={w.resume?.id ?? "new"} locale={l} micCardTitle={micFirst ? voxTestCardTitle(l) : null} numbersOpen={w.numbersOpen} allowedPorts={w.allowedPorts} resume={w.resume} unfinished={w.unfinished} supportEmail={voxSupportEmail(deps.env)} supportUrl={supportWhatsappUrl("vox", l, deps.env)} voiceChoice={w.voiceChoice} engineChoice={voxEngineChoiceEnabled(deps.env)} tips={voxAgentTips(l, { sampleAgent: VOX_SAMPLE_AGENT_LIVE })} sampleAgent={VOX_SAMPLE_AGENT_LIVE} contract={voxWizardContract(l)} numberCost={w.numberCost} numberRefusal={w.numberRefusal} numberCountries={w.numberCountries} agentMax={w.agentMax} accountId={w.userId} />
+        <AgentWizard key={w.resume?.id ?? "new"} locale={l} numbersOpen={w.numbersOpen} allowedPorts={w.allowedPorts} resume={w.resume} unfinished={w.unfinished} supportEmail={voxSupportEmail(deps.env)} supportUrl={supportWhatsappUrl("vox", l, deps.env)} voiceChoice={w.voiceChoice} engineChoice={voxEngineChoiceEnabled(deps.env)} tips={voxAgentTips(l, { sampleAgent: VOX_SAMPLE_AGENT_LIVE })} sampleAgent={VOX_SAMPLE_AGENT_LIVE} contract={voxWizardContract(l)} numberCost={w.numberCost} numberRefusal={w.numberRefusal} numberCountries={w.numberCountries} agentMax={w.agentMax} accountId={w.userId} />
       </div>
     </>
   );

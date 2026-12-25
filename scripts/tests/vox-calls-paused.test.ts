@@ -17,8 +17,6 @@ import type { VoxAccountDeps } from "../../app/vox-site/[locale]/compte/account-
 import { renderAgentPage, renderAgentsPage, renderWizardPage } from "../../app/vox-site/[locale]/compte/render";
 import { loadVoxShellAgents } from "../../app/vox-site/[locale]/compte/shell-source";
 import { numberPromise } from "../../components/vox/agents";
-import { NUMBER_GATE_REFUSALS } from "../../lib/connectors/number-cost-kind";
-import { TEST_CARD_MESSAGES } from "../../components/voice-module/test-messages";
 import { voxMessages } from "../../components/vox/i18n";
 import { VOX_LOCALES, type VoxLocale } from "../../components/vox/locales";
 import { ToastProvider } from "../../components/vox/Toast";
@@ -136,18 +134,6 @@ async function main() {
       // The unfinished agent is not offered either (its number would answer nobody).
       const wizard = async (c: CallsPausedCause | null) => wrap(l, await renderWizardPage(l, deps(pageOf([bare]), c), null));
       assert.ok((await wizard(null)).includes("data-unfinished") && !(await wizard(cause)).includes("data-unfinished"), `${l} ${cause}: no « continue with this agent »`);
-
-      // 25/12, point 23: step 3 says the agent can be tried at the microphone first, only when that test would be served
-      // and a number can be chosen afterwards. The card is quoted by its own title.
-      const MIC = { ...ENV, VOX_MIC_TEST: "on" };
-      const step3 = async (c: CallsPausedCause | null, over: Partial<VoxAccountDeps> = {}) => wrap(l, await renderWizardPage(l, deps(pageOf([bare]), c, { env: MIC, ...over }), bare.id));
-      const line = /<p class="vx-note" data-mic-first="">([\s\S]*?)<\/p>/.exec(await step3(null))?.[1] ?? "";
-      assert.ok(line.includes(`href="/${l}/compte/agents/${bare.id}"`), `${l}: the link is this agent's page`);
-      assert.ok(line.includes(TEST_CARD_MESSAGES[l].title), `${l}: the card's own title`);
-      assert.ok(!(await step3(cause)).includes("data-mic-first"), `${l} ${cause}: the test would be refused → not said`);
-      assert.ok(!(await step3(null, { env: ENV })).includes("data-mic-first"), `${l}: no microphone test on this site → not said`);
-      assert.ok(!(await step3(null, { env: { ...MIC, CONNECTOR_NUMBERS: "" } })).includes("data-mic-first"), `${l}: no number to choose → not said`);
-      assert.ok(!(await step3(null, { loadNumberStanding: async () => ({ cost: null, refusal: NUMBER_GATE_REFUSALS[0] }) })).includes("data-mic-first"), `${l}: a number would be refused → not said`);
     }
 
     // Deleting a trial's agent uses its one number up for good: the dialog says so, only when the number really goes.

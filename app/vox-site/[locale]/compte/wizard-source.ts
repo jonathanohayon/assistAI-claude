@@ -123,13 +123,12 @@ export function voxWizardView(
 }
 
 /** The wizard's view and the account's trialReused (#562, loadVoxAccount's one read; read `=== true`) and trialDeferred (VP 17/12; { cause } | null). */
-export type VoxWizardPage = VoxWizardView & { /** The account the page is rendered for. */ userId: string; trialReused: boolean; trialDeferred: TrialDeferred; /** The account's calls, so its microphone tests, are not refused. */ callsServed: boolean };
+export type VoxWizardPage = VoxWizardView & { /** The account the page is rendered for. */ userId: string; trialReused: boolean; trialDeferred: TrialDeferred };
 
 export async function loadVoxWizard(locale: VoxLocale, deps: VoxAccountDeps, resumeId: string | null): Promise<VoxWizardPage> {
   const { view, userId, trialPaused, callsPaused, trialReused, trialDeferred } = await loadVoxAccount(locale, deps);
   const w = voxWizardView(view, deps.env, await deps.isAdmin(), resumeId, locale, trialPaused);
-  const callsServed = !trialPaused && !callsPaused;
-  if (w.kind !== "wizard") return { ...w, userId, trialReused, trialDeferred, callsServed };
+  if (w.kind !== "wizard") return { ...w, userId, trialReused, trialDeferred };
   // The voice choice is read on the server (the same reader as GET
   // …/connectors/voice-choice, or the resumed agent's own as GET [id]).
   const [choice, detail, standing, numberCountries] = await Promise.all([
@@ -141,8 +140,8 @@ export async function loadVoxWizard(locale: VoxLocale, deps: VoxAccountDeps, res
   ]);
   const resume = w.resume && detail?.url ? { ...w.resume, url: detail.url } : w.resume;
   // Offered only when going on leads to a number: numbers open, and the claim gate not refusing this account.
-  const unfinished = w.numbersOpen && !standing.refusal && callsServed ? w.unfinished : null;
-  return { ...w, userId, resume, unfinished, voiceChoice: voxVoiceChoiceView(choice), trialReused, numberCost: standing.cost, numberRefusal: standing.refusal, numberCountries, trialDeferred, callsServed };
+  const unfinished = w.numbersOpen && !standing.refusal && !trialPaused && !callsPaused ? w.unfinished : null;
+  return { ...w, userId, resume, unfinished, voiceChoice: voxVoiceChoiceView(choice), trialReused, numberCost: standing.cost, numberRefusal: standing.refusal, numberCountries, trialDeferred };
 }
 
 /** The country field's rows, only when numbers are open. Not read, or none to choose → the launch country alone, no error. */
