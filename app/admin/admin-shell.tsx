@@ -600,7 +600,6 @@ function Tile({
   onDrop?: (e: React.DragEvent) => void;
   onDragEnd?: () => void;
 }) {
-  // Under 430 px a square is too small for its words: the tile takes their height instead of cutting them.
   return (
     <button
       type="button"
@@ -612,7 +611,7 @@ function Tile({
       onDragOver={onDragOver}
       onDrop={onDrop}
       onDragEnd={onDragEnd}
-      className={`admin-tile-anim group relative flex aspect-square flex-col items-start justify-between overflow-hidden max-[429px]:aspect-auto max-[429px]:gap-2 rounded-2xl border-2 p-4 text-left transition-all duration-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0e7490] focus-visible:ring-offset-2 ${
+      className={`admin-tile-anim group relative flex aspect-square flex-col items-start justify-between overflow-hidden rounded-2xl border-2 p-4 text-left transition-all duration-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0e7490] focus-visible:ring-offset-2 ${
         isDragging
           ? "border-[#ec4899] bg-white opacity-50 ring-2 ring-[#ec4899]/40"
           : isDropTarget
@@ -655,7 +654,7 @@ function Tile({
         />
       )}
       <span
-        className={`relative flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br ${tile.accent} text-white shadow-md transition-transform group-hover:scale-110 group-hover:rotate-3`}
+        className={`relative flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br ${tile.accent} text-white shadow-md transition-transform group-hover:scale-110 group-hover:rotate-3`}
       >
         {tile.icon}
       </span>

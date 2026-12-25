@@ -8,12 +8,13 @@ import { readFileSync } from "node:fs";
 /** Sent outside a page: never a no-break space inside « ». */
 const SENT = /^Email\./;
 /** No use found in the app: left as they are. */
+const UNUSED = new Set(["DashboardConfig.instructionsDescription", "AdminEngine.advancedModelHint"]);
 
 function* texts(node: unknown, path = ""): Generator<[string, string]> {
   if (typeof node === "string") yield [path, node];
   else if (node && typeof node === "object") for (const [k, v] of Object.entries(node)) yield* texts(v, path ? `${path}.${k}` : k);
 }
-const loose = (o: unknown) => [...texts(o)].filter(([k, v]) => !SENT.test(k) && /« | »/.test(v)).map(([k]) => k);
+const loose = (o: unknown) => [...texts(o)].filter(([k, v]) => !SENT.test(k) && !UNUSED.has(k) && /« | »/.test(v)).map(([k]) => k);
 const hard = (o: unknown) => [...texts(o)].filter(([k, v]) => SENT.test(k) && /«\u00a0|\u00a0»/.test(v)).map(([k]) => k);
 
 const fr: unknown = JSON.parse(readFileSync("messages/fr.json", "utf8"));
