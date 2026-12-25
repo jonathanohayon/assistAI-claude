@@ -126,7 +126,7 @@ export function voxWizardView(
 export type VoxWizardPage = VoxWizardView & { trialReused: boolean; trialDeferred: TrialDeferred };
 
 export async function loadVoxWizard(locale: VoxLocale, deps: VoxAccountDeps, resumeId: string | null): Promise<VoxWizardPage> {
-  const { view, userId, trialPaused, trialReused, trialDeferred } = await loadVoxAccount(locale, deps);
+  const { view, userId, trialPaused, callsPaused, trialReused, trialDeferred } = await loadVoxAccount(locale, deps);
   const w = voxWizardView(view, deps.env, await deps.isAdmin(), resumeId, locale, trialPaused);
   if (w.kind !== "wizard") return { ...w, trialReused, trialDeferred };
   // The voice choice is read on the server (the same reader as GET
@@ -140,7 +140,7 @@ export async function loadVoxWizard(locale: VoxLocale, deps: VoxAccountDeps, res
   ]);
   const resume = w.resume && detail?.url ? { ...w.resume, url: detail.url } : w.resume;
   // Offered only when going on leads to a number: numbers open, and the claim gate not refusing this account.
-  const unfinished = w.numbersOpen && !standing.refusal && !trialPaused ? w.unfinished : null;
+  const unfinished = w.numbersOpen && !standing.refusal && !trialPaused && !callsPaused ? w.unfinished : null;
   return { ...w, resume, unfinished, voiceChoice: voxVoiceChoiceView(choice), trialReused, numberCost: standing.cost, numberRefusal: standing.refusal, numberCountries, trialDeferred };
 }
 

@@ -21,27 +21,31 @@ import { voxAgentHref, voxHref } from "@/components/vox/routes";
 import type { ConnectorsPageView } from "@/lib/connectors/types";
 import { siteTrialTerms, TRIAL_SECONDS_LIMIT, trialExhaustionCause } from "@/lib/trial";
 
-import type { VoxAccountDeps } from "./account-source";
+import { callsPausedOf, type VoxAccountDeps } from "./account-source";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** The rail's agents from the connectors page « Mes agents » reads: name, the chosen avatar's id, the state's look and its word (the Pill's own copy). */
-export function voxShellAgents(locale: VoxLocale, page: ConnectorsPageView): VoxShellAgent[] {
+/**
+ * The rail's agents from the connectors page « Mes agents » reads: name, the chosen avatar's id, the state's look and its word (the Pill's own copy).
+ * `callsPaused`: the account's calls are refused: « En pause » for every agent the customer did not switch off, as on « Mes agents ».
+ */
+export function voxShellAgents(locale: VoxLocale, page: ConnectorsPageView, callsPaused = false): VoxShellAgent[] {
   const t = voxT(locale);
   return page.connectors.map((c) => {
     const a = voxAgentOf(c);
-    const state: VoxRailState = a.pill === "unknown" ? "check" : a.pill;
-    return { id: a.id, name: agentName(a, t), href: voxAgentHref(locale, a.id), ...(a.avatar ? { avatar: a.avatar } : {}), state, stateLabel: t(`kit.pill.${state}`) };
+    const paused = callsPaused && a.pill !== "off";
+    const state: VoxRailState = paused ? "off" : a.pill === "unknown" ? "check" : a.pill;
+    return { id: a.id, name: agentName(a, t), href: voxAgentHref(locale, a.id), ...(a.avatar ? { avatar: a.avatar } : {}), state, stateLabel: paused ? t("account.agents.paused") : t(`kit.pill.${state}`) };
   });
 }
 
 /** Fail-open: any miss → no agent in the rail. */
-export async function loadVoxShellAgents(locale: VoxLocale, deps: Pick<VoxAccountDeps, "userId" | "loadPage">): Promise<VoxShellAgent[]> {
+export async function loadVoxShellAgents(locale: VoxLocale, deps: Pick<VoxAccountDeps, "userId" | "loadPage" | "loadCallsPaused">): Promise<VoxShellAgent[]> {
   try {
     const userId = await deps.userId();
     if (!userId) return [];
-    const page = await deps.loadPage(userId);
-    return page ? voxShellAgents(locale, page) : [];
+    const [page, callsPaused] = await Promise.all([deps.loadPage(userId), callsPausedOf(userId, deps)]);
+    return page ? voxShellAgents(locale, page, callsPaused !== null) : [];
   } catch {
     return [];
   }
@@ -102,7 +106,7 @@ export async function loadVoxShellPlan(locale: VoxLocale, deps: VoxShellPlanDeps
  */
 export async function loadVoxShellRail(
   locale: VoxLocale,
-  agentsDeps: () => Promise<Pick<VoxAccountDeps, "userId" | "loadPage">>,
+  agentsDeps: () => Promise<Pick<VoxAccountDeps, "userId" | "loadPage" | "loadCallsPaused">>,
   planDeps: () => Promise<VoxShellPlanDeps>,
 ): Promise<VoxShellRail> {
   const [agents, plan] = await Promise.all([agentsDeps().then((d) => loadVoxShellAgents(locale, d)), planDeps().then((d) => loadVoxShellPlan(locale, d))]);

@@ -17,13 +17,17 @@ import Link from "next/link";
 import { formatConnectorPrice } from "@/lib/connectors/list-view";
 
 import { AgentAvatar } from "./AgentAvatar";
-import type { VoxAddView, VoxAgent, VoxAgentsView } from "./agents";
+import type { CallsPausedCause } from "@/lib/calls-paused-kind";
+import type { GraceAction } from "@/lib/grace-banner";
+
+import type { NumberPromise, VoxAddView, VoxAgent, VoxAgentsView } from "./agents";
 import { Button, TextLink } from "./Button";
 import { EmptyState } from "./EmptyState";
 import { voxT } from "./i18n";
 import type { VoxLocale } from "./locales";
 import { NumberCopy } from "./NumberCopy";
 import { NumberReleasedNotice } from "./NumberReleasedNotice";
+import { PausedNext } from "./PausedNext";
 import { Pill } from "./Pill";
 import { voxAgentHref, voxHref, voxResumeHref } from "./routes";
 import { TrialDeferredLine } from "./TrialDeferredLine";
@@ -54,6 +58,7 @@ function AgentCard({
   numberReleased,
   trialReused = false,
   canTakeNumber = false,
+  callsPaused = false,
 }: {
   agent: VoxAgent;
   locale: VoxLocale;
@@ -62,6 +67,8 @@ function AgentCard({
   numberReleased: boolean;
   trialReused?: boolean;
   canTakeNumber?: boolean;
+  /** The account's calls are refused (the reason and the offer's link are above the list). */
+  callsPaused?: boolean;
 }) {
   const name = agentName(agent, t);
   // VP 04/12: the paused trial released this card's number (detached first, so
@@ -74,7 +81,9 @@ function AgentCard({
   // « Pas encore de numéro », no setup hint, no « Reprendre », no card action
   // (the page's one « Voir votre offre » sits right above the list).
   const reusedIdle = trialReused && !released && agent.numberLine === "none";
-  const paused = released || reusedIdle;
+  // The account's calls are refused: no agent takes one, whatever its own state. One the customer switched off stays « Désactivé ».
+  const refused = callsPaused && agent.pill !== "off";
+  const paused = released || reusedIdle || refused;
   return (
     <li className="vx-agent" data-agent={agent.id} data-pill={paused ? "paused" : agent.pill}>
       <div className="vx-agent__head">
@@ -90,7 +99,7 @@ function AgentCard({
       </div>
       {/* M10 (VP 14/12): what the caller gets while the agent is unreachable depends on the role: in "lead"
           Tamara goes on alone (worker src/client-agent.ts:158-161), in "voice" she apologises (brain-mode.ts:299). */}
-      {agent.unreachable ? <p className="vx-agent__warn">{t(`account.agents.unreachableByRole.${agent.mode}`)}</p> : null}
+      {agent.unreachable && !paused ? <p className="vx-agent__warn">{t(`account.agents.unreachableByRole.${agent.mode}`)}</p> : null}
       {agent.setupLine && !paused ? <p className="vx-agent__warn">{t(`account.agents.setup.${agent.setupLine}`)}</p> : null}
       {agent.numberLine === "own" && agent.number ? (
         <NumberCopy e164={agent.number} />
@@ -103,11 +112,11 @@ function AgentCard({
       <p className="vx-agent__sub">
         {agent.lastCallAt ? t("account.agents.lastCall", { when: voxDate(agent.lastCallAt, locale, timeZone) }) : t("account.agents.noCall")}
       </p>
-      {released ? (
+      {released && !callsPaused ? (
         <p className="vx-agent__open" data-see-plan>
           <TextLink href={voxHref(locale, "billing")}>{t("account.wizard.number.seePlan")}</TextLink>
         </p>
-      ) : agent.resume && !reusedIdle ? (
+      ) : agent.resume && !reusedIdle && !callsPaused ? (
         <p className="vx-agent__open" data-resume>
           <TextLink href={voxResumeHref(locale, agent.id)}>{t(canTakeNumber ? "account.agent.numberChoice.choose" : "account.agents.resume")}</TextLink>
         </p>
@@ -116,7 +125,10 @@ function AgentCard({
   );
 }
 
-function priceLine(add: Extract<VoxAddView, { kind: "add" }>, locale: VoxLocale, t: T): string {
+/** null = no line. The number is promised only when the account can really take one (numberPromise). */
+function priceLine(add: Extract<VoxAddView, { kind: "add" }>, locale: VoxLocale, t: T, number: NumberPromise): string | null {
+  if (number === "none") return null;
+  if (number !== "included") return t(`account.agents.number.${number}`);
   return add.price ? t("account.agents.addPrice", { price: formatConnectorPrice(add.price, locale) }) : t("account.agents.addIncluded");
 }
 
@@ -134,6 +146,7 @@ export function AddLine({
   button = true,
   paused = false,
   planLink = true,
+  number = "included",
 }: {
   add: VoxAddView;
   locale: VoxLocale;
@@ -141,9 +154,11 @@ export function AddLine({
   button?: boolean;
   paused?: boolean;
   planLink?: boolean;
+  number?: NumberPromise;
 }) {
   switch (add.kind) {
-    case "add":
+    case "add": {
+      const line = priceLine(add, locale, t, number);
       // The price line only ever shows WITH a working add control.
       return (
         <div className="vx-account__add" data-add="add">
@@ -152,9 +167,10 @@ export function AddLine({
               {t("account.agents.add")}
             </Button>
           ) : null}
-          <p className="vx-note">{priceLine(add, locale, t)}</p>
+          {line ? <p className="vx-note">{line}</p> : null}
         </div>
       );
+    }
     case "trial":
       return (
         <div className="vx-account__add" data-add="trial" data-paused={paused ? "true" : undefined}>
@@ -183,10 +199,11 @@ export function AddLine({
  * otherwise its sentence says adding is not open and the reason line (soon /
  * trial / max) sits inside it, with no button. `numbersOpen` false (the
  * wizard works, its number step says numbers open soon): the sentence says
- * so instead of promising a number.
+ * so instead of promising a number. A trial whose one number is used: the voice alone.
  */
-function emptyBody(view: VoxAgentsView, numbersOpen: boolean, t: T): string {
+function emptyBody(view: VoxAgentsView, numbersOpen: boolean, t: T, number: NumberPromise): string {
   if (view.add.kind !== "add") return t("account.agents.empty.bodyClosed");
+  if (number === "used") return t("account.agents.empty.bodyNumberUsed");
   return numbersOpen ? t("account.agents.empty.body") : t("account.agents.empty.bodyNoNumbers");
 }
 
@@ -209,6 +226,9 @@ export function AgentList({
   trialDeferred = false,
   supportUrl = null,
   canTakeNumber = [],
+  callsPaused = null,
+  number = "included",
+  pausedNext = null,
 }: {
   view: VoxAgentsView;
   locale: VoxLocale;
@@ -227,17 +247,30 @@ export function AgentList({
   supportUrl?: string | null;
   /** The agents that can take a number now (the server's number-availability): « Choisir un numéro » in place of « Reprendre », same target. */
   canTakeNumber?: readonly string[];
+  /** Why the account's calls are refused now (the calls' own gate); null = taken, or not known. */
+  callsPaused?: CallsPausedCause | null;
+  /** What the add line may say of the next agent's number (numberPromise). */
+  number?: NumberPromise;
+  /** What an account whose calls are refused can do next, on the empty list (the page's graceAction); null = nothing to offer. */
+  pausedNext?: GraceAction;
 }) {
   const t = voxT(locale);
   // A deferred account is never « reused » (the loader forces it; kept here too: one line only).
   const reused = trialReused && !trialDeferred;
   const showAdd = !((reused || trialDeferred) && view.add.kind === "trial");
+  // Said once, above the cards; an account with its own line (returning, deferred) keeps that one alone.
+  const reason = callsPaused && view.kind === "list" && !reused && !trialDeferred ? callsPaused : null;
   return (
     <div className="vx-account" data-agents={view.kind} data-write={view.readOnly ? "off" : "on"}>
       <div className="vx-account__bar">
         <h2 className="vx-account__title">{t("account.agents.listLabel")}</h2>
         <span className="vx-account__count">{t("account.agents.count", { used: view.used, max: view.max })}</span>
       </div>
+      {reason ? (
+        <p className="vx-note vx-account__readonly" data-calls-paused={reason}>
+          {t(`account.agents.callsPaused.${reason}`)} <TextLink href={voxHref(locale, "billing")}>{t("account.agents.seePlan")}</TextLink>
+        </p>
+      ) : null}
       {numberReleased ? <NumberReleasedNotice t={t} waUrl={supportUrl} /> : null}
       {view.readOnly ? (
         <p className="vx-note vx-account__readonly" data-readonly>
@@ -245,7 +278,20 @@ export function AgentList({
         </p>
       ) : null}
       {trialDeferred ? <TrialDeferredLine t={t} waUrl={supportUrl} /> : reused ? <TrialReusedLine t={t} locale={locale} /> : null}
-      {view.kind === "empty" ? (
+      {view.kind === "empty" && callsPaused ? (
+        // Calls refused and no agent: no invitation (it could take neither a number nor a call), the reason and the way on.
+        <EmptyState
+          title={t("account.agents.empty.title")}
+          action={
+            <div className="vx-acts">
+              {numberReleased && supportUrl ? null : <PausedNext t={t} action={pausedNext} />}
+              <TextLink href={voxHref(locale, "help")}>{t("account.agents.empty.help")}</TextLink>
+            </div>
+          }
+        >
+          {reused || trialDeferred ? null : t(`account.agents.empty.paused.${callsPaused}`)}
+        </EmptyState>
+      ) : view.kind === "empty" ? (
         <EmptyState
           title={t("account.agents.empty.title")}
           action={
@@ -258,16 +304,16 @@ export function AgentList({
                 ) : null}
                 <TextLink href={voxHref(locale, "help")}>{t("account.agents.empty.help")}</TextLink>
               </div>
-              {showAdd ? <AddLine add={view.add} locale={locale} t={t} button={false} paused={paused} /> : null}
+              {showAdd ? <AddLine add={view.add} locale={locale} t={t} button={false} paused={paused} number={number} /> : null}
             </>
           }
         >
-          {emptyBody(view, numbersOpen, t)}
+          {emptyBody(view, numbersOpen, t, number)}
         </EmptyState>
       ) : (
         <ul className="vx-agents" aria-label={t("account.agents.listLabel")}>
           {view.agents.map((a) => (
-            <AgentCard key={a.id} agent={a} locale={locale} timeZone={timeZone} t={t} numberReleased={numberReleased} trialReused={reused || trialDeferred} canTakeNumber={canTakeNumber.includes(a.id)} />
+            <AgentCard key={a.id} agent={a} locale={locale} timeZone={timeZone} t={t} numberReleased={numberReleased} trialReused={reused || trialDeferred} canTakeNumber={canTakeNumber.includes(a.id)} callsPaused={callsPaused !== null} />
           ))}
         </ul>
       )}
@@ -276,7 +322,7 @@ export function AgentList({
       {/* « Voir votre offre » once per page: a released card already carries it → the add line keeps its sentence only;
           a reused account's own line replaces the add line (#567). */}
       {view.kind === "empty" || !showAdd ? null : (
-        <AddLine add={view.add} locale={locale} t={t} paused={paused} planLink={!view.agents.some((a) => cardShowsPlan(a, numberReleased))} />
+        <AddLine add={view.add} locale={locale} t={t} paused={paused} planLink={!reason && !view.agents.some((a) => cardShowsPlan(a, numberReleased))} number={number} />
       )}
     </div>
   );

@@ -914,6 +914,15 @@
         "noCall": "Aucun appel pour l'instant",
         "add": "Connecter un agent",
         "addPrice": "Agent supplémentaire : {price} par mois, numéro inclus.",
+        "callsPaused": {
+          "trial": "Votre essai est terminé : vos agents ne prennent plus d'appels.",
+          "minutes": "Les minutes de votre essai sont épuisées : vos agents ne prennent plus d'appels.",
+          "expired": "Votre abonnement a expiré : vos agents ne prennent plus d'appels."
+        },
+        "number": {
+          "used": "Le numéro de votre essai est déjà utilisé.",
+          "over": "Votre essai est terminé : il ne comprend plus de numéro."
+        },
         "addIncluded": "Numéro inclus.",
         "trial": "{max, plural, one {# agent} other {# agents}} pendant l'essai. L'ajout d'agents fait partie de l'offre.",
         "trialPaused": "L'ajout d'agents fait partie de l'offre.",
@@ -926,6 +935,12 @@
           "title": "Aucun agent connecté",
           "body": "Connectez votre agent : il reçoit une voix et un numéro de téléphone. L'aide explique ce que votre agent doit accepter.",
           "help": "Lire l'aide",
+          "bodyNumberUsed": "Connectez votre agent : il reçoit une voix. L'aide explique ce que votre agent doit accepter.",
+          "paused": {
+            "trial": "Votre essai est terminé.",
+            "minutes": "Les minutes de votre essai sont épuisées.",
+            "expired": "Votre abonnement a expiré."
+          },
           "bodyNoNumbers": "Connectez votre agent dès maintenant. Les numéros ouvrent bientôt : vous lui attribuerez le sien depuis Mes agents. L'aide explique ce que votre agent doit accepter.",
           "bodyClosed": "Votre agent se connectera ici : il recevra une voix et un numéro de téléphone. L'aide explique ce que votre agent doit accepter."
         },
@@ -1028,6 +1043,12 @@
           "off": "Cet agent est désactivé : réactivez-le dans ses réglages pour qu'il réponde.",
           "unreachable": "Votre agent n'a pas répondu au dernier test ou au dernier appel. Vérifiez son adresse et son secret, puis relancez le test."
         },
+        "callsPaused": {
+          "trial": "Votre essai est terminé : cet agent ne prend plus d'appels.",
+          "minutes": "Les minutes de votre essai sont épuisées : cet agent ne prend plus d'appels.",
+          "expired": "Votre abonnement a expiré : cet agent ne prend plus d'appels."
+        },
+        "releasedTrial": "Votre essai n'en comprend pas d'autre.",
         "callsEmpty": {
           "withNumber": "Composez le numéro de l'agent : l'appel apparaîtra dans « <calls>{callsLabel}</calls> ».",
           "later": "Ses appels apparaîtront dans « <calls>{callsLabel}</calls> ».",

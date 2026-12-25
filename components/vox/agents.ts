@@ -7,7 +7,9 @@
 // The projection is EXPLICIT, field by field: the admin-written number label
 // (ConnectorView.numberLabel) and anything else the card does not draw never
 // reach the page's props, so they never reach the browser either.
+import type { CallsPausedCause } from "@/lib/calls-paused-kind";
 import { cardPillOf, type CardPill } from "@/lib/connectors/list-view";
+import type { NumberGateRefusal } from "@/lib/connectors/number-cost-kind";
 import type { CanAddConnectorReason, ConnectorMode, ConnectorPrice, ConnectorsPageView, ConnectorView } from "@/lib/connectors/types";
 
 /**
@@ -149,6 +151,24 @@ export function voxAgentsView(page: ConnectorsPageView, access: VoxAccess, ready
     add: addOf(page, access, ready),
     readOnly: !access.write,
   };
+}
+
+/**
+ * What the add line says of the next agent's number (walk-through 25/12, « Numéro inclus » was false):
+ *   over     = the trial is over: it no longer includes a number;
+ *   used     = the trial's one number is already used (the claim gate's word);
+ *   none     = nothing: a subscription past its grace, a returning / deferred account (its own line speaks), or a
+ *              trial whose minutes are used up (the claim gate does not look at them; no call would be taken);
+ *   included = anything else, as before (a paid account, a trial whose number is free, or not known).
+ */
+export type NumberPromise = "included" | "used" | "over" | "none";
+export function numberPromise(a: { inTrial: boolean; callsPaused: CallsPausedCause | null; refusal: NumberGateRefusal | null; ownLine: boolean }): NumberPromise {
+  if (a.callsPaused === "expired") return "none";
+  if (!a.inTrial) return "included";
+  if (a.ownLine) return "none";
+  if (a.callsPaused === "trial") return "over";
+  if (a.refusal === "number_entitlement_trial_used") return "used";
+  return a.callsPaused === "minutes" ? "none" : "included";
 }
 
 /**
