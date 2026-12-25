@@ -20,6 +20,8 @@ export type VoiceSaveHandle = {
   busy: boolean;
   /** The last save's answer, until an edit clears it. */
   answer: VoiceAnswer | null;
+  /** How many saves this section has finished: the bar waits for the report that carries its save's answer. */
+  saves: number;
   /** The voice PATCH (ifMatch, the 409 handling: voice-style-client.ts) and its answer; null = nothing sent. */
   save: () => Promise<VoiceAnswer | null>;
 };
@@ -28,10 +30,10 @@ export const VoiceSaveReport = createContext<((handle: VoiceSaveHandle | null) =
 
 export function useReportVoiceSave(handle: VoiceSaveHandle): void {
   const report = useContext(VoiceSaveReport);
-  const { dirty, canSave, busy, answer, save } = handle;
+  const { dirty, canSave, busy, answer, saves, save } = handle;
   useEffect(() => {
-    report?.({ dirty, canSave, busy, answer, save });
-  }, [report, dirty, canSave, busy, answer, save]);
+    report?.({ dirty, canSave, busy, answer, saves, save });
+  }, [report, dirty, canSave, busy, answer, saves, save]);
   useEffect(() => () => report?.(null), [report]);
 }
 

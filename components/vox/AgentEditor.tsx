@@ -261,7 +261,11 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
   const unsaved = e.dirty || voiceDirty;
   const canSave = (e.dirty || (canWrite && !!voice?.canSave)) && !busy;
   // One press, up to two answers: nothing is said until both are in, then one message (a screen reader hears it once).
+  // The voice's answer comes back through its report, a render later than its save ends: `awaited` is the save whose
+  // report must be in, or each half would be read alone first.
   const [saving, setSaving] = useState(false);
+  const [awaited, setAwaited] = useState(0);
+  const quiet = saving || (voice !== null && voice.saves < awaited);
   const joint = saveAnswer(e.statusAt === "save" ? e.status : null, canWrite ? (voice?.answer ?? null) : null);
   const saveAll = async () => {
     if (!canSave || saving) return;
@@ -278,8 +282,7 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
     const v = latestVoice.current;
     if (!v?.canSave) return;
     const answer = await v.save();
-    // The same render as the end of the save: the agent's « enregistrés » is never read alone first.
-    setVoiceState((h) => h && { ...h, answer });
+    if (answer) setAwaited(v.saves + 1);
     if (answer?.kind === "saved") refreshRail(true);
   };
   // The success check draws itself once, as it appears (none under reduced motion: DrawnCheck → drawCheck).
@@ -289,7 +292,7 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
   // What a button answered, beside THAT button: on a phone the page's end is far below the switch and the secret. The
   // line is always there, empty: a screen reader announces what appears in it. The next press empties it (the store).
   const answer = (at: EditorAction) => {
-    if (at === "save" && saving) return <p className="vx-editor__status" role="status" data-status="" />;
+    if (at === "save" && quiet) return <p className="vx-editor__status" role="status" data-status="" />;
     if (at === "save" && joint) {
       return (
         <p className="vx-editor__status vx-editor__status--error" role="status" data-status="halves">
@@ -595,7 +598,7 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
         </Panel>
 
         {/* The role select's draft: « Voix et style » follows it live (lend-voice hides the voice controls). */}
-        <VoiceAnswerAtBar.Provider value={saving || joint !== null}>
+        <VoiceAnswerAtBar.Provider value={quiet || joint !== null}>
           <VoiceAgentRole.Provider value={e.draft.mode}>{voiceStyle ?? null}</VoiceAgentRole.Provider>
         </VoiceAnswerAtBar.Provider>
 
