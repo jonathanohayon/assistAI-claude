@@ -33,6 +33,7 @@ import { useTranslations } from "next-intl";
 import { createSeesPlan } from "@/lib/connectors/client/claim-see-plan";
 import { DEFAULT_CONNECTOR_LIMITS } from "@/lib/connectors/limits";
 import { useWizard } from "@/lib/connectors/client/use-wizard";
+import { wizardUnsaved } from "@/lib/connectors/client/wizard-store";
 import { WIZARD_STEPS, wizardTestDone, wizardTestSucceeded, type DetailsProblem, type WizardResume, type WizardStep } from "@/lib/connectors/client/wizard-store";
 import { CONTAINS_MAX, CONTAINS_MIN } from "@/lib/connectors/number-contains";
 import type { NumberCostKind, NumberGateRefusal } from "@/lib/connectors/number-cost-kind";
@@ -64,6 +65,8 @@ import { SignInAgain } from "./SignInAgain";
 import { useToast } from "./Toast";
 import { VoicePicker } from "./VoicePicker";
 import { voxPickableVoices, type VoxVoiceChoice } from "./voices";
+import { useLeaveWarning } from "./leave-warning";
+import { LeaveGuard } from "./LeaveGuard";
 
 export type AgentWizardProps = {
   locale: VoxLocale;
@@ -158,6 +161,9 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, unfinis
     setChoice(next);
     w.setUrl(next === "demo" ? SAMPLE_AGENT_URL : ownUrl);
   };
+  // Typed and not saved yet: leaving asks first, inside the app (LeaveGuard) and out of it (the browser).
+  const unsaved = wizardUnsaved(w, SAMPLE_AGENT_URL);
+  useLeaveWarning(unsaved);
   const heading = useRef<HTMLHeadingElement>(null);
   const first = useRef(true);
   const root = useRef<HTMLDivElement>(null);
@@ -600,6 +606,7 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, unfinis
         <span className="vx-wizard__of">{t("account.wizard.stepOf", { n: index + 1, total: WIZARD_STEPS.length })}</span> {stepTitle(w.step)}
       </h2>
       {w.step === "details" ? details() : w.step === "test" ? test() : number()}
+      <LeaveGuard active={unsaved} fresh={!w.connector} />
     </div>
   );
 }

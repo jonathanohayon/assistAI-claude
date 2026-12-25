@@ -202,6 +202,41 @@ async function main() {
     assert.match(src("components/vox/AppShell.tsx"), /\(page\?: boolean\) => void run\(page\)/, "the shell passes it on");
     console.log("  ✓ after a save: the page and the menu re-read in one safe request");
   }
+  // ── 7. The set-up: what is typed and not saved yet is held too ──
+  {
+    const { wizardUnsaved } = await import("../../lib/connectors/client/wizard-store");
+    const DEMO = "https://demo.example.test/x";
+    const made = async (over: object = {}) => {
+      const s = slowServer();
+      const w = createWizard({ writable: true, numbersOpen: true, allowedPorts: [443], voiceIds: ["v1", "v2"], initialVoiceId: "v1", initialUrl: DEMO, demoUrl: DEMO, fetchImpl: s.fetchImpl, ...over });
+      return { s, w, held: () => wizardUnsaved(w.get(), DEMO) };
+    };
+    const { s, w, held } = await made();
+    assert.equal(held(), false, "opened, nothing typed: leaves freely");
+    w.setUrl("");
+    assert.equal(held(), false, "« my own agent » chosen, nothing typed: still nothing to lose");
+    w.setUrl("https://a.example.test/x");
+    assert.equal(held(), true, "an address typed");
+    w.setUrl(DEMO);
+    w.setName("Mon agent");
+    assert.equal(held(), true, "a name typed");
+    const creating = w.submitDetails();
+    assert.equal(held(), true, "while it is being created");
+    s.answer(json(200, { connector: { ...AGENT, name: "Mon agent" }, generatedSecret: "mock" }));
+    await creating;
+    assert.deepEqual([w.get().step, held()], ["test", false], "created: nothing to lose any more");
+    w.back();
+    assert.equal(held(), false);
+    w.setMode("voice");
+    assert.equal(held(), true, "changed again on the way back: held until saved");
+    const resumed = await made({ initialUrl: undefined, resume: { id: AGENT.id, name: "avant", mode: "lead" } });
+    assert.equal(resumed.held(), false, "a resumed agent, untouched");
+
+    const src = readFileSync(path.join(__dirname, "../..", "components/vox/AgentWizard.tsx"), "utf8");
+    assert.match(src, /const unsaved = wizardUnsaved\(w, SAMPLE_AGENT_URL\);\s+useLeaveWarning\(unsaved\);/);
+    assert.match(src, /<LeaveGuard active=\{unsaved\} fresh=\{!w\.connector\} \/>/);
+    console.log("  ✓ the set-up: typed and not saved = held; nothing typed, or saved = free");
+  }
   console.log("vox-lost-work: all passed");
 }
 

@@ -1063,6 +1063,7 @@
         "leave": {
           "title": "Leave without saving?",
           "body": "Your changes to this agent will be lost.",
+          "bodyNew": "This agent isn't created yet. What you typed will be lost.",
           "stay": "Stay",
           "go": "Leave"
         },

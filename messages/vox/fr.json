@@ -1063,6 +1063,7 @@
         "leave": {
           "title": "Quitter sans enregistrer ?",
           "body": "Les modifications de cet agent seront perdues.",
+          "bodyNew": "Cet agent n'est pas encore créé. Ce que vous avez saisi sera perdu.",
           "stay": "Rester",
           "go": "Quitter"
         },
