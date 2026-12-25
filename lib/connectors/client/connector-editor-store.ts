@@ -180,6 +180,16 @@ export function createConnectorEditor({ connector, writable, fetchImpl, saved, .
     setHandlers: (h: ConnectorEditorHandlers) => {
       handlers = h;
     },
+    /**
+     * The state the server computed (../state.ts, the one rule), as the page's re-read after a write brings it: a stored
+     * test can move it, and its answer does not carry it. A read older than the on / off switch on screen is left out:
+     * the switch's own re-read follows. Nothing typed is touched.
+     */
+    adoptState: (server: Pick<EditableConnector, "enabled" | "state">) => {
+      const mine = state.connector;
+      if (server.enabled !== mine.enabled || server.state === mine.state) return;
+      set({ connector: { ...mine, state: server.state } });
+    },
     subscribe: (l: () => void) => {
       listeners.add(l);
       return () => {
