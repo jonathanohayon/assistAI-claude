@@ -1300,6 +1300,7 @@
           "saved": "Your password is changed. Your other devices are signed out.",
           "errors": {
             "session": "Your session has expired. Sign in again, then retry.",
+            "account_changed": "Another account is open in this browser. Sign in again with the first one, then retry.",
             "current_missing": "Enter your current password.",
             "current_invalid": "The current password is incorrect.",
             "too_short": "The new password must be at least {min} characters long.",
@@ -1329,6 +1330,7 @@
             "pick": "Choose a zone from the list.",
             "invalid": "This time zone is not recognised. Choose one from the list.",
             "signed_out": "Your session has expired. Sign in again, then retry.",
+            "account_changed": "Another account is open in this browser. Sign in again with the first one, then retry.",
             "forbidden": "The time zone cannot be changed for this account.",
             "generic": "The change did not go through. Try again in a moment."
           }
@@ -1347,6 +1349,7 @@
             "mismatch": "The address doesn't match the account's.",
             "forbidden": "This account can't be deleted here.",
             "session": "Your session has expired. Sign in again.",
+            "account_changed": "Another account is open in this browser. Sign in again with the first one, then retry.",
             "generic": "The deletion didn't go through. Nothing was deleted. Try again.",
             "unconfirmed": "The deletion couldn't be confirmed. Reload the page: if you're signed out, your account was deleted."
           }

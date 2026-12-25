@@ -13,6 +13,8 @@ import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { useId, useMemo, useState } from "react";
 
+import { accountFetch } from "@/lib/connectors/expected-account";
+
 import { AuthNotice } from "./AuthPanel";
 import { Button } from "./Button";
 import type { VoxLocale } from "./locales";
@@ -27,6 +29,7 @@ type Option = { value: string | null; label: string };
 
 export function TimeZonePicker({
   locale,
+  accountId,
   stored,
   effective,
   siteDefault,
@@ -34,6 +37,8 @@ export function TimeZonePicker({
   initialQuery = "",
 }: {
   locale: VoxLocale;
+  /** The account this page was opened with: its request names it, and is refused if another one is open since. */
+  accountId: string;
   /** users.time_zone as stored (null = none: the site default applies). */
   stored: string | null;
   /** The zone the pages use now (the server's displayTimeZone). */
@@ -86,7 +91,7 @@ export function TimeZonePicker({
     }
     setPending(true);
     setError(null);
-    const r = await saveTimeZone(choice.value, { fetch: (u, i) => fetch(u, i) });
+    const r = await saveTimeZone(choice.value, { fetch: accountFetch(accountId) });
     setPending(false);
     if (r.kind !== "ok") {
       setError(r.kind);

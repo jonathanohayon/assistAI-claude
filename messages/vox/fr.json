@@ -1300,6 +1300,7 @@
           "saved": "Votre mot de passe est changé. Vos autres appareils sont déconnectés.",
           "errors": {
             "session": "Votre session a expiré. Reconnectez-vous, puis réessayez.",
+            "account_changed": "Un autre compte est ouvert dans ce navigateur. Reconnectez-vous avec le premier, puis réessayez.",
             "current_missing": "Saisissez votre mot de passe actuel.",
             "current_invalid": "Le mot de passe actuel est incorrect.",
             "too_short": "Le nouveau mot de passe doit faire au moins {min} caractères.",
@@ -1329,6 +1330,7 @@
             "pick": "Choisissez un fuseau dans la liste.",
             "invalid": "Ce fuseau horaire n'est pas reconnu. Choisissez-en un dans la liste.",
             "signed_out": "Votre session a expiré. Reconnectez-vous, puis réessayez.",
+            "account_changed": "Un autre compte est ouvert dans ce navigateur. Reconnectez-vous avec le premier, puis réessayez.",
             "forbidden": "Le fuseau horaire ne peut pas être modifié pour ce compte.",
             "generic": "Le changement n'a pas abouti. Réessayez dans un instant."
           }
@@ -1347,6 +1349,7 @@
             "mismatch": "L'adresse ne correspond pas à celle du compte.",
             "forbidden": "Ce compte ne peut pas être supprimé ici.",
             "session": "Votre session a expiré. Reconnectez-vous.",
+            "account_changed": "Un autre compte est ouvert dans ce navigateur. Reconnectez-vous avec le premier, puis réessayez.",
             "generic": "La suppression n'a pas abouti. Rien n'a été supprimé. Réessayez.",
             "unconfirmed": "La suppression n'a pas pu être confirmée. Rechargez la page : si vous êtes déconnecté, votre compte a été supprimé."
           }

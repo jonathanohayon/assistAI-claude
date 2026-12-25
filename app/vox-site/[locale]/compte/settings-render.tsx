@@ -16,7 +16,7 @@ import { loadVoxSettings, type VoxSettingsDeps } from "./settings-source";
 export async function renderSettingsPage(locale: string, deps: VoxSettingsDeps, shell: boolean = VOX_APP_SHELL_SERVED) {
   const l = await requireVox(locale);
   const t = voxT(l);
-  const profile = await loadVoxSettings(l, deps);
+  const { accountId, profile } = await loadVoxSettings(l, deps);
   // F4: the stored zone only when it is a valid one (an unreadable value reads
   // « par défaut », as every page then uses the default), the effective one
   // (lib/display-timezone.ts), and the site default for « Par défaut du site ».
@@ -31,7 +31,7 @@ export async function renderSettingsPage(locale: string, deps: VoxSettingsDeps, 
       <PageHead label={voxAccountHeadLabel(t, shell)} title={t("account.settings.h1")} lede={t("account.settings.lede")} />
       <AccountNav locale={l} current="settings" shell={shell} />
       <div className="vx-wrap vx-account__wrap">
-        <AccountSettings locale={l} profile={profile} timeZone={timeZone} />
+        <AccountSettings locale={l} accountId={accountId} profile={profile} timeZone={timeZone} />
       </div>
     </>
   );
