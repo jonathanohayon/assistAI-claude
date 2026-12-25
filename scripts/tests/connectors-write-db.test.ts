@@ -38,10 +38,6 @@
 //      tamaravox host not asked), it counts toward the limits (a trial's 2nd create → 201,
 //      its 3rd → 409 trial_limit), the test works on it, PATCH phoneNumberId stays 400
 //      number_not_editable, it never routes.
-//  14. GET [id] secretNeverShown: true for an agent created on the demo, still
-//      true on its owner's address, false once regenerated; false for an agent
-//      created on its own address, for one made while the set-up still showed
-//      the demo's secret, and for one without its event.
 // Plain `npm test` skips it. Run it with:  bash scripts/connectors-write-db.sh
 // Only a 127.0.0.1/localhost URL; DATABASE_URL never read from the shell.
 // Mock data only (example.com / example.test, +1555). No network: fetch and
@@ -73,7 +69,6 @@ process.env.CLIENT_AGENT = "all";
 // Nothing leaves the process: fetch refused except to the local recorder
 // origins (127.0.0.1, this process; the recorder must stay at zero requests); DNS answers a fixed public
 // address for *.example.com and fails everything else (recorded).
-const DEMO_HOST = "aitamara.com"; // the demo agent's (lib/sample-agent.ts), checked in section 14
 const network = { fetch: [] as string[], dns: [] as string[] };
 const realFetch = globalThis.fetch;
 const localOrigins = new Set<string>();
@@ -129,7 +124,7 @@ for (const k of ["log", "info", "warn", "error"] as const) {
 (dns.promises as { lookup: unknown }).lookup = async (hostname: string) => {
   network.dns.push(hostname);
   if (hostname === "private.example.com") return [{ address: "10.0.0.7", family: 4 }];
-  if (hostname.endsWith(".example.com") || hostname === DEMO_HOST) return [{ address: "8.8.4.4", family: 4 }];
+  if (hostname.endsWith(".example.com")) return [{ address: "8.8.4.4", family: 4 }];
   throw new Error("test: no DNS");
 };
 
@@ -1008,51 +1003,6 @@ async function main() {
   );
   console.log("ok: connector_tested metadata (pass / timeout / blocked_address: exact keys, no secret, url, host, path or query in any value)");
 
-  // ── 14. The demo's secret was never shown (GET [id]) ───────────────────
-  {
-    const { SAMPLE_AGENT_URL } = await import("../../lib/sample-agent");
-    const { DEMO_SECRET_HIDDEN_SINCE } = await import("../../lib/connectors/secret-shown");
-    assert.equal(new URL(SAMPLE_AGENT_URL).hostname, DEMO_HOST);
-    const DEMO = id(0x4e);
-    await db.execute(sql`INSERT INTO users (id, email, password_hash, role, subscription_plan, subscription_status, trial_ends_at, email_verified, locale, products)
-      VALUES (${DEMO}, 'demo@connectors-write.example.test', 'x', 'user', 'premium', 'trialing', now() + interval '10 days', true, 'fr', '{"base":"reception_multi","addons":["connect"]}'::jsonb)`);
-    await db.execute(sql`INSERT INTO agent_configs (user_id, instructions, greeting_instructions, primary_language) VALUES (${DEMO}, 'mock', '', 'fr')`);
-    as(DEMO);
-    const never = async (cid: string) => {
-      const res = await item.GET(new NextRequest(`http://localhost/api/dashboard/connectors/${cid}`), { params: Promise.resolve({ id: cid }) });
-      assert.equal(res.status, 200);
-      return ((await res.json()) as Json).secretNeverShown;
-    };
-    const made = async (name: string, url: string) => {
-      const r = await post({ name, url, mode: "lead" });
-      assert.equal(r.status, 201, r.text);
-      return (r.body.connector as Json).id as string;
-    };
-    const ok = async (r: Promise<{ status: number; text: string }>) => assert.equal((await r).status, 200);
-    const onDemo = await made("Demo first", SAMPLE_AGENT_URL);
-    const own = await made("Own first", "https://own.example.com/hook");
-    assert.deepEqual([await never(onDemo), await never(own)], [true, false], "created on the demo → true; on its own address → false");
-    await ok(patch(own, { url: SAMPLE_AGENT_URL }));
-    await ok(patch(own, { url: "https://own.example.com/hook" }));
-    assert.equal(await never(own), false, "through the demo and back: its secret was shown at the create");
-    await ok(patch(onDemo, { url: "https://mine.example.com/hook", name: "Mine now" }));
-    assert.equal(await never(onDemo), true, "their own address saved over the demo's → still true on every read");
-    const created = sql`event = 'connector_created' AND metadata->>'connectorId' = ${onDemo}`;
-    await db.execute(sql`UPDATE events SET created_at = ${DEMO_SECRET_HIDDEN_SINCE}::timestamptz - interval '1 second' WHERE ${created}`);
-    assert.equal(await never(onDemo), false, "made while the set-up still showed the demo's secret → false");
-    await db.execute(sql`UPDATE events SET created_at = now(), event = 'mock_missing' WHERE ${created}`);
-    assert.equal(await never(onDemo), false, "no event → false");
-    await db.execute(sql`UPDATE events SET event = 'connector_created' WHERE event = 'mock_missing'`);
-    assert.equal(await never(onDemo), true);
-    await ok(patch(own, { rotateSecret: true }));
-    assert.equal(await never(onDemo), true, "another agent's new secret changes nothing here");
-    await ok(patch(onDemo, { rotateSecret: true }));
-    assert.equal(await never(onDemo), false, "regenerated → false");
-    await ok(patch(onDemo, { name: "Later" }));
-    assert.equal(await never(onDemo), false, "and it stays false");
-    console.log("ok: GET [id] secretNeverShown (demo, own address, regenerated, older agent, missing event)");
-  }
-
   const allEvents = (await rows<{ t: string }>(sql`SELECT coalesce(string_agg(message || coalesce(metadata::text, ''), ' '), '') AS t FROM events`))[0].t;
   assert.ok(!allEvents.includes(VOX_SECRET) && !allEvents.includes("mock-vox-webhook-secret") && !allEvents.includes("numbers/exists"), "events carry no vox secret, body or URL");
   assert.deepEqual(voxSeen, [], "the whole run: ZERO requests to the old tamaravox host");
@@ -1060,7 +1010,7 @@ async function main() {
   assert.ok(!printed.some((l) => /vox_check|Tamaravox number check/i.test(l)), "the whole run: no vox_check log / not-configured alert printed");
   fakeVox.close();
   assert.deepEqual(network.fetch, [], "no fetch left the process");
-  assert.ok(network.dns.every((h) => h.endsWith(".example.com") || h === DEMO_HOST), "DNS only for mock example.com names and the demo's (answered here)");
+  assert.ok(network.dns.every((h) => h.endsWith(".example.com")), "DNS only for mock example.com names");
   console.log("ALL CONNECTORS WRITE DB TESTS PASSED");
   process.exit(0);
 }

@@ -9,8 +9,6 @@
 //     account-level tools_config.clientAgent.url and agent_configs.voice_config
 //     as stored;
 //   - NEVER the secret (secretSet only): neither query selects it;
-//   - `secretNeverShown`: made on the demo and not regenerated since
-//     (./secret-shown.ts); always false for "legacy";
 //   - a soft-deleted row, another account's id, a non-uuid → null (404).
 
 import { and, eq, isNull } from "drizzle-orm";
@@ -21,7 +19,6 @@ import { parseTools } from "@/lib/tools/store";
 
 import { LEGACY_CONNECTOR_ID } from "./legacy";
 import { loadConnectorsPage, type ConnectorsPageOptions } from "./page";
-import { secretNeverShown } from "./secret-shown";
 import type { ConnectorDetail, ConnectorVoiceConfig } from "./types";
 import { isConnectorUuid } from "./validate";
 
@@ -41,7 +38,7 @@ export async function loadConnectorDetail(userId: string, id: string, opts: Conn
     const parsed = parseTools(cfg?.toolsConfig ?? null);
     // The card exists only when the setting parses with a url: same read.
     if (!parsed.ok) return null;
-    return { ...card, url: parsed.value.clientAgent.url, voiceConfig: asVoice(cfg?.voiceConfig), secretNeverShown: false };
+    return { ...card, url: parsed.value.clientAgent.url, voiceConfig: asVoice(cfg?.voiceConfig) };
   }
   const [row] = await db
     .select({ url: connectors.url, voiceConfig: connectors.voiceConfig })
@@ -49,5 +46,5 @@ export async function loadConnectorDetail(userId: string, id: string, opts: Conn
     .where(and(eq(connectors.id, id), eq(connectors.userId, userId), isNull(connectors.deletedAt)))
     .limit(1);
   if (!row) return null;
-  return { ...card, url: row.url, voiceConfig: asVoice(row.voiceConfig), secretNeverShown: card.secretSet && (await secretNeverShown(userId, id)) };
+  return { ...card, url: row.url, voiceConfig: asVoice(row.voiceConfig) };
 }
