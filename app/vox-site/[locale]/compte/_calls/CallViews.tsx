@@ -361,6 +361,41 @@ export function CallDetail({
       {/* F4: the call's time (and the page title's), its zone named once. */}
       <ZoneLine zone={timeZone} t={voxT(locale)} />
 
+      {/* What was said comes first, the measures after. Always a summary block: the summary, or in words why there is none (never a near-empty page). */}
+      <section className="vx-calls__block" aria-labelledby="vx-calls-summary">
+        <h2 id="vx-calls-summary" className="vx-account__title">
+          {t("detail.summary")}
+        </h2>
+        {slot === "summary" ? (
+          <p className="vx-calls__text" dir={call.direction}>
+            {call.summary}
+          </p>
+        ) : (
+          <p className="vx-note" data-summary-slot={slot}>
+            {t(SLOT_KEY[slot])}
+          </p>
+        )}
+      </section>
+
+      {call.transcript.length > 0 ? (
+        <section className="vx-calls__block" aria-labelledby="vx-calls-transcript">
+          <h2 id="vx-calls-transcript" className="vx-account__title">
+            {t("detail.transcript")}
+          </h2>
+          <ol className="vx-calls__transcript" dir={call.direction}>
+            {call.transcript.map((turn, i) => (
+              <li key={i} data-role={turn.role}>
+                <span className="vx-calls__who">
+                  <i aria-hidden="true" />
+                  {turn.role === "caller" ? t("detail.roleCaller") : t("detail.roleAgent")}
+                </span>
+                <p>{turn.text}</p>
+              </li>
+            ))}
+          </ol>
+        </section>
+      ) : null}
+
       <section className="vx-calls__block" aria-labelledby="vx-calls-times">
         <h2 id="vx-calls-times" className="vx-account__title">
           {t("detail.timesTitle")}
@@ -435,41 +470,6 @@ export function CallDetail({
               ) : null}
             </figcaption>
           </figure>
-        </section>
-      ) : null}
-
-      {/* Always a summary block: the summary, or in words why there is none (never a near-empty page). */}
-      <section className="vx-calls__block" aria-labelledby="vx-calls-summary">
-        <h2 id="vx-calls-summary" className="vx-account__title">
-          {t("detail.summary")}
-        </h2>
-        {slot === "summary" ? (
-          <p className="vx-calls__text" dir={call.direction}>
-            {call.summary}
-          </p>
-        ) : (
-          <p className="vx-note" data-summary-slot={slot}>
-            {t(SLOT_KEY[slot])}
-          </p>
-        )}
-      </section>
-
-      {call.transcript.length > 0 ? (
-        <section className="vx-calls__block" aria-labelledby="vx-calls-transcript">
-          <h2 id="vx-calls-transcript" className="vx-account__title">
-            {t("detail.transcript")}
-          </h2>
-          <ol className="vx-calls__transcript" dir={call.direction}>
-            {call.transcript.map((turn, i) => (
-              <li key={i} data-role={turn.role}>
-                <span className="vx-calls__who">
-                  <i aria-hidden="true" />
-                  {turn.role === "caller" ? t("detail.roleCaller") : t("detail.roleAgent")}
-                </span>
-                <p>{turn.text}</p>
-              </li>
-            ))}
-          </ol>
         </section>
       ) : null}
     </div>

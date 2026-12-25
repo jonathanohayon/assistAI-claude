@@ -422,6 +422,9 @@ async function main() {
     p50WithCount(dh, `${l} detail`);
     // 8. From the summary: the agent p50 911 → 0,92 s (no recomputation from the turns: their p50 would be 910 → 0,91 s).
     assert.ok(dh.includes(`data-figure="${formatSeconds(911, l)}"`) && !dh.includes(`data-figure="${formatSeconds(910, l)}"></b></td><td data-label="${t.detail.turnNotes}"`), `${l}: summary p50, not recomputed`);
+    // What was said comes first, then the measures.
+    const blocks = [...dh.matchAll(/id="vx-calls-([a-z]+)"/g)].map((m) => m[1]);
+    assert.deepEqual(blocks, ["summary", "transcript", "times", "turns"], `${l}: summary, transcript, times, turns`);
     const timesBlock = dh.slice(dh.indexOf('id="vx-calls-times"'), dh.indexOf('id="vx-calls-turns"'));
     assert.ok(timesBlock.includes(`data-figure="${formatSeconds(911, l)}"`), `${l}: the agent p50 is the server's (911)`);
     assert.ok(timesBlock.includes(`data-figure="${s137}"`) && timesBlock.includes(`data-figure="${s251}"`), `${l}: reply p50 / max`);
