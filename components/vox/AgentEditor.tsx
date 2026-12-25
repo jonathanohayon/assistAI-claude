@@ -60,7 +60,7 @@ import { Card, LabelTip, Panel, PanelRow } from "./Panel";
 import { NumberCopy } from "./NumberCopy";
 import { pillLook, type PillLook } from "./Pill";
 import { useVoxRailRefresh } from "./rail-refresh";
-import { voxAgentHref, voxHref, voxResumeHref } from "./routes";
+import { VOX_LIVE_TEST_ANCHOR, voxAgentHref, voxHref, voxResumeHref } from "./routes";
 import { SecretField } from "./SecretField";
 import { Switch } from "./Switch";
 import { agentItselfFailed, testStateMessage } from "./test-result";
@@ -71,6 +71,7 @@ import { barAnswer, type Awaited, type Press } from "./save-answer";
 import { VoiceAgentRole, VoiceAnswerAtBar, VoiceSaveReport, type VoiceSaveHandle } from "./voice-dirty";
 import { voxVoiceCurrent, voxVoiceLabel } from "./voice-label";
 import { AddressHelp } from "./AddressHelp";
+import { goToAnchor } from "./anchor-focus";
 import { TestExchange } from "./TestExchange";
 import { SignInAgain } from "./SignInAgain";
 import { voxCurrentOutsideList, voxPickableVoices, type VoxVoiceChoice } from "./voices";
@@ -489,6 +490,22 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
                 </a>
               </>
             ) : null}
+          </p>
+        ) : null}
+        {/* The live test card is two to three screens down on a phone. After the block's own action, if it has one. Nothing
+            is left in the address: pressed again it goes there again, and a save does not pull the page back to it. */}
+        {micOn && testCardTitle ? (
+          <p className="vx-agent-head__line" data-agent-live-test="">
+            <a
+              className="vx-lnk vx-agent-head__run"
+              href={`#${VOX_LIVE_TEST_ANCHOR}`}
+              onClick={(ev) => {
+                if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
+                if (goToAnchor(document, VOX_LIVE_TEST_ANCHOR)) ev.preventDefault();
+              }}
+            >
+              {testCardTitle}
+            </a>
           </p>
         ) : null}
       </div>
