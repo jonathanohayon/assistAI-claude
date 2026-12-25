@@ -2085,6 +2085,8 @@
       "subject": "Your verification code: {code}",
       "heading": "Your {brand} code",
       "intro": "Here's your {digits}-digit code to verify your email address.",
+      "pageClosed": "Closed the page?",
+      "pageLink": "Enter the code here",
       "expiresLine": "This code expires in {minutes} minutes.",
       "ignoreLine": "If you didn't create a {brand} account, please ignore this message.",
       "signature": "— The {brand} team",

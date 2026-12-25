@@ -2037,6 +2037,8 @@
       "subject": "Votre code de vérification : {code}",
       "heading": "Votre code {brand}",
       "intro": "Voici votre code à {digits} chiffres pour valider votre adresse e-mail.",
+      "pageClosed": "Vous avez fermé la page ?",
+      "pageLink": "Saisissez le code ici",
       "expiresLine": "Ce code expire dans {minutes} minutes.",
       "ignoreLine": "Si vous n'avez pas créé de compte sur {brand}, ignorez ce message.",
       "signature": "— L'équipe {brand}",

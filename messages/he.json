@@ -2085,6 +2085,8 @@
       "subject": "קוד האימות שלכם: {code}",
       "heading": "הקוד שלכם ב-{brand}",
       "intro": "הנה הקוד בן {digits} הספרות שלכם לאימות כתובת המייל.",
+      "pageClosed": "סגרתם את הדף?",
+      "pageLink": "הזינו את הקוד כאן",
       "expiresLine": "הקוד תקף ל-{minutes} דקות.",
       "ignoreLine": "אם לא יצרתם חשבון ב-{brand}, התעלמו מההודעה הזו.",
       "signature": "— צוות {brand}",
