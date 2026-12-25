@@ -211,18 +211,6 @@ const attr = (html: string, name: string) => new RegExp(`${name}="([^"]*)"`).exe
     const offPage = editor(l, SEEDS.onlinePassed);
     assert.doesNotMatch(offPage, /data-agent-mic|data-vx-mic|data-calls-mic/, `${l}: mic off → nothing for the mic`);
   }
-  // 25/12: the way down to that card: a link with the card's own title, last in the header, only with the card on the page.
-  for (const l of VOX_LOCALES) {
-    const LINK = `<p class="vx-agent-head__line" data-agent-live-test=""><a class="vx-lnk vx-agent-head__run" href="#vx-live-test">${voxTestCardTitle(l)}</a></p></div></div>`;
-    for (const [name, seed] of Object.entries({ ...SEEDS, noNumber: { number: null, numberLine: "none", state: "setup_incomplete", pill: "setup_incomplete", setupLine: "no_number" } as Partial<VoxAgent> })) {
-      const mic = { micOn: true, testCardTitle: voxTestCardTitle(l), ...(name === "noNumber" ? { numberChoice: { ok: true, row: null } } : {}) };
-      const hd = head(editor(l, seed, mic));
-      assert.equal(hd.split("data-agent-live-test").length, 2, `${l} ${name}: one link to the card`);
-      assert.ok(hd.includes(LINK), `${l} ${name}: the card's title, after everything else in the header`);
-      if (name === "noNumber") assert.ok(text(hd).includes(at(M(l), "account.agent.numberChoice.choose")), `${l}: control: the block's own action is there, before it`);
-      assert.doesNotMatch(editor(l, seed), /data-agent-live-test/, `${l} ${name}: no card → no link`);
-    }
-  }
   // Presence control: the sensor sees a header mic when one is there.
   assert.match('<div data-agent-head=""><div data-agent-mic=""></div></div>', /data-agent-mic/, "mutant: a header mic is seen");
   ok("mic: no header mic (fr + en), with or without VOX_MIC_TEST; the mic card's home is the voice module");

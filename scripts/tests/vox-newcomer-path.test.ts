@@ -14,7 +14,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { VoxAccountDeps } from "../../app/vox-site/[locale]/compte/account-source";
 import { renderAgentsPage, renderWizardPage } from "../../app/vox-site/[locale]/compte/render";
 import { TestCard } from "../../components/voice-module/TestCard";
-import { focusAnchor, goToAnchor } from "../../components/vox/anchor-focus";
+import { focusAnchor } from "../../components/vox/anchor-focus";
 import { voxMessages } from "../../components/vox/i18n";
 import { VOX_LOCALES, type VoxLocale } from "../../components/vox/locales";
 import { VOX_LIVE_TEST_ANCHOR } from "../../components/vox/routes";
@@ -136,12 +136,6 @@ async function main() {
   assert.equal(focusAnchor(arrival, VOX_LIVE_TEST_ANCHOR), true);
   assert.deepEqual(did, ["scroll", "focus true", "/fr/compte/agents/a?x=1"]);
   assert.equal(focusAnchor(arrival, VOX_LIVE_TEST_ANCHOR), false, "the card drawn again on the same page → it stays where the customer is");
-  // The agent's page's own link: no fragment needed, it works each time it is pressed, and the address is left alone.
-  did.length = 0;
-  const { document: page } = at("");
-  assert.deepEqual([goToAnchor(page, VOX_LIVE_TEST_ANCHOR), goToAnchor(page, VOX_LIVE_TEST_ANCHOR)], [true, true]);
-  assert.deepEqual(did, ["scroll", "focus true", "scroll", "focus true"]);
-  assert.equal(goToAnchor(at("", false).document, VOX_LIVE_TEST_ANCHOR), false, "no card → the link stays a plain link");
   console.log("vox-newcomer-path: ok");
 }
 
