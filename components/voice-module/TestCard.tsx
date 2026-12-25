@@ -62,6 +62,8 @@ export interface TestCardProps {
   testCarried?: readonly TestCarry[];
   dirty?: boolean;
   disabled?: boolean;
+  /** Why the test can't start yet (a voice or a language still to choose): said under the button, which waits. */
+  hold?: string;
   note?: ReactNode;
   /** The link of an account refusal (VoiceModuleProps.testAccountAction). */
   accountAction?: VoiceTestAccountAction | null;
@@ -173,7 +175,7 @@ export function useTestCard(props: TestCardProps, clock: TestCardClock = BROWSER
 
   const start = () => {
     const p = phaseRef.current;
-    if (OPEN.includes(p) || propsRef.current.disabled) return;
+    if (OPEN.includes(p) || propsRef.current.disabled || propsRef.current.hold) return;
     const mine = ++runRef.current;
     const alive = () => mine === runRef.current;
     setLines([]);
@@ -313,7 +315,7 @@ export function useTestCard(props: TestCardProps, clock: TestCardClock = BROWSER
 export function TestCard(props: TestCardProps) {
   const model = useTestCard(props);
   return (
-    <TestCardView locale={props.locale} disabled={props.disabled} note={props.note} testUsesDraft={props.testUsesDraft} testCoverage={props.testCoverage} testCarried={props.testCarried} dirty={props.dirty} accountAction={props.accountAction} model={model} />
+    <TestCardView locale={props.locale} disabled={props.disabled} hold={props.hold} note={props.note} testUsesDraft={props.testUsesDraft} testCoverage={props.testCoverage} testCarried={props.testCarried} dirty={props.dirty} accountAction={props.accountAction} model={model} />
   );
 }
 
@@ -364,6 +366,7 @@ export function transcriptFollows(shown: number, count: number): boolean {
 export function TestCardView({
   locale,
   disabled,
+  hold,
   note,
   testUsesDraft,
   testCoverage = "all",
@@ -375,6 +378,7 @@ export function TestCardView({
 }: {
   locale: VoiceModuleLocale;
   disabled?: boolean;
+  hold?: string;
   note?: ReactNode;
   testUsesDraft?: boolean;
   testCoverage?: TestCoverage;
@@ -390,6 +394,7 @@ export function TestCardView({
   const ids = useId();
   const reasonId = `${ids}-reason`;
   const convId = `${ids}-conversation`;
+  const captionId = `${ids}-caption`;
   // The box scrolls to the latest line, only when a NEW line arrives: nothing is written on mount (a tile open
   // must make exactly one page scroll write, the reveal: suite 91).
   const boxRef = useRef<HTMLDivElement | null>(null);
@@ -419,7 +424,8 @@ export function TestCardView({
       : phase === "error"
         ? m.status.error
         : m.status[phase];
-  const caption = over ? m.restart : asking ? m.hintMic : connecting ? m.hintConnecting : live ? m.hintLive : m.hintIdle;
+  const held = !!hold && !live && !connecting && !asking;
+  const caption = held ? hold : over ? m.restart : asking ? m.hintMic : connecting ? m.hintConnecting : live ? m.hintLive : m.hintIdle;
 
   // The ended callout: a failure (danger edge, role=alert) or a normal end (neutral).
   let callout: ReactNode = null;
@@ -552,9 +558,10 @@ export function TestCardView({
             onClick={live ? model.stop : model.start}
             disabled={busy || (!live && disabled)}
             aria-label={live ? m.stopAria : over ? m.restartAria : m.startAria}
-            aria-describedby={over && callout ? reasonId : undefined}
+            aria-disabled={held || undefined}
+            aria-describedby={held ? captionId : over && callout ? reasonId : undefined}
             data-vm-test-button
-            className={`inline-flex h-24 w-24 items-center justify-center rounded-full text-[var(--vm-accent-ink)] shadow-[var(--vm-test-button-shadow)] ring-4 ring-[var(--vm-ring)]/40 transition-transform duration-300 [--focus-band-width:6px] ${FOCUS} disabled:cursor-not-allowed disabled:opacity-80 motion-safe:hover:scale-[1.06] motion-safe:active:scale-95 ${
+            className={`inline-flex h-24 w-24 items-center justify-center rounded-full text-[var(--vm-accent-ink)] shadow-[var(--vm-test-button-shadow)] ring-4 ring-[var(--vm-ring)]/40 transition-transform duration-300 [--focus-band-width:6px] ${FOCUS} disabled:cursor-not-allowed disabled:opacity-80 ${held ? "cursor-not-allowed opacity-50" : "motion-safe:hover:scale-[1.06] motion-safe:active:scale-95"} ${
               busy ? "bg-[var(--vm-muted)]" : live ? "bg-[var(--vm-danger)]" : "bg-[var(--vm-accent)]"
             }`}
           >
@@ -580,7 +587,7 @@ export function TestCardView({
             )}
           </button>
 
-          <p data-vm-test-caption className="m-0 max-w-[240px] text-center text-xs font-medium leading-relaxed text-[var(--vm-muted)]">
+          <p id={captionId} data-vm-test-caption className="m-0 max-w-[240px] text-center text-xs font-medium leading-relaxed text-[var(--vm-muted)]">
             {caption}
           </p>
 
