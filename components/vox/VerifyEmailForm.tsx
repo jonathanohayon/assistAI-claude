@@ -18,7 +18,7 @@
 import { useTranslations } from "next-intl";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 
-import { codeInputPattern, resendSignupCode, type ResendCodeOutcome } from "@/lib/auth/signup-code-client";
+import { resendSignupCode, type ResendCodeOutcome } from "@/lib/auth/signup-code-client";
 import { createSignupFlow } from "@/lib/auth/signup-flow";
 
 import type { CheckInboxProps } from "@/lib/auth/check-inbox";
@@ -29,7 +29,7 @@ import { Field, Input } from "./Field";
 import { PageHead } from "./Section";
 
 export type Message =
-  | { tone: "error"; key: "invalid" | "codeLimited" | "setupExpired" }
+  | { tone: "error"; key: "invalid" | "setupExpired" }
   | { tone: "info"; key: "resent" | "rateLimited" | "retryLater" | "retrySoon" | "redirecting" };
 
 export const resendMessage = (r: ResendCodeOutcome): Message => ({ tone: "info", key: r === "rate_limited" ? "rateLimited" : "resent" });
@@ -79,7 +79,7 @@ export function VerifyEmailForm({
       setStep("password");
       return;
     }
-    setMessage({ tone: "error", key: r === "rate_limited" ? "codeLimited" : "invalid" });
+    setMessage({ tone: "error", key: "invalid" });
   };
 
   const onSubmitPassword = async (e: FormEvent<HTMLFormElement>) => {
@@ -187,7 +187,9 @@ export function VerifyEmailForm({
           mono
           inputMode="numeric"
           autoComplete="one-time-code"
-          pattern={codeInputPattern(digits)}
+          pattern={`[0-9]{${digits}}`}
+          minLength={digits}
+          maxLength={digits}
           required
         />
       </Field>

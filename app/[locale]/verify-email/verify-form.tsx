@@ -14,10 +14,10 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import { Logo } from "@/components/ui/Logo";
 import type { CheckInboxProps } from "@/lib/auth/check-inbox";
-import { codeInputPattern, resendSignupCode } from "@/lib/auth/signup-code-client";
+import { resendSignupCode } from "@/lib/auth/signup-code-client";
 import { createSignupFlow } from "@/lib/auth/signup-flow";
 
-type NoticeKey = "errInvalidCode" | "codeLimited" | "resendNeutral" | "resendRateLimited" | "successRedirect" | "setupExpired" | "retryLater" | "retrySoon";
+type NoticeKey = "errInvalidCode" | "resendNeutral" | "resendRateLimited" | "successRedirect" | "setupExpired" | "retryLater" | "retrySoon";
 type Notice = { tone: "error" | "info"; key: NoticeKey };
 type FieldError = { field: "password" | "confirmation"; key: "errTooShort" | "errMismatch" };
 
@@ -74,7 +74,7 @@ export function CheckInbox({
       setStep("password");
       return;
     }
-    setNotice({ tone: "error", key: r === "rate_limited" ? "codeLimited" : "errInvalidCode" });
+    setNotice({ tone: "error", key: "errInvalidCode" });
     codeRef.current?.select();
   };
 
@@ -182,7 +182,9 @@ export function CheckInbox({
                   dir="ltr"
                   inputMode="numeric"
                   autoComplete="one-time-code"
-                  pattern={codeInputPattern(digits)}
+                  pattern={`[0-9]{${digits}}`}
+                  minLength={digits}
+                  maxLength={digits}
                   aria-describedby="verify-code-help"
                   className={`${FIELD} text-center font-display text-2xl tracking-[0.4em]`}
                 />

@@ -27,7 +27,7 @@ export type SignupFlowDeps = {
 };
 
 /** What the code step shows after a submit. */
-export type CodeResult = "password" | "invalid_code" | "rate_limited";
+export type CodeResult = "password" | "invalid_code";
 
 /**
  * What the password step shows after a submit:
@@ -60,7 +60,7 @@ export function createSignupFlow(deps: SignupFlowDeps): SignupFlow {
     async submitCode(email, code) {
       setup = null;
       const r = await verifySignupCode(email, code, { fetch: deps.fetch });
-      if (r.kind !== "ok") return r.kind;
+      if (r.kind !== "ok") return "invalid_code";
       setup = r.setup;
       return "password";
     },
