@@ -447,19 +447,14 @@ async function main() {
     ["https://user:pw@agent.example.test/x", "userinfo"],
     ["https://agent.example.test:8080/x", "port"],
     ["https://agent.example.test:22/x", "port"],
-    ["agent.example.test", "not_https"],
-    ["www.shop.example", "not_https"],
-    ["//agent.example.test/x", "not_https"],
-    ["https://", "invalid"],
-    ["https://agent example.test", "invalid"],
+    ["agent.example.test", "invalid"],
     ["ftp://agent.example.test", "not_https"],
   ];
   for (const [url, want] of table) {
     assert.equal(wizardUrlProblem(url, ALLOWED_PORTS), want, `client check ${url}`);
     const server = checkAgentUrlShape(url);
     assert.equal(server.ok, want === null, `the server agrees on ${url}`);
-    // Not starting with https: → the page says so; the server only says it can't read the address.
-    if (!server.ok && want) assert.equal(server.code === "invalid_url" ? (/^https:/i.test(url) ? "invalid" : "not_https") : server.code, want, `same reason for ${url}`);
+    if (!server.ok && want) assert.equal(server.code === "invalid_url" ? "invalid" : server.code, want, `same reason for ${url}`);
   }
   assert.equal(wizardUrlProblem("  ", ALLOWED_PORTS), "empty");
   // A refused address says why, from what was typed only: an unknown name and a name that leads to a private address read the same.

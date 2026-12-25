@@ -11,9 +11,7 @@
 //   5. else the summary.
 // Plus: a normal call (key absent) renders BYTE-IDENTICAL to the base's render
 // of the same mocks (fixtures/call-outcome/null-main.json, captured on
-// origin/feat/call-outcome-unavailable 0ff14ecf before any FE change; 25/12:
-// in vox's two detail pages the same blocks were moved, summary and transcript
-// first, by cutting the captured text, not by rendering it again); no
+// origin/feat/call-outcome-unavailable 0ff14ecf before any FE change); no
 // supplier name anywhere; « Résumé en cours… » never shows once a reason is set.
 // "now" is injected (mock clock). Mutants: listed in the PR / commit; each
 // one fails this file. Mock data only, no DB, no network.

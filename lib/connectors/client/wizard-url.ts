@@ -16,8 +16,7 @@ export function wizardUrlProblem(raw: string, allowedPorts: readonly number[]): 
   try {
     url = new URL(s);
   } catch {
-    // « www.shop.example »: nothing says https. The sentence that says what to type, not « not valid ».
-    return /^https:/i.test(s) ? "invalid" : "not_https";
+    return "invalid";
   }
   if (url.protocol !== "https:") return "not_https";
   if (url.username || url.password) return "userinfo";

@@ -167,11 +167,11 @@ export const TEST_CARD_MESSAGES: Record<VoiceModuleLocale, TestCardMessages> = {
     carryNouns: { voice: "la voix", language: "la langue", engine: "le moteur", pace: "le rythme", style: "le style", tone: "le ton" }, // NEW
     mute: "Couper le micro", // LiveTest.mute
     muted: "Micro coupé", // LiveTest.muted
-    hintLive: "Parlez, ou appuyez pour arrêter", // LiveTest.hintLive
-    hintIdle: "Appuyez et parlez pour tester", // LiveTest.hintIdle
+    hintLive: "Parlez, ou cliquez pour arrêter", // LiveTest.hintLive
+    hintIdle: "Cliquez et parlez pour tester", // LiveTest.hintIdle
     conversation: "Conversation", // LiveTest.conversation
     emptyLive: "En écoute… parlez à votre agent.", // LiveTest.emptyLive
-    emptyIdle: "Appuyez sur le micro pour démarrer un test.", // LiveTest.emptyIdle
+    emptyIdle: "Cliquez sur le micro pour démarrer un test.", // LiveTest.emptyIdle
     remaining: "Temps restant", // NEW (no current key)
     transcript: "Conversation", // LiveTest.conversation (the box had a hard-coded English "Transcript")
     // NEW (22/12, the trial's true cause; VP wording for trial_ended + billing)
@@ -244,11 +244,11 @@ export const TEST_CARD_MESSAGES: Record<VoiceModuleLocale, TestCardMessages> = {
     carryNouns: { voice: "voice", language: "language", engine: "engine", pace: "pace", style: "style", tone: "tone" }, // NEW
     mute: "Mute mic", // LiveTest.mute
     muted: "Mic muted", // LiveTest.muted
-    hintLive: "Speak, or press to stop", // LiveTest.hintLive
-    hintIdle: "Press and speak to test", // LiveTest.hintIdle
+    hintLive: "Speak, or click to stop", // LiveTest.hintLive
+    hintIdle: "Click and speak to test", // LiveTest.hintIdle
     conversation: "Conversation", // LiveTest.conversation
     emptyLive: "Listening… speak to your agent.", // LiveTest.emptyLive
-    emptyIdle: "Press the mic to start a test.", // LiveTest.emptyIdle
+    emptyIdle: "Click the mic to start a test.", // LiveTest.emptyIdle
     remaining: "Time left", // NEW
     transcript: "Conversation", // LiveTest.conversation
     // NEW (22/12, see fr)

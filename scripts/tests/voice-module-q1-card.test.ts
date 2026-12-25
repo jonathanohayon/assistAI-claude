@@ -225,7 +225,7 @@ for (const c of ENDED) {
 test("ended with NO conversation: the box is empty, no prompt (« Recommencer » is the instruction)", async () => {
   const s = fakeSession(null);
   const { m, html } = mountCard({ locale: "fr", startTest: async () => s });
-  assert.match(boxOf(html()) ?? "", /Appuyez sur le micro pour démarrer un test\./, "presence control: idle has the prompt");
+  assert.match(boxOf(html()) ?? "", /Cliquez sur le micro pour démarrer un test\./, "presence control: idle has the prompt");
   m.result.start();
   await settle();
   assert.match(boxOf(html()) ?? "", /En écoute…/, "presence control: live has its line");
