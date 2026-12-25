@@ -204,6 +204,12 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, unfinis
     // Once per claim: the other values never change for a mounted wizard.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [claimed]);
+  // A new agent at its number step: the page takes that step's own address (?agent=<id>), so the browser's Back and a
+  // reload come back HERE, not to an empty step 1 or to « 2 agents pendant l'essai ». Nothing is reloaded now.
+  const newId = resume ? null : (w.connector?.id ?? null);
+  useEffect(() => {
+    if (w.step === "number" && newId && !claimed) window.history.replaceState(null, "", voxResumeHref(locale, newId));
+  }, [w.step, newId, claimed, locale]);
   // Focus follows the step (not on the first render).
   useEffect(() => {
     if (first.current) {
