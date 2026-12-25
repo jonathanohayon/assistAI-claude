@@ -228,7 +228,6 @@ async function main() {
   assert.equal(await outcome(400, { error: "too_short" }), "too_short");
   assert.equal(await outcome(429, { error: "too_many_attempts" }), "rate_limited");
   assert.equal(await outcome(409, { error: "conflict" }), "conflict");
-  assert.equal(await outcome(409, { error: "account_changed" }), "account_changed", "the other 409: another account is open");
   assert.equal(await outcome(401, { error: "unauthorized" }), "session", "an expired session says so, never « réessayez » alone");
   assert.equal(await outcome(500, "nope"), "generic");
   assert.equal(await outcome(200, { ok: false }), "generic");
@@ -245,10 +244,10 @@ async function main() {
   assert.equal(passwordErrorField("current_missing"), "current");
   assert.equal(passwordErrorField("too_short"), "next");
   assert.equal(passwordErrorField("mismatch"), "confirm");
-  for (const m of ["rate_limited", "conflict", "session", "account_changed", "generic"] as const) assert.equal(passwordErrorField(m), null);
+  for (const m of ["rate_limited", "conflict", "session", "generic"] as const) assert.equal(passwordErrorField(m), null);
 
   // Every message the form can show is a sentence in both locales.
-  const ALL: PasswordFormMessage[] = ["current_missing", "current_invalid", "too_short", "mismatch", "rate_limited", "conflict", "session", "account_changed", "generic"];
+  const ALL: PasswordFormMessage[] = ["current_missing", "current_invalid", "too_short", "mismatch", "rate_limited", "conflict", "session", "generic"];
   for (const l of VOX_LOCALES) {
     const errors = settingsOf(l).password.errors as Record<string, string>;
     assert.deepEqual(Object.keys(errors).sort(), [...ALL].sort(), `${l}: one sentence per message`);

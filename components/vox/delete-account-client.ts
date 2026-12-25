@@ -14,11 +14,10 @@ export const DELETE_ACCOUNT_PATH = "/api/dashboard/delete-account";
 export type DeleteAccountFetch = (input: string, init?: RequestInit) => Promise<Response>;
 
 /** What the server answered. Every outcome but "ok" keeps the confirm open with its sentence.
- *  "account_changed": another account is open in this browser, nothing was deleted;
  *  "generic": another 4xx, so the server refused and NOTHING was deleted;
  *  "unconfirmed": a 5xx, a non-4xx oddity, a network error or a timeout: the
  *  server may have deleted the account and the answer was lost. */
-export type DeleteAccountOutcome = "ok" | "mismatch" | "forbidden" | "session" | "account_changed" | "generic" | "unconfirmed";
+export type DeleteAccountOutcome = "ok" | "mismatch" | "forbidden" | "session" | "generic" | "unconfirmed";
 
 /** The sentences the confirm can show, one key each (Vox.account.settings.delete.errors.*). */
 export type DeleteAccountError = Exclude<DeleteAccountOutcome, "ok">;
@@ -44,7 +43,6 @@ export function deleteAccountOutcome(status: number, body: Record<string, unknow
   if (status === 400) return "mismatch";
   if (status === 403) return "forbidden";
   if (status === 401) return "session";
-  if (status === 409 && body.error === "account_changed") return "account_changed";
   // Only a 4xx PROVES nothing was deleted; anything else may hide a deletion.
   if (status >= 400 && status < 500) return "generic";
   return "unconfirmed";

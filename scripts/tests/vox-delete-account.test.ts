@@ -62,7 +62,7 @@ const noop = () => {};
 const confirmHtml = (l: VoxLocale, o: { typed?: string; error?: Errors | null; pending?: boolean; messages?: Messages } = {}) =>
   wrap(
     l,
-    h(DeleteAccountConfirm, { locale: l, typed: o.typed ?? "", error: o.error ?? null, pending: o.pending ?? false, onTyped: noop, onSubmit: noop, onCancel: noop }),
+    h(DeleteAccountConfirm, { typed: o.typed ?? "", error: o.error ?? null, pending: o.pending ?? false, onTyped: noop, onSubmit: noop, onCancel: noop }),
     o.messages,
   );
 
@@ -235,7 +235,6 @@ async function main() {
             mismatch: "L'adresse ne correspond pas à celle du compte.",
             forbidden: "Ce compte ne peut pas être supprimé ici.",
             session: "Votre session a expiré. Reconnectez-vous.",
-            account_changed: "Un autre compte est ouvert dans ce navigateur. Reconnectez-vous avec le premier, puis réessayez.",
             generic: "La suppression n'a pas abouti. Rien n'a été supprimé. Réessayez.",
             unconfirmed: "La suppression n'a pas pu être confirmée. Rechargez la page : si vous êtes déconnecté, votre compte a été supprimé.",
           }
@@ -243,20 +242,17 @@ async function main() {
             mismatch: "The address doesn't match the account's.",
             forbidden: "This account can't be deleted here.",
             session: "Your session has expired. Sign in again.",
-            account_changed: "Another account is open in this browser. Sign in again with the first one, then retry.",
             generic: "The deletion didn't go through. Nothing was deleted. Try again.",
             unconfirmed: "The deletion couldn't be confirmed. Reload the page: if you're signed out, your account was deleted.",
           };
     assert.deepEqual(s.errors, SENTENCES, `${l}: one sentence per answer`);
-    const STATUS: Record<Errors, number> = { mismatch: 400, forbidden: 403, session: 401, account_changed: 409, generic: 404, unconfirmed: 500 };
+    const STATUS: Record<Errors, number> = { mismatch: 400, forbidden: 403, session: 401, generic: 404, unconfirmed: 500 };
     for (const e of Object.keys(SENTENCES) as Errors[]) {
-      const outcome = await realClient.runDeleteAccount("owner@example.test", l, { fetch: recorder(STATUS[e], { error: e === "account_changed" ? e : "x" }).fetchImpl, navigate: () => assert.fail("a refusal never navigates") });
+      const outcome = await realClient.runDeleteAccount("owner@example.test", l, { fetch: recorder(STATUS[e], { error: "x" }).fetchImpl, navigate: () => assert.fail("a refusal never navigates") });
       assert.equal(outcome, e, `${l}: ${STATUS[e]} → ${e}`);
       const html = confirmHtml(l, { typed: "owner@example.test", error: outcome as Errors });
       const alert = /<p[^>]*role="alert"[^>]*>([\s\S]*?)<\/p>/.exec(html);
-      // The two a new sign-in clears carry its link after the sentence (vox-settings-sign-in.test.ts opens it).
-      const link = e === "session" || e === "account_changed" ? ` ${voxMessages(l).Vox.account.agent.signInAgain}` : "";
-      assert.ok(alert && text(alert[1]).replace(/\s+/g, " ").trim() === `${SENTENCES[e]}${link}`, `${l}: ${e} → « ${SENTENCES[e]} » as an alert`);
+      assert.ok(alert && text(alert[1]).trim() === SENTENCES[e], `${l}: ${e} → « ${SENTENCES[e]} » as an alert`);
       assert.ok(html.includes("data-delete-confirm") && html.includes(`id="${DELETE_FIELD_ID}"`), `${l}: ${e} keeps the confirm and its field`);
     }
     assert.ok(await answersAreRight(realClient, l), `${l}: every answer → its outcome; 200 → /${l}`);

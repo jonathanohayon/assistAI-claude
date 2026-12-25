@@ -30,13 +30,10 @@ const LANGUAGE_NAMES: Record<VoxLocale, string> = { fr: "Français", en: "Englis
 
 export function AccountSettings({
   locale,
-  accountId,
   profile,
   timeZone,
 }: {
   locale: VoxLocale;
-  /** The account the page was read for, named by each of its writes (lib/connectors/expected-account.ts). */
-  accountId: string;
   /** isAdmin (VP 06/12): the delete route refuses admins (403), so no delete block is shown to them. */
   profile: { email: string; displayName: string; hasPassword: boolean; isAdmin?: boolean };
   /** F4: the account's zone as the server resolved it (stored null = the site default applies). */
@@ -66,7 +63,7 @@ export function AccountSettings({
               <p className="vx-note" data-other-sessions>
                 {t("account.settings.password.otherSessions")}
               </p>
-              <PasswordChangeForm locale={locale} accountId={accountId} />
+              <PasswordChangeForm locale={locale} />
             </div>
           ) : (
             <p className="vx-note" data-google-only>
@@ -92,14 +89,14 @@ export function AccountSettings({
 
       <Panel title={t("account.settings.timeZone.title")}>
         <PanelRow label={t("account.settings.timeZone.row")} hint={t("account.settings.timeZone.hint")}>
-          <TimeZonePicker locale={locale} accountId={accountId} stored={timeZone.stored} effective={timeZone.effective} siteDefault={timeZone.siteDefault} />
+          <TimeZonePicker locale={locale} stored={timeZone.stored} effective={timeZone.effective} siteDefault={timeZone.siteDefault} />
         </PanelRow>
       </Panel>
 
       {profile.isAdmin === true ? null : (
         <Panel title={t("account.settings.delete.title")}>
           <PanelRow label={t("account.settings.delete.row")}>
-            <DeleteAccountSection locale={locale} accountId={accountId} />
+            <DeleteAccountSection locale={locale} />
           </PanelRow>
         </Panel>
       )}

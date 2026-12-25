@@ -66,10 +66,10 @@ export async function defaultVoxSettingsDeps(): Promise<VoxSettingsDeps> {
   };
 }
 
-/** Session → its id and profile. A vanished account: back to sign-in. */
-export async function loadVoxSettings(locale: VoxLocale, deps: VoxSettingsDeps): Promise<{ accountId: string; profile: VoxProfile }> {
+/** Session → profile. A vanished account: back to sign-in. */
+export async function loadVoxSettings(locale: VoxLocale, deps: VoxSettingsDeps): Promise<VoxProfile> {
   const userId = await requireVoxAccount(locale, deps);
   const profile = await deps.loadProfile(userId);
   if (!profile) redirect(SIGN_IN_PATH.vox(locale));
-  return { accountId: userId, profile };
+  return profile;
 }

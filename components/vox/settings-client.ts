@@ -19,8 +19,8 @@ export type VoxFetch = (input: string, init?: RequestInit) => Promise<Response>;
 /** The form's own refusals, before any request. */
 export type PasswordFormError = "current_missing" | "too_short" | "mismatch";
 
-/** What the server answered. "signed_out": changed, but this session could not follow (sign in again); "session": expired, nothing changed; "account_changed": another account is open in this browser, nothing changed. */
-export type PasswordChangeOutcome = "ok" | "signed_out" | "current_invalid" | "too_short" | "rate_limited" | "conflict" | "session" | "account_changed" | "generic";
+/** What the server answered. "signed_out": changed, but this session could not follow (sign in again); "session": expired, nothing changed. */
+export type PasswordChangeOutcome = "ok" | "signed_out" | "current_invalid" | "too_short" | "rate_limited" | "conflict" | "session" | "generic";
 
 /** Every sentence the form can show, one key each (Vox.account.settings.password.errors.*). */
 export type PasswordFormMessage = PasswordFormError | Exclude<PasswordChangeOutcome, "ok" | "signed_out">;
@@ -48,8 +48,6 @@ export function passwordChangeOutcome(status: number, body: Record<string, unkno
   if (status === 400 && body.error === "too_short") return "too_short";
   if (status === 429) return "rate_limited";
   if (status === 401) return "session";
-  // Two 409s: the body says which.
-  if (status === 409 && body.error === "account_changed") return "account_changed";
   if (status === 409) return "conflict";
   return "generic";
 }
