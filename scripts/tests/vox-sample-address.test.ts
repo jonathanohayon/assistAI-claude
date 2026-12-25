@@ -326,7 +326,7 @@ async function main() {
   // ── 7. The wiring ──
   {
     assert.equal(VOX_SAMPLE_AGENT_LIVE, true, "the sample agent is live");
-    assert.match(read("components/vox/AgentWizard.tsx"), /initialUrl: demo \? SAMPLE_AGENT_URL : undefined/, "wizard: the demo goes through the store's own draft");
+    assert.match(read("components/vox/AgentWizard.tsx"), /initialUrl: arrival === "demo" \? SAMPLE_AGENT_URL : undefined/, "wizard: the demo goes through the store's own draft");
     assert.match(read("components/vox/AgentEditor.tsx"), /onClick=\{\(\) => fillSampleAgent\(e\.setUrl\)\} data-sample-agent-use>/, "editor: the action fills through the store's own setUrl");
     const render = read("app/vox-site/[locale]/compte/render.tsx");
     const editor = render.slice(render.indexOf("<AgentEditor"), render.indexOf("/>", render.indexOf("<AgentEditor")));
