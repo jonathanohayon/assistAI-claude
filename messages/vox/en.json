@@ -484,8 +484,8 @@
       "voice": "Tamara only lends her voice"
     },
     "roleOption": {
-      "lead": "Tamara leads the conversation",
-      "voice": "Tamara lends her voice"
+      "lead": "Leads the conversation",
+      "voice": "Lends her voice"
     },
     "settings": {
       "rail": "Settings per agent",
@@ -825,7 +825,7 @@
           "secretValue": "Set",
           "secretAction": "Regenerate",
           "role": "Tamara's role",
-          "roleValue": "Tamara leads the conversation",
+          "roleValue": "Leads the conversation",
           "test": "Check the address",
           "testValue": "Test"
         },
