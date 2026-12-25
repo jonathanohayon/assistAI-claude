@@ -68,6 +68,7 @@ import { VOICE_TRY_IP_HASH_MAX_HOURS, VOICE_TRY_MAX_SECONDS, VOICE_TRY_RECORD_MA
 import { VOICE_TRY_FACES } from "./fixtures/voice-try-faces";
 import { createRuntime, settle } from "./fixtures/headless-hooks/hook-runtime";
 import { copyFigureOffenders } from "./lib/vox-source-rules";
+import { voxTestCardTitle } from "../../components/vox/test-card-title";
 
 const h = createElement as unknown as (type: unknown, props?: object | null, ...children: ReactNode[]) => ReactElement;
 const ROOT = path.resolve(__dirname, "..", "..");
@@ -540,7 +541,7 @@ async function main() {
   await check("4. ONE sign-up link on the card in every face × remaining (0 / 1 / unknown) × the written limit; the « hear » line hides when the row links; mutant (both) RED", () => {
     const table: string[] = [];
     for (const l of VOX_LOCALES) {
-      const voiceWay = { signupHref: SIGNUP(l), micLabel: VOX_MESSAGES[l].Vox.account.voiceStyle.mic.idle };
+      const voiceWay = { signupHref: SIGNUP(l), micLabel: voxTestCardTitle(l) };
       const count = (html: string) => (html.match(new RegExp(`<a href="${SIGNUP(l)}"`, "g")) ?? []).length;
       for (const [name, f] of Object.entries(VOICE_TRY_FACES)) {
         for (const remaining of [null, 0, 1]) {
@@ -678,7 +679,7 @@ async function main() {
       // the own-address card never shows the row
       assert.doesNotMatch(renderPublic(l, h(AgentTesterView, { ...base, choice: "own", voiceTry: { signupHref: SIGNUP(l) }, voiceFace: VOICE_TRY_FACES.idle })), /vx-try-voice/, `${l}: « Votre agent » → no row`);
       // « Pour l'entendre »: changes with the voice try on (never contradicts the button)
-      const voiceWay = { signupHref: SIGNUP(l), micLabel: VOX_MESSAGES[l].Vox.account.voiceStyle.mic.idle };
+      const voiceWay = { signupHref: SIGNUP(l), micLabel: voxTestCardTitle(l) };
       const hear = (html: string) => dec(/data-vx-try-hear="">([\s\S]*?)<\/p>/.exec(html)![1].replace(/<[^>]+>/g, ""));
       const hearOff = hear(renderPublic(l, h(AgentTesterView, { ...base, voiceWay })));
       const hearOn = hear(renderPublic(l, h(AgentTesterView, { ...base, voiceWay, voiceTry: { signupHref: SIGNUP(l) }, voiceFace: VOICE_TRY_FACES.idle })));

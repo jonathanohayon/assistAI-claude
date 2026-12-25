@@ -61,6 +61,7 @@ import { useVoxRailRefresh } from "./rail-refresh";
 import { voxAgentHref, voxHref, voxResumeHref } from "./routes";
 import { SecretField } from "./SecretField";
 import { testStateMessage } from "./test-result";
+import { AddressHelp } from "./AddressHelp";
 import { SignInAgain } from "./SignInAgain";
 import { useToast } from "./Toast";
 import { VoicePicker } from "./VoicePicker";
@@ -242,6 +243,7 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, unfinis
   const details = () => {
     const nameErr = err("name");
     const urlErr = err("url");
+    const urlReason = w.problem?.field === "url" ? w.problem.reason : null;
     const voiceErr = err("voice");
     const formErr = err("form");
     const locked = w.busy;
@@ -287,7 +289,12 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, unfinis
           {choice ? (
             <PanelRow label={<span id={`${ids}-choice-label`}>{t("account.agentChoice.title")}</span>}>
               <AgentChoice value={choice} onChange={choose} disabled={locked} labelledBy={`${ids}-choice-label`} />
-              {demo && urlErr ? <p className="vx-field__error">{urlErr}</p> : null}
+              {demo && urlErr ? (
+                <p className="vx-field__error">
+                  {urlErr}
+                  <AddressHelp locale={locale} reason={urlReason} />
+                </p>
+              ) : null}
             </PanelRow>
           ) : null}
           {demo ? null : (
@@ -316,6 +323,7 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, unfinis
             {urlErr ? (
               <p className="vx-field__error" id={`${ids}-url-err`}>
                 {urlErr}
+                <AddressHelp locale={locale} reason={urlReason} />
               </p>
             ) : null}
           </PanelRow>

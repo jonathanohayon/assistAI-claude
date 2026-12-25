@@ -15,6 +15,7 @@ import { voxHref } from "@/components/vox/routes";
 import { voxSupportHref } from "@/components/vox/support";
 import { voxTrialReused } from "@/components/vox/trial-reused";
 import { voxTrialDeferred } from "@/components/vox/trial-deferred";
+import { voxTestCardTitle } from "@/components/vox/test-card-title";
 import { TrialDeferredLine } from "@/components/vox/TrialDeferredLine";
 import { TrialReusedLine } from "@/components/vox/TrialReusedLine";
 import { VoxVoiceSection } from "@/components/voice-module-adapters/VoxVoiceSection";
@@ -30,6 +31,7 @@ import { ZoneLine } from "@/components/vox/ZoneLine";
 import { connectorNumbersOpen } from "@/lib/connectors/numbers-switch";
 import { graceAction, testAccountAction } from "@/lib/grace-banner";
 import { voxMicTestEnabled } from "@/lib/live-test/voice-test";
+import { ALLOWED_PORTS } from "@/lib/net/safe-url";
 import { voxEngineChoiceEnabled } from "@/lib/voice/engine-choice-switch";
 import { supportWhatsappUrl } from "@/lib/support-contact";
 import { voxSupportEmail } from "@/lib/vox-support-email";
@@ -291,6 +293,7 @@ export async function renderAgentPage(locale: string, id: string, deps: VoxAccou
           agent={agent}
           write={access.write}
           accountId={userId}
+          allowedPorts={[...ALLOWED_PORTS]}
           lastCallText={agent.lastCallAt ? voxDate(agent.lastCallAt, l, timeZone) : null}
           lastTestText={agent.lastTestAt ? voxDate(agent.lastTestAt, l, timeZone) : null}
           savedUrl={detail?.url ? detail.url : null}
@@ -299,7 +302,7 @@ export async function renderAgentPage(locale: string, id: string, deps: VoxAccou
           tips={voxAgentTips(l, { sampleAgent: VOX_SAMPLE_AGENT_LIVE })}
           sampleAgent={VOX_SAMPLE_AGENT_LIVE}
           voiceStyle={blockProps ? <VoxVoiceSection {...blockProps} {...(mic ? { micTest: true, timeZone, testAccountAction: testAction } : {})} /> : undefined}
-          {...(mic ? { micOn: true } : {})}
+          {...(mic ? { micOn: true, testCardTitle: voxTestCardTitle(l) } : {})}
           docLinks={voxAgentDocLinks(l)}
           numbersOpen={numbersOpen}
           callsPausedKey={callsPausedKey}

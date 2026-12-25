@@ -62,7 +62,7 @@ import { CLAIM_IN_PROGRESS_TRIES, createWizard, detailsProblem, wizardTestDone, 
 import { testAfterChange, testAfterModeChange, testOutcome } from "../../lib/connectors/client/connector-requests";
 import { testStateMessage } from "../../components/vox/test-result";
 import { voxT } from "../../components/vox/i18n";
-import { wizardUrlProblem } from "../../lib/connectors/client/wizard-url";
+import { addressHelpWanted, refusedAddress, wizardUrlProblem } from "../../lib/connectors/client/wizard-url";
 import { NUMBER_GATE_REFUSALS, type NumberStanding } from "../../lib/connectors/number-cost-kind";
 import type { ConnectorsPageView, ConnectorView } from "../../lib/connectors/types";
 import { ALLOWED_PORTS, checkAgentUrlShape } from "../../lib/net/safe-url";
@@ -457,6 +457,25 @@ async function main() {
     if (!server.ok && want) assert.equal(server.code === "invalid_url" ? "invalid" : server.code, want, `same reason for ${url}`);
   }
   assert.equal(wizardUrlProblem("  ", ALLOWED_PORTS), "empty");
+  // A refused address says why, from what was typed only: an unknown name and a name that leads to a private address read the same.
+  for (const [url, want] of [
+    ["https://localhost/x", "local"],
+    ["https://LOCALHOST.:8443/x", "local"],
+    ["https://app.localhost/x", "local"],
+    ["https://mac.local/x", "local"],
+    ["https://192.168.1.4/x", "local"],
+    ["https://127.1/x", "local"],
+    ["https://0x7f000001/x", "local"],
+    ["https://[::1]/x", "local"],
+    ["https://unknown.example.test/x", "not_found"],
+    ["https://leads-to-private.example.test/x", "not_found"],
+    ["https://1.2.3.4.example.test/x", "not_found"],
+    ["https://mylocal/x", "not_found"],
+    ["http://localhost/x", "not_https"],
+    ["https://localhost:9000/x", "port"],
+    ["localhost:3000", "not_https"],
+  ] as const) assert.equal(refusedAddress(url, ALLOWED_PORTS), want, `refused ${url}`);
+  assert.deepEqual(["not_https", "local", "not_found", "empty", "port", null].map(addressHelpWanted), [true, true, true, false, false, false]);
   const base = { name: "a", url: "https://agent.example.test", mode: "lead" as const, voiceId: VOICE_IDS[0] };
   const opts = { allowedPorts: ALLOWED_PORTS, voiceIds: VOICE_IDS, urlKept: false };
   assert.equal(detailsProblem({ ...base, voiceId: "" }, opts), null, "no pick = the account's voice");
@@ -562,7 +581,7 @@ async function main() {
   }
   // 3d. Server refusals on step 1 → a field or a sentence, never a raw code.
   for (const [status, body, want] of [
-    [400, { error: "unsafe_url", fields: ["url"] }, { field: "url", reason: "unsafe" }],
+    [400, { error: "unsafe_url", fields: ["url"] }, { field: "url", reason: "not_found" }],
     [400, { error: "invalid_body", fields: ["name"] }, { field: "name", reason: "empty" }],
     [400, { error: "invalid_voice_config", fields: ["voice: invalid"] }, { field: "voice", reason: "invalid" }],
     [403, { error: "admin_only", fields: ["engine"] }, { field: "voice", reason: "invalid" }],

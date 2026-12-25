@@ -31,6 +31,7 @@ import { voxT } from "@/components/vox/i18n";
 import type { VoxLocale } from "@/components/vox/locales";
 import { voxHref } from "@/components/vox/routes";
 import { Section } from "@/components/vox/Section";
+import { voxTestCardTitle } from "@/components/vox/test-card-title";
 
 import {
   PYTHON_RUNTIME,
@@ -52,7 +53,7 @@ export function startUiLabels(locale: VoxLocale) {
   return {
     sampleLabel: t("account.agentChoice.demo"),
     testLabel: t("account.wizard.test.run"),
-    micLabel: t("account.voiceStyle.mic.idle"),
+    micLabel: voxTestCardTitle(locale),
     // The test's pass sentence, without its final period (quoted inside a sentence).
     okLabel: t("testResult.ok").replace(/[.。]\s*$/, ""),
   };
