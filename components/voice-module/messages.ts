@@ -63,6 +63,7 @@ export interface VoiceModuleMessages {
   closestEngine: string;
   closestEngineNoSample: string;
   chooseVoice: string;
+  chooseVoiceEngine: string;
   currentVoice: string;
   unnamedFemale: string;
   unnamedMale: string;
@@ -113,6 +114,7 @@ const fr: VoiceModuleMessages = {
   closestEngine: "Voix équivalente pour ce moteur. Écoutez-la, ou choisissez-en une autre.", // Vox.account.voiceStyle.closestEngineVoice
   closestEngineNoSample: "Voix équivalente pour ce moteur. Vous pouvez en choisir une autre.", // Vox.account.voiceStyle.closestEngineVoiceNoSample
   chooseVoice: "Choisissez une voix pour cette langue.", // Vox.account.voiceStyle.chooseVoice
+  chooseVoiceEngine: "Choisissez une voix pour ce moteur.", // Vox.account.voiceStyle.chooseVoiceEngine
   currentVoice: "Voix actuelle\u202f: {name}", // Vox.account.agent.voiceCurrentNamed
   unnamedFemale: "Voix féminine", // Vox.account.voiceName.unnamed.f
   unnamedMale: "Voix masculine", // Vox.account.voiceName.unnamed.m
@@ -161,6 +163,7 @@ const en: VoiceModuleMessages = {
   closestEngine: "Equivalent voice for this engine. Listen to it, or choose another.", // Vox.account.voiceStyle.closestEngineVoice
   closestEngineNoSample: "Equivalent voice for this engine. You can choose another.", // Vox.account.voiceStyle.closestEngineVoiceNoSample
   chooseVoice: "Choose a voice for this language.", // Vox.account.voiceStyle.chooseVoice
+  chooseVoiceEngine: "Choose a voice for this engine.", // Vox.account.voiceStyle.chooseVoiceEngine
   currentVoice: "Current voice: {name}", // Vox.account.agent.voiceCurrentNamed
   unnamedFemale: "Female voice", // Vox.account.voiceName.unnamed.f
   unnamedMale: "Male voice", // Vox.account.voiceName.unnamed.m
@@ -211,6 +214,7 @@ const he: VoiceModuleMessages = {
   closestEngine: "קול מקביל למנוע זה. האזינו לו, או בחרו קול אחר.", // NEW
   closestEngineNoSample: "קול מקביל למנוע זה. אפשר לבחור קול אחר.", // NEW
   chooseVoice: "בחרו קול עבור שפה זו.", // NEW
+  chooseVoiceEngine: "בחרו קול עבור מנוע זה.", // NEW
   currentVoice: "הקול הנוכחי: {name}", // NEW
   unnamedFemale: "קול נשי", // NEW
   unnamedMale: "קול גברי", // NEW

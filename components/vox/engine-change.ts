@@ -81,7 +81,6 @@ export function changeEngine(base: BrowserVoiceView, choice: EngineChoice, byOpt
     if (m && shown.has(k)) next = editDraftScale(to, next, k, m[1] as StyleStop);
   }
   const onSaved = key === state.savedOption && lang === effectiveLanguage(to);
-  if (onSaved && next.pickAuto) next = { ...next, pick: next.savedPick, pickAuto: false, voiceNote: null };
   next = mapVoiceTo(to.byLanguage?.[lang] ?? null, next, onSaved);
   return { ...state, option: key, draft: next };
 }

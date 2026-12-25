@@ -1488,6 +1488,7 @@
         "closestEngineVoice": "Equivalent voice for this engine. Listen to it, or choose another.",
         "closestEngineVoiceNoSample": "Equivalent voice for this engine. You can choose another.",
         "chooseVoice": "Choose a voice for this language.",
+        "chooseVoiceEngine": "Choose a voice for this engine.",
         "voiceHintMic": "“Listen” plays the voice on its own; the style is heard at the microphone.",
         "listenStop": "Stop",
         "speed": "Pace",

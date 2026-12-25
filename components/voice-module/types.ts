@@ -300,7 +300,7 @@ export interface VoiceModuleProps {
    * Under the cards, after a language / engine change: the equivalent voice pre-selected (« …pour cette langue » /
    * « …pour ce moteur », its « Écoutez-la » form only when the SELECTED card has a sample), or « choose a voice ».
    */
-  voiceNote?: "closestLanguage" | "closestEngine" | "chooseVoice";
+  voiceNote?: "closestLanguage" | "closestEngine" | "chooseVoice" | "chooseVoiceEngine";
   /** The voice the calls use now is not among the cards: « Voix actuelle : {name} » + its « Écouter » when it has a sample. */
   currentVoiceOutsideList?: { name: string; gender: VoiceGender; sampleUrl?: string };
   /** « Écouter » fait entendre la voix seule (its mic form with the mic card), shown only when a voice has a sample. */
