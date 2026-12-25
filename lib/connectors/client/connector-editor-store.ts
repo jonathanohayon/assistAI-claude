@@ -94,6 +94,8 @@ export type ConnectorEditorState = {
   test: TestState;
   /** Set after a successful soft delete. */
   deleted: boolean;
+  /** The draft was put back on arrival (input `restore`) and is still unsaved. */
+  restored: boolean;
 };
 
 export type ConnectorEditorInput = {
@@ -112,11 +114,13 @@ export type ConnectorEditorInput = {
   onChanged?: () => void;
   /** V6: what the server read back (B7's saved address, #483's current voice). */
   saved?: { url?: string; voiceId?: string };
+  /** A draft typed over this same saved version, before the visitor left the page: put back, still unsaved. */
+  restore?: ConnectorDraft | null;
 };
 
 export type ConnectorEditorHandlers = Pick<ConnectorEditorInput, "onConverted" | "onDeleted" | "onChanged">;
 
-export function createConnectorEditor({ connector, writable, fetchImpl, saved, ...initialHandlers }: ConnectorEditorInput) {
+export function createConnectorEditor({ connector, writable, fetchImpl, saved, restore, ...initialHandlers }: ConnectorEditorInput) {
   const req = connectorRequests(fetchImpl);
   let handlers: ConnectorEditorHandlers = initialHandlers;
   let state: ConnectorEditorState = {
@@ -132,6 +136,7 @@ export function createConnectorEditor({ connector, writable, fetchImpl, saved, .
     revealed: null,
     test: null,
     deleted: false,
+    restored: false,
   };
   /** Counts the changes that void a test: a test started before one is dropped when it lands. */
   let tested = 0;
@@ -144,6 +149,7 @@ export function createConnectorEditor({ connector, writable, fetchImpl, saved, .
       (next.draft.url.trim() !== "" && next.draft.url.trim() !== next.base.url.trim()) ||
       next.draft.mode !== next.base.mode ||
       (next.draft.voiceId !== "" && next.draft.voiceId !== next.base.voiceId);
+    if (!next.dirty) next.restored = false;
     state = next;
     listeners.forEach((l) => l());
   };
@@ -163,6 +169,7 @@ export function createConnectorEditor({ connector, writable, fetchImpl, saved, .
     }
     return r;
   };
+  if (writable && restore) set({ draft: restore, restored: true });
   const change = (patch: Partial<ConnectorDraft>) => set({ draft: { ...state.draft, ...patch }, status: null });
 
   const confirmRegenerate = async () => {
@@ -195,6 +202,10 @@ export function createConnectorEditor({ connector, writable, fetchImpl, saved, .
       return () => {
         listeners.delete(l);
       };
+    },
+    /** Back to the saved values. */
+    discard() {
+      if (!state.busy) set({ draft: state.base, status: null });
     },
     setName: (name: string) => change({ name }),
     setAvatar: (avatar: string | null) => change({ avatar }),

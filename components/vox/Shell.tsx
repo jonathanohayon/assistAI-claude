@@ -13,6 +13,7 @@ import { LanguageSwitch } from "./LanguageSwitch";
 import type { VoxLocale } from "./locales";
 import { NavHowLink } from "./NavHowLink";
 import { voxHref } from "./routes";
+import { SignOutForm } from "./SignOutForm";
 import { VOX_MAIN_ID } from "./shell-ids";
 import { Wordmark } from "./skin";
 
@@ -64,11 +65,11 @@ export function VoxHeader({
           )}
         </nav>
         {account ? (
-          <form action={signOutAction} className="vx-top__cta">
+          <SignOutForm action={signOutAction} className="vx-top__cta">
             <Button type="submit" size="sm" variant="secondary">
               {t("shell.nav.signOut")}
             </Button>
-          </form>
+          </SignOutForm>
         ) : (
           <Button href={signUpPath("vox", locale)} size="sm" className="vx-top__cta">
             {t("shell.nav.signup")}

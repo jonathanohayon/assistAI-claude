@@ -1052,6 +1052,10 @@
         "firstKept": "This is your first agent, so it can't be deleted.",
         "firstKeptOff": "You can turn it off at the top of this page.",
         "unsaved": "Unsaved changes",
+        "unsavedKept": {
+          "line": "Your unsaved changes are still here.",
+          "discard": "Discard them"
+        },
         "runTest": "Run the test",
         "way": {
           "off": "This agent is off: turn it back on in its settings so it can answer.",
