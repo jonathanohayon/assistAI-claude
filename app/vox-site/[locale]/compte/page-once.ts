@@ -8,7 +8,6 @@
 // React server render (scripts/tests/lib/vox-request-once-child.ts).
 import { cache } from "react";
 
-import type { CallsPausedCause } from "@/lib/calls-paused-kind";
 import type { ConnectorsPageView } from "@/lib/connectors/types";
 
 /** The memoizer: one call per request per argument list. */
@@ -18,6 +17,3 @@ export function onePerRequest<A extends unknown[], R>(read: (...args: A) => R): 
 
 /** loadConnectorsPage, at most once per request and user. */
 export const loadConnectorsPageOnce = onePerRequest(async (userId: string): Promise<ConnectorsPageView | null> => (await import("@/lib/connectors/page")).loadConnectorsPage(userId));
-
-/** lib/calls-paused.ts accountCallsPaused, at most once per request and user (the side menu and the page). */
-export const loadCallsPausedOnce = onePerRequest(async (userId: string): Promise<CallsPausedCause | null> => (await import("@/lib/calls-paused")).accountCallsPaused(userId));

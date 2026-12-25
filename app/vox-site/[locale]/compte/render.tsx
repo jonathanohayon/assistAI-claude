@@ -18,7 +18,6 @@ import { voxTrialDeferred } from "@/components/vox/trial-deferred";
 import { TrialDeferredLine } from "@/components/vox/TrialDeferredLine";
 import { TrialReusedLine } from "@/components/vox/TrialReusedLine";
 import { VoxVoiceSection } from "@/components/voice-module-adapters/VoxVoiceSection";
-import { numberPromise } from "@/components/vox/agents";
 import { voxVoiceChoiceView } from "@/components/vox/voices";
 import { voiceSlug } from "@/lib/voice/voice-label";
 import type { VoiceSampleUrls } from "@/lib/voice/connector-voice-samples";
@@ -38,14 +37,14 @@ import { requireVox } from "../guard";
 import { voxAgentDocLinks, voxAgentTips, voxWizardContract } from "./agent-tips";
 import { VOX_SAMPLE_AGENT_LIVE } from "@/components/vox/sample-agent";
 import { loadVoxAccount, type VoxAccountDeps } from "./account-source";
-import { loadVoxWizard, wizardNumberStanding } from "./wizard-source";
+import { loadVoxWizard } from "./wizard-source";
 
 /** `shell`: the app shell switch (default: the code switch; the routes pass nothing, the tests pass both values). */
 export async function renderAgentsPage(locale: string, deps: VoxAccountDeps, shell: boolean = VOX_APP_SHELL_SERVED) {
   const l = await requireVox(locale);
   const t = voxT(l);
   const account = await loadVoxAccount(l, deps);
-  const { view, userId, isAdmin, timeZone, numberReleasedAtPause, trialPaused, callsPaused, expiredGrace, page } = account;
+  const { view, userId, isAdmin, timeZone, numberReleasedAtPause, trialPaused, expiredGrace } = account;
   // One read for the whole list, only when a card offers its number step; a failed read keeps « Reprendre ».
   const availabilities =
     deps.loadNumberAvailabilities && view.agents.some((a) => a.resume)
@@ -55,9 +54,6 @@ export async function renderAgentsPage(locale: string, deps: VoxAccountDeps, she
   // Task G: CONNECTOR_NUMBERS read HERE with the wizard's own rule
   // (wizard-source.ts); the empty state gets the boolean only.
   const numbersOpen = connectorNumbersOpen(isAdmin, deps.env);
-  // « Numéro inclus » only when it is: asked of the claim's own gate, for a trial that may add an agent.
-  const standing = view.add.kind === "add" && page.limits.inTrial ? await wizardNumberStanding(userId, numbersOpen, deps) : null;
-  const number = numberPromise({ inTrial: page.limits.inTrial, callsPaused, refusal: standing?.refusal ?? null, ownLine: voxTrialReused(account) || voxTrialDeferred(account) });
   return (
     <>
       <PageHead label={voxAccountHeadLabel(t, shell)} title={t("account.agents.h1")} lede={t("account.agents.lede")} />
@@ -84,9 +80,6 @@ export async function renderAgentsPage(locale: string, deps: VoxAccountDeps, she
           trialReused={voxTrialReused(account)}
           trialDeferred={voxTrialDeferred(account)}
           canTakeNumber={canTakeNumber}
-          callsPaused={callsPaused}
-          number={number}
-          pausedNext={graceAction(voxOrdersOn(deps.env), voxHref(l, "billing"), supportWhatsappUrl("vox", l, deps.env) ?? voxSupportHref(t("activate.greeting"), voxSupportEmail(deps.env)))}
           supportUrl={supportWhatsappUrl("vox", l, deps.env)}
         />
       </div>
@@ -208,10 +201,7 @@ export async function voiceSamplesForView(
 export async function renderAgentPage(locale: string, id: string, deps: VoxAccountDeps, shell: boolean = VOX_APP_SHELL_SERVED) {
   const l = await requireVox(locale);
   const t = voxT(l);
-  const account = await loadVoxAccount(l, deps);
-  const { view, access, userId, timeZone, isAdmin, callsPaused } = account;
-  // The reason the calls are refused, in this account's own words (a returning or a deferred account has its own line).
-  const callsPausedKey = !callsPaused ? null : voxTrialDeferred(account) ? "account.trialDeferred.lineNoContact" : voxTrialReused(account) ? "account.trialReused.line" : `account.agent.callsPaused.${callsPaused}`;
+  const { view, access, userId, timeZone, isAdmin } = await loadVoxAccount(l, deps);
   // The calls card's no-number line: CONNECTOR_NUMBERS with the wizard's own rule (as the agents page).
   const numbersOpen = connectorNumbersOpen(isAdmin, deps.env);
   const agent = view.agents.find((a) => a.id === id);
@@ -301,8 +291,6 @@ export async function renderAgentPage(locale: string, id: string, deps: VoxAccou
           {...(mic ? { micOn: true } : {})}
           docLinks={voxAgentDocLinks(l)}
           numbersOpen={numbersOpen}
-          callsPausedKey={callsPausedKey}
-          trialNumber={account.page.limits.inTrial}
           {...(numberChoice ? { numberChoice } : {})}
         />
         {/* F4: the zone of the last call / last test, named once. */}

@@ -21,7 +21,6 @@ import { voxAgentsView, type VoxAccess, type VoxAgentsView } from "@/components/
 import type { VoxLocale } from "@/components/vox/locales";
 import { SIGN_IN_PATH } from "@/lib/auth/sign-in-path";
 import { connectorsWriteAllowed, connectorsWriteMode } from "@/lib/connectors/write-switch";
-import { CALLS_PAUSED_CAUSES, type CallsPausedCause } from "@/lib/calls-paused-kind";
 import type { NumberAvailability } from "@/lib/connectors/number-availability-kind";
 import type { NumberCountries } from "@/lib/connectors/number-country-kind";
 import type { NumberStanding } from "@/lib/connectors/number-cost-kind";
@@ -33,7 +32,7 @@ import type { ConnectorVoiceView } from "@/lib/voice/connector-voice-view";
 import { clientAgentEnabled, clientAgentMode } from "@/lib/tools/client-agent-switch";
 
 import { loadVoxDisplayZone, VOX_DEFAULT_TIME_ZONE } from "../display-zone";
-import { loadCallsPausedOnce, loadConnectorsPageOnce } from "./page-once";
+import { loadConnectorsPageOnce } from "./page-once";
 
 type Env = Record<string, string | undefined>;
 
@@ -70,8 +69,6 @@ export type VoxAccountDeps = {
    * Omitted, or a read error = false / null.
    */
   loadTrialState?: (userId: string) => Promise<Omit<TrialState, "deferred"> & { deferred?: TrialDeferred }>;
-  /** Why this account's incoming calls are refused now (lib/calls-paused.ts: the calls' own gate); null = taken. Absent or an error → null: nothing changes. */
-  loadCallsPaused?: (userId: string) => Promise<CallsPausedCause | null>;
   /** VP 18/12: an expired PAID subscription's grace (lib/expired-grace.ts), for the landing page's banner. Absent / error → not expired. */
   loadExpiredGrace?: (userId: string) => Promise<ExpiredGraceView>;
   /**
@@ -129,7 +126,6 @@ export async function defaultVoxAccountDeps(): Promise<VoxAccountDeps> {
       loadConnectorVoiceView(userId, connectorId, viewer, { ...connectorVoiceViewDeps, opened: () => getStyleOpened() }),
     loadVoiceSamples: (engine, optionIds, languages, isAdmin) => connectorVoiceSamples(engine, optionIds, languages, isAdmin),
     loadTrialState: trialStateFor,
-    loadCallsPaused: loadCallsPausedOnce,
     loadExpiredGrace: async (userId) => {
       // ONE primary-key read of the row expiredGraceState needs (the call gate's own rule).
       const [{ db }, { users }, { eq }] = await Promise.all([import("@/lib/db"), import("@/lib/db/schema"), import("drizzle-orm")]);
@@ -197,8 +193,6 @@ export type VoxAccountData = {
    * reused account is paused too). false otherwise and on a read error.
    */
   trialPaused: boolean;
-  /** Why this account's incoming calls are refused now; null = taken, or not known. */
-  callsPaused: CallsPausedCause | null;
   /** VP 18/12: an expired PAID subscription's grace (the landing page's banner). Not expired → inGrace false. */
   expiredGrace: ExpiredGraceView;
 };
@@ -213,17 +207,6 @@ async function expiredGraceOf(userId: string, deps: Pick<VoxAccountDeps, "loadEx
     return await deps.loadExpiredGrace(userId);
   } catch {
     return NOT_IN_GRACE;
-  }
-}
-
-/** Fail-open: no dep, a read error or an unknown word → null (the pages change nothing; the calls' gate decides on its own). */
-export async function callsPausedOf(userId: string, deps: Pick<VoxAccountDeps, "loadCallsPaused">): Promise<CallsPausedCause | null> {
-  if (!deps.loadCallsPaused) return null;
-  try {
-    const cause = await deps.loadCallsPaused(userId);
-    return CALLS_PAUSED_CAUSES.find((c) => c === cause) ?? null;
-  } catch {
-    return null;
   }
 }
 
@@ -274,14 +257,13 @@ export async function voxAccountTimeZone(userId: string, deps: Pick<VoxAccountDe
 /** Session → page → view. A vanished account: back to sign-in. */
 export async function loadVoxAccount(locale: VoxLocale, deps: VoxAccountDeps): Promise<VoxAccountData> {
   const userId = await requireVoxAccount(locale, deps);
-  const [page, isAdmin, trial, timeZone, expiredGrace, callsPaused] = await Promise.all([
+  const [page, isAdmin, trial, timeZone, expiredGrace] = await Promise.all([
     deps.loadPage(userId),
     deps.isAdmin(),
     // ONE users-row read for both trial flags; fail-open: a read error never breaks the page (false).
     trialStateOf(userId, deps),
     voxAccountTimeZone(userId, deps),
     expiredGraceOf(userId, deps),
-    callsPausedOf(userId, deps),
   ]);
   if (!page) redirect(SIGN_IN_PATH.vox(locale));
   const access = voxAccess(deps.env, isAdmin);
@@ -289,5 +271,5 @@ export async function loadVoxAccount(locale: VoxLocale, deps: VoxAccountDeps): P
   const trialReused = trial.reused;
   const trialDeferred = trial.deferred;
   const trialPaused = page.limits.inTrial && (trial.paused || trial.reused || trial.deferred !== null);
-  return { userId, isAdmin, access, page, view: voxAgentsView(page, access), trialReused, trialDeferred, timeZone, numberReleasedAtPause, trialPaused, callsPaused, expiredGrace };
+  return { userId, isAdmin, access, page, view: voxAgentsView(page, access), trialReused, trialDeferred, timeZone, numberReleasedAtPause, trialPaused, expiredGrace };
 }

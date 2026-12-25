@@ -597,20 +597,6 @@ async function main() {
   assert.deepEqual([both.numberReleasedAtPause, both.account.numberReleasedAtPause], [true, true], "the account data agrees with the page");
   console.log("  ✓ numberReleasedAtPause: paused + released only; fail-open");
 
-  // ── What a customer whose calls are refused does next: « Écrivez-nous pour poursuivre. », once, only with a contact, only while payment is closed ──
-  for (const l of VOX_LOCALES) {
-    const WRITE = l === "fr" ? "Écrivez-nous pour poursuivre." : "Write to us to continue.";
-    const count = async (account: VoxBillingAccount, over: Partial<VoxBillingDeps>) => (await page(l, { ...deps({ account }), supportUrl: "https://wa.me/972000000000", supportEmail: null, loadCallsPaused: async () => "trial", ...over })).split(WRITE).length - 1;
-    assert.equal(await count(PAUSED, {}), 1, `${l}: trial over → the line`);
-    assert.equal(await count({ ...PAID, subscriptionStatus: "expired" }, { loadCallsPaused: async () => "expired" }), 1, `${l}: expired → the line`);
-    assert.equal(await count(PAUSED, { loadNumberReleasedAtPause: async () => true }), 1, `${l}: the number was released too → once`);
-    assert.equal(await count(PAUSED, { supportUrl: null }), 0, `${l}: no contact → no line`);
-    assert.equal(await count(PAUSED, { supportUrl: null, supportEmail: "aide@example.test" }), 1, `${l}: the e-mail alone → the line`);
-    assert.equal(await count(TRIAL, { loadCallsPaused: async () => null }), 0, `${l}: calls taken → no line`);
-    assert.equal(await count(PAUSED, { env: { ...PROD, PRODUCT_ORDERS: "on", CLIENT_AGENT: "all" } }), 0, `${l}: payment open → no line`);
-  }
-  console.log("  ✓ the plan page says what to do next while the calls are refused");
-
   // ── The page's notice: shown only when numberReleasedAtPause is true (FR + EN) ──
   {
     // VP 07/12: the first sentence; « Écrivez-nous pour poursuivre. » is the

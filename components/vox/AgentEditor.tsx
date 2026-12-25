@@ -103,13 +103,6 @@ export type AgentEditorProps = {
   numberChoice?: { ok: boolean; row: ReactNode };
   /** VOX_SAMPLE_AGENT_LIVE (read by the page): « Utiliser l'agent de démo » under the editable address field; absent = none. */
   sampleAgent?: boolean;
-  /**
-   * The account's calls are refused now: the words' key (the reason, or the returning / deferred account's own line).
-   * The page then says « En pause » and never « En ligne » or « Composez le numéro ». null / absent = calls taken, or not known.
-   */
-  callsPausedKey?: string | null;
-  /** A trial's one number: deleting this agent uses it up for good (the delete dialog says so). */
-  trialNumber?: boolean;
 };
 
 /** The anchor of the last-test card (the header's « Lancer le test » points at its « Tester »). */
@@ -159,7 +152,7 @@ function statusKey(s: EditorStatus): string | null {
   return s.kind === "saved" ? "saved" : `refused.${s.refused}`;
 }
 
-export function AgentEditor({ locale, timeZone, agent, write, lastCallText, lastTestText, savedUrl, voiceChoice, voiceStyle, engineInVoiceStyle = false, tips, micOn = false, docLinks = [], numbersOpen = false, numberChoice, sampleAgent = false, callsPausedKey = null, trialNumber = false }: AgentEditorProps) {
+export function AgentEditor({ locale, timeZone, agent, write, lastCallText, lastTestText, savedUrl, voiceChoice, voiceStyle, engineInVoiceStyle = false, tips, micOn = false, docLinks = [], numbersOpen = false, numberChoice, sampleAgent = false }: AgentEditorProps) {
   const t = useTranslations("Vox");
   const router = useRouter();
   const toast = useToast();
@@ -213,16 +206,13 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
   const isolated = (n: string) => `⁦${formatPhone(n)}⁩`;
 
   // The header: the state on screen (the editor's, so the switch moves it), its dot and its line.
-  // The account's calls are refused: no agent takes one, whatever its own state; one the customer switched off stays « Désactivé ».
-  const own = pillLook(c.state);
-  const paused = callsPausedKey !== null && own !== "off";
-  const look: PillLook = paused ? "off" : own;
+  const look = pillLook(c.state);
   const success = connectorSuccessSeen({ lastTestOk: c.lastTestOk, lastCallReached: agent.lastCallReached });
   const pulse = look === "online" && success;
   // The way forward is an instruction: only where the page can act on it (write off → the state's word alone).
   // « Attribuez un numéro… » is no way forward when none can be taken: the row says why.
   const noNumberToTake = agent.setupLine === "no_number" && numberChoice?.ok === false && look === "setup_incomplete";
-  const line = canWrite && !noNumberToTake && !callsPausedKey ? headLine(look, { setupLine: agent.setupLine, setupIssue: c.setupIssue, lastTestAt: c.lastTestAt, success }) : null;
+  const line = canWrite && !noNumberToTake ? headLine(look, { setupLine: agent.setupLine, setupIssue: c.setupIssue, lastTestAt: c.lastTestAt, success }) : null;
   const dot = useRef<HTMLElement>(null);
   useEffect(() => (pulse && dot.current ? dotPulse(window, dot.current) : undefined), [pulse]);
   // « Voix et style » reports its unsaved state and its save(): the ONE bar below saves the agent AND the voice.
@@ -288,7 +278,7 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
             <h1 className="vx-agent-head__name">{name}</h1>
             <p className="vx-agent-head__status" data-agent-status={look}>
               <i ref={dot} className="vx-agent-head__dot" data-look={look} aria-hidden="true" />
-              <span>{paused ? t("account.agents.paused") : t(`kit.pill.${look}`)}</span>
+              <span>{t(`kit.pill.${look}`)}</span>
             </p>
           </div>
         </div>
@@ -305,14 +295,7 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
         ) : (
           <p className="vx-agent-head__nonumber">{t("account.agents.noNumber")}</p>
         )}
-        {callsPausedKey ? (
-          <p className="vx-agent-head__line" data-agent-way="paused">
-            {t(callsPausedKey)}{" "}
-            <Link className="vx-lnk vx-agent-head__run" href={voxHref(locale, "billing")}>
-              {t("account.agents.seePlan")}
-            </Link>
-          </p>
-        ) : line?.kind === "way" ? (
+        {line?.kind === "way" ? (
           <p className="vx-agent-head__line" data-agent-way={look}>
             {t(line.key)}
             {agent.setupLine === "no_number" && numberChoice?.ok ? (
@@ -583,13 +566,10 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
           ) : (
             <>
               <p className="vx-editor__value vx-agent-calls__title">{t("account.agents.noCall")}</p>
-              {/* Calls refused: no « Composez le numéro », no « Prenez un numéro ». */}
-              {callsPausedKey ? null : (
-                <p className="vx-note" data-calls-empty={callsEmptyKey(look, !!number, numbersOpen).split(".").pop()}>
-                  {t.rich(callsEmptyKey(look, !!number, numbersOpen), { callsLabel, calls: callsLink })}
-                </p>
-              )}
-              {!callsPausedKey && !number && micOn ? <p className="vx-note" data-calls-mic="">{t("account.voiceStyle.mic.callsEmpty")}</p> : null}
+              <p className="vx-note" data-calls-empty={callsEmptyKey(look, !!number, numbersOpen).split(".").pop()}>
+                {t.rich(callsEmptyKey(look, !!number, numbersOpen), { callsLabel, calls: callsLink })}
+              </p>
+              {!number && micOn ? <p className="vx-note" data-calls-mic="">{t("account.voiceStyle.mic.callsEmpty")}</p> : null}
             </>
           )}
         </Card>
@@ -641,7 +621,7 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
                 }
               >
                 {number ? (
-                  <p data-delete-number={deleteNumberLine(voxDeleteNumberKept(agent))}>{t(`account.agent.${deleteNumberLine(voxDeleteNumberKept(agent))}`, { number: isolated(number) })}{trialNumber && !voxDeleteNumberKept(agent) ? ` ${t("account.agent.releasedTrial")}` : ""}</p>
+                  <p data-delete-number={deleteNumberLine(voxDeleteNumberKept(agent))}>{t(`account.agent.${deleteNumberLine(voxDeleteNumberKept(agent))}`, { number: isolated(number) })}</p>
                 ) : null}
               </Dialog>
             ) : null}
