@@ -205,8 +205,6 @@
   --vx-on-accent-alert: #ffd2cc; /* 7.60 on ultramarine */
   /* the header's number: sized to its column (container-relative), so the
      longest +33 / +972 number (16 characters) fits on ONE line from 320 to 1280 */
-  /* the number just taken: 17 characters on one line from 320 up */
-  --vx-taken-number-size: clamp(1.35rem, 7vw, 2.75rem);
   --vx-agent-number-size: clamp(var(--vx-text-body), 7.5cqi, var(--vx-text-display-number));
   --vx-media-shade: linear-gradient(to bottom, rgba(12, 15, 92, 0) 45%, rgba(12, 15, 92, 0.72) 100%);
   --vx-feat-shade: linear-gradient(to bottom, rgba(12, 15, 92, 0.2) 0%, rgba(12, 15, 92, 0.86) 100%);
@@ -3149,7 +3147,6 @@
     text-underline-offset: var(--vx-underline-offset);
   }
   .vx-agent__num {
-    white-space: nowrap; /* a phone number never breaks */
     font-family: var(--vx-font-mono);
     font-size: var(--vx-text-ui);
     font-weight: var(--vx-weight-semibold);
@@ -3603,7 +3600,6 @@
   }
   /* the number list: the kit's choice rows (.vx-voices__row), each number LTR in mono */
   .vx-numbers__num {
-    white-space: nowrap; /* a phone number never breaks */
     font-family: var(--vx-font-mono);
     font-size: var(--vx-text-data);
     font-weight: var(--vx-weight-semibold);
@@ -3640,17 +3636,18 @@
     transform: scaleY(0.25);
   }
   .vx-numsum__num {
-    white-space: nowrap; /* a phone number never breaks */
     font-family: var(--vx-font-mono);
     font-size: var(--vx-text-data-lg);
     font-weight: var(--vx-weight-semibold);
     unicode-bidi: isolate;
+    overflow-wrap: anywhere;
   }
   /* The claimed number: V5's NumberCopy, its number set larger. */
   .vx-wizard__num .vx-agent__num--big {
-    font-size: var(--vx-taken-number-size);
+    font-size: var(--vx-text-display-number);
     line-height: var(--vx-lh-number);
     color: var(--vx-accent);
+    overflow-wrap: anywhere;
   }
   @media (min-width: 56.25rem) {
     /* a key column wide enough for a label and its « i » on one line */
@@ -4818,7 +4815,6 @@
     color: var(--vx-on-signal);
   }
   .vx-demo__num {
-    white-space: nowrap; /* a phone number never breaks */
     display: inline-flex;
     align-items: center;
     min-height: var(--vx-hit);

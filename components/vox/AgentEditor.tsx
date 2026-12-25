@@ -228,8 +228,7 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
   };
   const lastTestShown = lastTestRowText(agent.lastTestAt, lastTestText, c.lastTestAt, locale, timeZone);
   const number = agent.number ?? agent.mainNumber;
-  // In a sentence: isolated, and on one line (no-break spaces and hyphens).
-  const isolated = (n: string) => `⁦${formatPhone(n).replace(/ /g, "\u00a0").replace(/-/g, "\u2011")}⁩`;
+  const isolated = (n: string) => `⁦${formatPhone(n)}⁩`;
 
   // The header: the state on screen (the editor's, so the switch moves it), its dot and its line.
   // The account's calls are refused: no agent takes one, whatever its own state; one the customer switched off stays « Désactivé ».
