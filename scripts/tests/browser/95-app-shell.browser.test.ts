@@ -1115,21 +1115,28 @@ void runSuite(async () => {
     try {
       await s.page.setViewportSize({ width: 1280, height: 720 });
       for (const l of ["fr", "en"] as Locale[]) {
+        await s.page.setViewportSize({ width: 1280, height: 720 });
         await loadShellPage(s.page, url(l, VOX_PATHS.agents), `(c) ${l} 1280 × 720`);
         const r = await railRoom(s.page);
         assert.equal(r.railScrollTop, 0, `(c) ${l}: the rail starts unscrolled`);
         assert.ok(r.callsTop >= 0 && r.callsBottom <= r.vh && r.callsOnTop, `(c) ${l}: « Appels » inside the 720 px viewport, unscrolled and on top (${r.callsTop.toFixed(0)}–${r.callsBottom.toFixed(0)} px)`);
         assert.ok(r.subBottom <= r.callsTop + 0.5, `(c) ${l}: the agents sub-list ends above « Appels » (${r.subBottom.toFixed(0)} vs ${r.callsTop.toFixed(0)})`);
         assert.equal(r.rows, 5, `(c) ${l}: the sub-list holds ALL 5 agents`);
-        assert.ok(subScrolls(r), `(c) ${l}: the sub-list must overflow its cap and scroll (scrollHeight ${r.subScrollH} vs clientHeight ${r.subClientH}, overflow-y ${r.subOverflowY})`);
+        assert.equal(subScrolls(r), false, `(c) ${l}: five agents show whole at 720 px, none is cut (${r.subScrollH} in ${r.subClientH} px)`);
+        // A screen too short for five rows and « Appels »: the list scrolls inside itself, the rail does not move.
+        await s.page.setViewportSize({ width: 1280, height: 520 });
+        const low = await railRoom(s.page);
+        assert.ok(subScrolls(low), `(c) ${l} 520 px: the sub-list must overflow its cap and scroll (scrollHeight ${low.subScrollH} vs clientHeight ${low.subClientH}, overflow-y ${low.subOverflowY})`);
+        assert.ok(low.callsBottom <= low.vh, `(c) ${l} 520 px: « Appels » in sight (${low.callsBottom} px)`);
         const box = await s.page.locator(".vx-app__rail .vx-app__sub").boundingBox();
         await s.page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2);
         await s.page.mouse.wheel(0, 60);
         await waitUntil(`(c) ${l}: the sub-list to scroll under the wheel`, () => s.page.evaluate(() => document.querySelector(".vx-app__rail .vx-app__sub")!.scrollTop > 0), 3_000);
         const after = await railRoom(s.page);
         assert.equal(after.railScrollTop, 0, `(c) ${l}: the wheel over the sub-list scrolled the rail (${after.railScrollTop})`);
-        assert.equal(after.callsTop, r.callsTop, `(c) ${l}: the rail's main list moved under the wheel (« Appels » ${r.callsTop} → ${after.callsTop})`);
-        ok(`(c) ${l} 1280 × 720, 5 long agents: « Appels » at ${r.callsTop.toFixed(0)}–${r.callsBottom.toFixed(0)} px, rail unscrolled; the sub-list holds all 5 and scrolls inside itself (${r.subScrollH} in ${r.subClientH} px), « Appels » unmoved`);
+        assert.equal(after.callsTop, low.callsTop, `(c) ${l}: the rail's main list moved under the wheel (« Appels » ${low.callsTop} → ${after.callsTop})`);
+        await s.page.setViewportSize({ width: 1280, height: 720 });
+        ok(`(c) ${l} 1280 × 720, 5 long agents: « Appels » at ${r.callsTop.toFixed(0)}–${r.callsBottom.toFixed(0)} px, rail unscrolled; the sub-list shows all 5 whole; at 520 px it scrolls inside itself (${low.subScrollH} in ${low.subClientH} px), « Appels » unmoved`);
         console.log(`(d) ${l} 1280 × 720: ${await proveMarks(s.page, copy(l), ".vx-app__rail", `(d) ${l} 720`, 5)}`);
         ok(`(d) ${l} 1280 × 720: every agent row exposes its state`);
         await s.page.evaluate(() => {
@@ -1154,7 +1161,8 @@ void runSuite(async () => {
         ok(`1280 × 720 ${l}: every agent name stays inside the sub-list (ellipsized); presence: an auto track → ${pastPlanted.length} link(s) past it → RED`);
         await captureForReview(s.page, `vp1280x720-${l}-shell-five-long-agents`);
         if (l === "fr") {
-          // Presence: the sub-list's cap planted away → it no longer scrolls → RED on the same sensor.
+          // Presence (520 px): the sub-list's cap planted away → it no longer scrolls → RED on the same sensor.
+          await s.page.setViewportSize({ width: 1280, height: 520 });
           await plantRule(s.page, "planted-uncapped-sub", ".vx-app .vx-app__sub{max-block-size:none !important;max-height:none !important;overflow:visible !important}");
           const u = await railRoom(s.page);
           await unplant(s.page, "planted-uncapped-sub");
