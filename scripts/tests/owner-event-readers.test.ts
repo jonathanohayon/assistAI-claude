@@ -62,6 +62,7 @@ const READERS: Reader[] = [
   { file: "app/api/dashboard/call-me/route.ts", kind: "projection", returns: "owner: a 429 rate limit from the last call_me_started time" },
   { file: "lib/spoken-company-name.ts", kind: "projection", returns: "owner (settings preview, own greeting): was the account created with Google, a boolean that keeps or drops its own name" },
   { file: "lib/upcoming-bookings.ts", kind: "projection", returns: "owner (settings, before a time zone change): how many of its upcoming appointments the agent booked, one number (scripts/tests/display-timezone-db.test.ts)" },
+  { file: "lib/connectors/secret-shown.ts", kind: "projection", returns: "owner (the agent page): was the demo's signing secret never shown, one boolean (scripts/tests/connectors-write-db.test.ts, 14)" },
   // ── admin only ──
   { file: "app/api/admin/internal-recent-events/route.ts", kind: "admin", returns: "INTERNAL_SECRET / admin: raw recent events" },
   { file: "app/api/dashboard/campaigns/[id]/live/route.ts", kind: "admin", returns: "requireAdmin: the live campaign console's events" },
@@ -449,6 +450,14 @@ async function main() {
     projectionsOk("upcoming-bookings");
     assert.deepEqual(supplierHits(JSON.stringify(out) ?? ""), []);
     tested.add("lib/upcoming-bookings.ts");
+  }
+  {
+    const { secretNeverShown } = await import("../../lib/connectors/secret-shown");
+    asOwner();
+    seed(plantedRows);
+    assert.equal(await secretNeverShown(OWNER_ID, "00000000-0000-4000-8000-00000000004e"), true, "presence: the planted row was read; a boolean, nothing else");
+    projectionsOk("secret-shown");
+    tested.add("lib/connectors/secret-shown.ts");
   }
   {
     // call-me dials a real line when it passes: its events read is checked on the source.

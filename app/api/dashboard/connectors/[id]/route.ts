@@ -19,7 +19,7 @@ interface Ctx {
 // GET (B7, read only; the PATCH's auth: the session's own account, or an
 // admin's ?asUserId; NOT behind CONNECTORS_WRITE, like the list GET)
 //   → 200 ConnectorDetail (lib/connectors/types.ts): the list's card + { url,
-//   voiceConfig } (the customer's own saved address; voice_config as stored).
+//   voiceConfig, secretNeverShown } (the customer's own saved address; voice_config as stored; lib/connectors/secret-shown.ts).
 //   "legacy" → the derived card + the account-level url / voice. Plus
 //   `voiceChoice` (TenantVoiceChoice | null): the connector's voice choice on
 //   the engine its calls run on (no own voice / legacy: the account's). NEVER the

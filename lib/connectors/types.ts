@@ -113,4 +113,10 @@ export type ConnectorDetail = ConnectorView & {
   url: string;
   /** null = no own voice (a connector uses the account's). */
   voiceConfig: ConnectorVoiceConfig | null;
+  /**
+   * The stored secret was made while the agent was on the demo, was not shown
+   * to its owner, and has not been regenerated since: on their own address
+   * they need to regenerate it. false = shown, or not known.
+   */
+  secretNeverShown: boolean;
 };
