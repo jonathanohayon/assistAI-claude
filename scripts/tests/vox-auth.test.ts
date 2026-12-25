@@ -423,6 +423,10 @@ async function main() {
     assert.ok(verify.includes('value="new@example.test"'), `${l}: the code page pre-fills the address`);
     assert.ok(verify.includes(`[0-9]\\s*){${CODE_LENGTH}}"`) && !/maxLength/i.test(/<input[^>]*name="code"[^>]*>/.exec(verify)?.[0] ?? "maxLength"), `${l}: the code's length from the server, in the pattern only (a pasted space must not cut it)`);
     // The sign-in notices.
+    // « Se reconnecter » with another account: a refused Google sign-in comes back with ?error= only; the form stays.
+    const other = pageDeps({ userId: "user-mock" });
+    for (const search of [{ switch: "1" }, { error: "AccessDenied" }]) assert.match(wrap(l, (await renderSignInPage(l, search, other)) as ReactElement), /name="password"/, `${l} ${JSON.stringify(search)}: a signed-in person still gets the form`);
+    await assert.rejects(async () => renderSignInPage(l, {}, other), /NEXT_REDIRECT/, `${l}: plain sign-in page, signed in → their agents`);
     const noticed = wrap(l, (await renderSignInPage(l, { notice: "reset" }, pageDeps())) as ReactElement);
     assert.ok(noticed.includes(esc(A.signIn.notices.reset)), `${l}: the reset notice`);
     assert.ok(noticed.includes('role="status"'));

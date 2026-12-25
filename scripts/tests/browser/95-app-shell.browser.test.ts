@@ -693,6 +693,8 @@ async function railFollowsWrites(VOX: string, account: number): Promise<void> {
     assert.equal(claims, 2, "number: one claim per try");
     ok("number: « Choisir un numéro » → this agent's number step; a refusal says its reason; a claim (mocked) → back on the agent page with its number");
   } finally {
+    // The set-up's last re-read (it asks for one as it closes) may still be on its way through the harness's route.
+    await context.unrouteAll({ behavior: "ignoreErrors" });
     await context.close();
     psql("delete from connectors where url = :'url' and user_id = (select id from users where email = :'email');", { email, url: RAIL_AGENT_URL });
     psql("delete from phone_numbers where phone_number = :'e164';", { e164: RAIL_E164 });

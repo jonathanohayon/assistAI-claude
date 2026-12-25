@@ -88,7 +88,8 @@ export async function renderSignInPage(locale: string, search: VoxSignInSearch, 
   const l = await requireVox(locale);
   // The open-redirect guard: only a relative vox path, else "Mes agents".
   const callbackUrl = safeVoxCallback(search.callbackUrl, voxHref(l, "agents"));
-  if (search.switch !== "1" && (await deps.userId())) redirect(callbackUrl);
+  // ?error= (a refused Google sign-in comes back with it alone, `switch` lost): the form and its sentence, not the open account.
+  if (search.switch !== "1" && !signInHasAuthError(search.error) && (await deps.userId())) redirect(callbackUrl);
   const t = voxT(l);
   return (
     <VoxMessagesScope locale={l} scope="auth">
