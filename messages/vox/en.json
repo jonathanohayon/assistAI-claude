@@ -1082,11 +1082,6 @@
         },
         "signInAgain": "Sign in"
       },
-      "testExchange": {
-        "question": "Question asked:",
-        "answer": "Your agent answered:",
-        "answerDemo": "The demo agent answered:"
-      },
       "wizard": {
         "meta": {
           "title": "Connect an agent · Vox Tamara",

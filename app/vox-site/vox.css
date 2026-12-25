@@ -5700,13 +5700,6 @@
     color: var(--vx-ground);
   }
   /* the last test, the documentation links, the calls */
-  /* under a passed test: the question and the answer, a line each; the agent's words never widen the page */
-  .vx-exchange {
-    display: grid;
-    gap: var(--vx-space-1);
-    margin-block-start: var(--vx-space-2);
-    overflow-wrap: anywhere;
-  }
   /* A link opens the page at one of these cards: clear of the narrow screens' sticky top bar (.vx-app__bar). */
   .vx-agent-test,
   .vm-test[id] {

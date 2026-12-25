@@ -13,7 +13,6 @@
 // reason. A generated secret is returned to the caller once and never stored
 // anywhere.
 
-import type { TestExchange } from "../test-exchange";
 import type { ConnectorMode, ConnectorsPageView, ConnectorView } from "../types";
 
 export type FetchLike = (url: string, init?: RequestInit) => Promise<Response>;
@@ -78,13 +77,13 @@ export type PatchResult =
 export type DeleteResult = { ok: true; numberKept: boolean | undefined } | { ok: false; refused: ConnectorRefusal };
 
 /**
- * The test's outcome. Never the remote body, but for that one cleaned answer. A pass carries the route's `ms`
+ * The test's outcome. Never the remote body. A pass carries the route's `ms`
  * (the agent's own time on this try; null when the answer has none), shown
  * only client-side, after the visitor's own test.
  */
 export type TestReason = "no_agent_url" | "blocked_address" | "timeout" | "http_status" | "bad_shape" | "too_large" | "network";
 export type TestOutcome =
-  | { kind: "ok"; ms: number | null; exchange?: TestExchange }
+  | { kind: "ok"; ms: number | null }
   | { kind: "failed"; reason: TestReason | "generic" }
   /** `retryMinutes`: a rate limit's wait (the route's Retry-After, rounded up); absent when the server gave none. */
   | { kind: "refused"; refused: ConnectorRefusal; retryMinutes?: number };
@@ -125,12 +124,6 @@ export function testAfterChange(test: TestState, c: TestedChange): TestState {
 /** The route's `ms`: a non-negative safe integer, else null (never a guess). */
 const msOf = (v: unknown): number | null => (typeof v === "number" && Number.isSafeInteger(v) && v >= 0 ? v : null);
 
-/** The exact shape, with words on both sides; anything else → none. */
-function exchangeOf(v: unknown): TestExchange | null {
-  const x = (v && typeof v === "object" ? v : {}) as { question?: unknown; answer?: unknown };
-  return typeof x.question === "string" && x.question.trim() && typeof x.answer === "string" && x.answer.trim() ? { question: x.question, answer: x.answer } : null;
-}
-
 /** Every reason the test route answers (runClientAgentTest), in one list: the V10 help renders them all. */
 export const TEST_REASONS: readonly TestReason[] = ["no_agent_url", "blocked_address", "timeout", "http_status", "bad_shape", "too_large", "network"];
 
@@ -146,11 +139,8 @@ export function testOutcome(status: number, body: unknown, retryAfter: string | 
     const sec = refused === "rate_limited" && retryAfter && /^\d+$/.test(retryAfter) ? Number(retryAfter) : 0;
     return { kind: "refused", refused, ...(Number.isSafeInteger(sec) && sec > 0 ? { retryMinutes: Math.ceil(sec / 60) } : {}) };
   }
-  const b = (body && typeof body === "object" ? body : {}) as { ok?: unknown; reason?: unknown; ms?: unknown; exchange?: unknown };
-  if (b.ok === true) {
-    const exchange = exchangeOf(b.exchange);
-    return { kind: "ok", ms: msOf(b.ms), ...(exchange ? { exchange } : {}) };
-  }
+  const b = (body && typeof body === "object" ? body : {}) as { ok?: unknown; reason?: unknown; ms?: unknown };
+  if (b.ok === true) return { kind: "ok", ms: msOf(b.ms) };
   const reason = TEST_REASONS.find((r) => r === b.reason);
   return { kind: "failed", reason: reason ?? "generic" };
 }

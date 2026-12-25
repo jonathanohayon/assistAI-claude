@@ -62,7 +62,6 @@ import { voxAgentHref, voxLiveTestHref, voxHref, voxResumeHref } from "./routes"
 import { SecretField } from "./SecretField";
 import { agentItselfFailed, testStateMessage } from "./test-result";
 import { AddressHelp } from "./AddressHelp";
-import { TestExchange } from "./TestExchange";
 import { SignInAgain } from "./SignInAgain";
 import { useToast } from "./Toast";
 import { VoicePicker } from "./VoicePicker";
@@ -473,7 +472,6 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, unfinis
               data-test={w.test === null ? "" : typeof w.test === "string" ? w.test : w.test.kind}
             >
               {testLine()}
-              <TestExchange test={w.test} demo={demo} />
               <SignInAgain locale={locale} refused={done?.kind === "refused" ? done.refused : null} />
             </p>
           </PanelRow>
