@@ -12,10 +12,19 @@ import { listenOne } from "./listen-one";
 import { voxListenLabel, voxVoiceSlug } from "./voice-label";
 import type { VoxVoiceOption } from "./voices";
 
-export function ListenButton({ voice }: { voice: Pick<VoxVoiceOption, "slug" | "label" | "gender" | "sampleUrl"> }) {
+export function ListenButton({ voice, round = false }: { voice: Pick<VoxVoiceOption, "slug" | "label" | "gender" | "sampleUrl">; /** On a voice card: the agent page's round play button, named « Écouter Liat ». */ round?: boolean }) {
   const t = useTranslations("Vox");
   if (!voice.sampleUrl) return null;
   const url = voice.sampleUrl;
+  if (round) {
+    return (
+      <button type="button" className="vx-vcard__listen" aria-label={voxListenLabel(t, voice)} onClick={() => listenOne(url)} data-listen={voxVoiceSlug(voice)}>
+        <svg aria-hidden viewBox="0 0 24 24" fill="currentColor">
+          <path d="M8 5v14l11-7z" />
+        </svg>
+      </button>
+    );
+  }
   return (
     <Button
       variant="secondary"

@@ -1594,6 +1594,10 @@
         "m": "{name}, voix masculine",
         "listen": "Écouter {name}",
         "listenStop": "Arrêter {name}",
+        "gender": {
+          "f": "Féminine",
+          "m": "Masculine"
+        },
         "unnamed": {
           "f": "Voix féminine",
           "m": "Voix masculine"
