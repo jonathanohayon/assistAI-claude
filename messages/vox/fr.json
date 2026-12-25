@@ -1017,6 +1017,8 @@
         "saving": "Enregistrement…",
         "saved": "Réglages enregistrés.",
         "refused": {
+          "signed_out": "Votre session a expiré. Reconnectez-vous, puis réessayez.",
+          "account_changed": "Un autre compte est ouvert dans ce navigateur. Reconnectez-vous avec le premier, puis réessayez.",
           "write_off": "Les modifications ne sont pas encore ouvertes sur votre compte.",
           "unsafe_url": "Cette adresse ne peut pas être utilisée. L'aide détaille les adresses acceptées.",
           "invalid": "Un réglage n'est pas valide. Vérifiez les champs.",
@@ -1057,7 +1059,14 @@
           "seen": "Ses appels sont dans « <calls>{callsLabel}</calls> »."
         },
         "voiceCurrentNamed": "Voix actuelle : {name}",
-        "rerunTest": "Relancer le test"
+        "rerunTest": "Relancer le test",
+        "leave": {
+          "title": "Quitter sans enregistrer ?",
+          "body": "Les modifications de cet agent seront perdues.",
+          "stay": "Rester",
+          "go": "Quitter"
+        },
+        "signInAgain": "Se connecter"
       },
       "wizard": {
         "meta": {
@@ -1117,6 +1126,8 @@
               "invalid": "Choisissez une des voix proposées."
             },
             "form": {
+              "signed_out": "Votre session a expiré. Reconnectez-vous, puis réessayez.",
+              "account_changed": "Un autre compte est ouvert dans ce navigateur. Reconnectez-vous avec le premier, puis réessayez.",
               "write_off": "Les modifications ne sont pas encore ouvertes sur votre compte.",
               "unsafe_url": "Cette adresse ne peut pas être utilisée. L'aide détaille les adresses acceptées.",
               "invalid": "Un champ n'est pas valide. Vérifiez-les.",
@@ -1202,6 +1213,8 @@
           "wrongSiteWriteWa": "Écrivez-nous <wa>sur WhatsApp</wa>.",
           "wrongSiteWriteBoth": "Écrivez-nous <wa>sur WhatsApp</wa> ou à <mail>{email}</mail>.",
           "propose": {
+            "signed_out": "Votre session a expiré. Reconnectez-vous, puis réessayez.",
+            "account_changed": "Un autre compte est ouvert dans ce navigateur. Reconnectez-vous avec le premier, puis réessayez.",
             "numbers_off": "Les numéros ouvrent bientôt. Votre agent est enregistré : vous lui attribuerez son numéro depuis Mes agents.",
             "write_off": "Les modifications ne sont pas encore ouvertes sur votre compte.",
             "rate_limited": "Trop de recherches d'affilée. Réessayez dans quelques minutes.",
@@ -1211,6 +1224,8 @@
             "generic": "La recherche d'un numéro n'a pas pu être lancée. Réessayez."
           },
           "claim": {
+            "signed_out": "Votre session a expiré. Reconnectez-vous, puis réessayez.",
+            "account_changed": "Un autre compte est ouvert dans ce navigateur. Reconnectez-vous avec le premier, puis réessayez.",
             "numbers_off": "Les numéros ouvrent bientôt. Votre agent est enregistré : vous lui attribuerez son numéro depuis Mes agents.",
             "write_off": "Les modifications ne sont pas encore ouvertes sur votre compte.",
             "not_found": "Cet agent n'existe plus. Revenez à vos agents.",
@@ -1265,6 +1280,7 @@
           "pending": "Enregistrement…",
           "saved": "Votre mot de passe est changé. Vos autres appareils sont déconnectés.",
           "errors": {
+            "session": "Votre session a expiré. Reconnectez-vous, puis réessayez.",
             "current_missing": "Saisissez votre mot de passe actuel.",
             "current_invalid": "Le mot de passe actuel est incorrect.",
             "too_short": "Le nouveau mot de passe doit faire au moins {min} caractères.",

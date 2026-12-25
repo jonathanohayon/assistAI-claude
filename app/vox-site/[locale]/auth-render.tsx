@@ -82,13 +82,13 @@ function Aside({ text, href, link }: { text: string; href: string; link: string 
   );
 }
 
-export type VoxSignInSearch = { notice?: string | string[]; error?: string | string[]; callbackUrl?: string | string[]; payment?: string | string[] };
+export type VoxSignInSearch = { notice?: string | string[]; error?: string | string[]; callbackUrl?: string | string[]; payment?: string | string[]; switch?: string | string[] };
 
 export async function renderSignInPage(locale: string, search: VoxSignInSearch, deps: VoxAuthPageDeps) {
   const l = await requireVox(locale);
   // The open-redirect guard: only a relative vox path, else "Mes agents".
   const callbackUrl = safeVoxCallback(search.callbackUrl, voxHref(l, "agents"));
-  if (await deps.userId()) redirect(callbackUrl);
+  if (search.switch !== "1" && (await deps.userId())) redirect(callbackUrl);
   const t = voxT(l);
   return (
     <VoxMessagesScope locale={l} scope="auth">

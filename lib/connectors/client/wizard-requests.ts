@@ -47,10 +47,12 @@ export function createRefusal(status: number, body: unknown): CreateRefusal {
 }
 
 /** Why a proposal failed, as a kind. */
-export type ProposeRefusal = "numbers_off" | "write_off" | "rate_limited" | "country_unavailable" | "contains_invalid" | "search_failed" | "generic";
+export type ProposeRefusal = "signed_out" | "account_changed" | "numbers_off" | "write_off" | "rate_limited" | "country_unavailable" | "contains_invalid" | "search_failed" | "generic";
 
 export function proposeRefusal(status: number, body: unknown): ProposeRefusal {
   const error = body && typeof body === "object" ? (body as { error?: unknown }).error : undefined;
+  if (status === 401) return "signed_out";
+  if (status === 409 && error === "account_changed") return "account_changed";
   if (status === 404 && error === "connector_numbers_off") return "numbers_off";
   if (status === 404 && error === "connectors_write_off") return "write_off";
   if (status === 429) return "rate_limited";
@@ -66,6 +68,8 @@ export function proposeRefusal(status: number, body: unknown): ProposeRefusal {
  * kind (its own sentence); anything else is "generic".
  */
 export type ClaimRefusal =
+  | "signed_out"
+  | "account_changed"
   | "numbers_off"
   | "write_off"
   | "not_found"
@@ -112,6 +116,8 @@ const CLAIM_409: readonly ClaimRefusal[] = [
 
 export function claimRefusal(status: number, body: unknown): ClaimRefusal {
   const error = body && typeof body === "object" ? (body as { error?: unknown }).error : undefined;
+  if (status === 401) return "signed_out";
+  if (status === 409 && error === "account_changed") return "account_changed";
   if (status === 404 && error === "connector_numbers_off") return "numbers_off";
   if (status === 404 && error === "connectors_write_off") return "write_off";
   if (status === 404) return "not_found";
@@ -133,7 +139,7 @@ export function claimRefusal(status: number, body: unknown): ClaimRefusal {
  * may not have reached the server, or a twin is still buying. Every other
  * refusal is terminal for that key (a new attempt gets a new key).
  */
-export const CLAIM_RETRY_SAME_KEY: readonly ClaimRefusal[] = ["network", "claim_in_progress", "generic"];
+export const CLAIM_RETRY_SAME_KEY: readonly ClaimRefusal[] = ["network", "claim_in_progress", "signed_out", "account_changed", "generic"];
 
 /** The claim refusals after which no claim button is shown (the line says why). */
 export const CLAIM_BLOCKING: readonly ClaimRefusal[] = [

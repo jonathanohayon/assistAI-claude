@@ -12,6 +12,7 @@ import type { ClaimRefusal } from "@/lib/connectors/client/wizard-requests";
 import { TextLink } from "./Button";
 import type { VoxLocale } from "./locales";
 import { voxHref } from "./routes";
+import { SignInAgain } from "./SignInAgain";
 import { voxSupportSentence } from "./SupportSentence";
 
 export function ClaimNotice({
@@ -35,6 +36,7 @@ export function ClaimNotice({
     <>
       <p className={claimNoticeClass(claimError)} role="status" data-claim-error={claimError ?? ""}>
         {claimLine}
+        {claiming ? null : <SignInAgain locale={locale} refused={claimError} />}
       </p>
       {claimError === "number_wrong_site" ? (
         // VP 05/12: « Écrivez-nous … » only WITH a contact; else the refusal sentence alone.

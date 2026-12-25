@@ -192,12 +192,18 @@ export function createConnectorEditor({ connector, writable, fetchImpl, saved, .
       if (problem) return set({ status: { kind: "refused", refused: problem } });
       const body = patchBodyOf(state.base, state.draft, state.connector.derived);
       if (!body) return;
+      const sent = state.draft;
       set({ busy: true, status: null });
       const r = await send(body);
       if (!r.ok) return set({ busy: false, status: { kind: "refused", refused: r.refused } });
-      // What was just saved becomes the base (the address stays shown).
-      const next: ConnectorDraft = { ...state.draft, url: state.draft.url.trim(), name: r.connector?.name ?? state.draft.name, mode: r.connector?.mode ?? state.draft.mode };
-      set({ busy: false, base: next, draft: next, status: { kind: "saved" } });
+      // What was SENT becomes the base (the address stays shown); a field changed while the save ran keeps its new
+      // value and stays unsaved.
+      const next: ConnectorDraft = { ...sent, url: sent.url.trim(), name: r.connector?.name ?? sent.name, mode: r.connector?.mode ?? sent.mode };
+      const typed = state.draft;
+      const keep = <K extends keyof ConnectorDraft>(k: K): ConnectorDraft[K] => (typed[k] === sent[k] ? next[k] : typed[k]);
+      const draft: ConnectorDraft = { name: keep("name"), avatar: keep("avatar"), url: keep("url"), mode: keep("mode"), voiceId: keep("voiceId") };
+      // « Saved » only when all of it is (as any other change clears it).
+      set({ busy: false, base: next, draft, status: patchBodyOf(next, draft, state.connector.derived) ? null : { kind: "saved" } });
     },
     async setEnabled(enabled: boolean) {
       if (!writable || state.busy) return;
