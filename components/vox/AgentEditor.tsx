@@ -59,7 +59,7 @@ import { useVoxRailRefresh } from "./rail-refresh";
 import { voxAgentHref, voxHref, voxResumeHref } from "./routes";
 import { SecretField } from "./SecretField";
 import { Switch } from "./Switch";
-import { testStateMessage } from "./test-result";
+import { agentItselfFailed, testStateMessage } from "./test-result";
 import { ListenButton } from "./ListenButton";
 import { fillSampleAgent, isSampleAgentUrl } from "./sample-agent";
 import { VoicePicker } from "./VoicePicker";
@@ -356,6 +356,8 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
 
   const testFailed = e.test !== null && typeof e.test === "object" && e.test.kind !== "ok";
   const testLine = () => {
+    // The saved address is the demo's, and no other one is being typed: its failure is ours, as in the set-up.
+    if (sample && isSampleAgentUrl(e.draft.url) && agentItselfFailed(e.test)) return t("account.wizard.details.problem.url.demo");
     const m = testStateMessage(e.test, locale);
     return m === null ? null : t(m.key, m.values);
   };
