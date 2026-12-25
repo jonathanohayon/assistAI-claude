@@ -97,7 +97,7 @@ const without = (b: Body, ...keys: string[]) => {
 
 // ── the method strings, verbatim ──────────────────────────────────────────
 assert.equal(AGENT_METHOD, "request sent → answer received (a timeout counts as the time waited), measured by Vox Tamara's server");
-assert.equal(REPLY_METHOD, "end of caller speech → first audio of your agent's answer (any phrase said while waiting excluded), measured by Vox Tamara's server");
+assert.equal(REPLY_METHOD, "end of caller speech → first audio of the customer agent's answer (any phrase said while waiting excluded), measured by Vox Tamara's server");
 assert.equal(FIRST_SOUND_METHOD, "end of caller speech → first audio of anything, a phrase said while waiting included, measured by Vox Tamara's server");
 
 // ── p50: the upper middle; null when none ────────────────────────────────

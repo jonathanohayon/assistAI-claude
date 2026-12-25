@@ -13,7 +13,6 @@
 //     recommended options only), in the order received;
 //   - "Écouter" plays ONLY the option's own sampleUrl (a recording of that
 //     engine's voice, same-origin): never another key, never another engine.
-import { pairVoices } from "@/components/voice-module/voice-order";
 import type { TenantVoiceChoice } from "@/lib/voice/choice";
 import { voiceDisplayRank, voiceName, voiceSlug } from "@/lib/voice/voice-label";
 
@@ -49,15 +48,6 @@ export function voxVoiceChoiceView(choice: TenantVoiceChoice | null | undefined)
 export function voxPickableVoices(choice: VoxVoiceChoice | null): readonly VoxVoiceOption[] {
   if (!choice) return [];
   return choice.options.filter((o) => o.recommended);
-}
-
-/**
- * The same voices as the picker DRAWS them: the agent page's order (its cards' own pairVoices), feminine then masculine.
- * For the screen only: with no current voice in the list the set-up picks the FIRST of voxPickableVoices, and that must
- * not change with the drawing.
- */
-export function voxDrawnVoices(choice: VoxVoiceChoice | null): readonly VoxVoiceOption[] {
-  return pairVoices(voxPickableVoices(choice), (o) => o.gender === "f");
 }
 
 /** The agent's current voice when the picker doesn't list it (e.g. set by an admin), else null. */
