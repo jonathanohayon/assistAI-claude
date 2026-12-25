@@ -43,6 +43,7 @@ import { LanguageSwitch } from "./LanguageSwitch";
 import type { VoxLocale } from "./locales";
 import { VoxRailRefreshContext, voxRailRefresher, type VoxShellRail } from "./rail-refresh";
 import { VOX_PATHS } from "./routes";
+import { SignOutForm } from "./SignOutForm";
 import { VOX_MAIN_ID } from "./shell-ids";
 import { VoxChromeFallbackContext, VoxShellStatusContext, type VoxShellStatus } from "./shell-status";
 
@@ -286,12 +287,12 @@ export function VoxRailBody({
         </div>
         {/* The fr / en switch the public footer holds (the shell has no footer); none in the collapsed rail (expand to switch). */}
         {icons ? null : <LanguageSwitch locale={p.locale} label={labels.language} as="group" className="vx-app__lang" />}
-        <form action={p.signOutAction} className="vx-app__out-form">
+        <SignOutForm action={p.signOutAction} className="vx-app__out-form">
           <button type="submit" className="vx-app__out" data-leaves-page="">
             <Icon name="signOut" />
             <span className="vx-app__label">{labels.signOut}</span>
           </button>
-        </form>
+        </SignOutForm>
       </div>
     </>
   );

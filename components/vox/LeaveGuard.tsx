@@ -3,7 +3,8 @@
 // Unsaved changes and a click that leaves the page INSIDE the app (a link, the language switch, « Se déconnecter »):
 // Next moves without a page load, so the browser's own warning (./leave-warning.ts) never fires. While `active`, the
 // click is held and a window asks; « Quitter » makes the very same click again, once, « Rester » (also Escape, the
-// cross, a click outside) changes nothing. Not covered: the browser's Back button inside the app.
+// cross, a click outside) changes nothing. The browser's Back button inside the app asks
+// nothing: an agent's page puts what was typed back on return (./unsaved-memory.ts).
 import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 
@@ -26,7 +27,8 @@ export function leavingTarget(e: MouseEvent, here: Pick<Location, "origin" | "pa
 }
 
 /** `fresh`: an agent not created yet (the set-up): nothing of it exists, so the window does not speak of changes. */
-export function LeaveGuard({ active, fresh = false }: { active: boolean; fresh?: boolean }) {
+/** `onLeave`: « Quitter » was pressed, what was typed is given up. */
+export function LeaveGuard({ active, fresh = false, onLeave }: { active: boolean; fresh?: boolean; onLeave?: () => void }) {
   const t = useTranslations("Vox.account.agent.leave");
   const [held, setHeld] = useState<HTMLElement | null>(null);
   const passing = useRef(false);
@@ -60,6 +62,7 @@ export function LeaveGuard({ active, fresh = false }: { active: boolean; fresh?:
     const el = held;
     setHeld(null);
     if (!el) return;
+    onLeave?.();
     passing.current = true;
     setLeaving(true);
     el.click();
