@@ -27,6 +27,7 @@ import { createHash, randomBytes } from "node:crypto";
 
 import { getTableColumns, sql, type SQL } from "drizzle-orm";
 
+import { accountInUse } from "@/lib/auth/account-in-use";
 import { agentConfigSeed, alertNewTrialSignup, signupProductsFor, signupTrialProducts } from "@/lib/auth/provision-tenant";
 import { db } from "@/lib/db";
 import { accountProductTrials, agentConfigs, events, users } from "@/lib/db/schema";
@@ -96,6 +97,8 @@ export interface Activated {
   returningEmail: boolean;
   /** The history could not be asked (lib/trial-history.ts): the trial is DEFERRED, with this cause; null otherwise. */
   trialDeferredCause: TrialDeferredCause | null;
+  /** The account already held something: verified, its password set, everything else (its trial's dates too) as it was. */
+  kept?: true;
 }
 
 /**
@@ -107,11 +110,13 @@ type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 /**
  * THE verification of an account (one code path for every way in: the
- * password step, a Google link). Inside the caller's transaction: locks the
+ * password step, a Google link, a password reset). Inside the caller's transaction: locks the
  * account, which must be UNVERIFIED on `site`, sets `passwordHash` and
  * email_verified = true, resets the users row to its sign-up seed (trial clock
  * from now), agent_configs to the seed and the per-product trials from now.
- * null = no such unverified account (nothing written). The "New trial
+ * null = no such unverified account (nothing written). An account that already
+ * holds something (lib/auth/account-in-use.ts) is NEVER put back to the seed:
+ * verified, the password set, nothing else touched. The "New trial
  * signup" alert is the caller's, AFTER its commit (alertActivated).
  * ONE TRIAL PER VERIFIED E-MAIL (lib/trial-history.ts): the verified address
  * already had a trial on this site → the same seed, but the trial ALREADY
@@ -130,14 +135,19 @@ export async function verifyAccountInTx(
 ): Promise<Activated | null> {
   const [row] = rowsOf(
     (await tx.execute(sql`
-      SELECT id, email, locale, door FROM users
+      SELECT id, email, locale, door, trial_ends_at FROM users
        WHERE id = ${userId} AND site = ${site} AND email_verified = false
        FOR UPDATE
     `)) as Rows,
-  ) as { id: string; email: string; locale: string | null; door: string | null }[];
+  ) as { id: string; email: string; locale: string | null; door: string | null; trial_ends_at?: string | Date | null }[];
   if (!row) return null;
 
   const now = new Date();
+  if (await accountInUse(tx, row.id)) {
+    await tx.update(users).set({ passwordHash, emailVerified: true }).where(sql`${users.id} = ${row.id}`);
+    const trialEndsAt = row.trial_ends_at ? new Date(row.trial_ends_at) : now;
+    return { id: row.id, email: row.email, site, locale: row.locale ?? "fr", trialEndsAt, returningEmail: false, trialDeferredCause: null, kept: true };
+  }
   const start = signupTrialStart(await isReturningTrialEmail(tx, row.email, site, env), site, now);
   const { returning: returningEmail, deferredCause } = start;
   const trialEndsAt = start.fields.trialEndsAt;
@@ -184,6 +194,7 @@ export async function verifyAccountInTx(
 
 /** The "New trial signup" alert of a just-verified account, and a deferred trial's admin alert (after the commit). */
 export async function alertActivated(a: Activated): Promise<void> {
+  if (a.kept) return; // no trial started
   await alertNewTrialSignup({
     id: a.id,
     email: a.email,
