@@ -174,7 +174,11 @@ export async function sendVerificationEmail(
   const subject = t("subject", { code });
   // vox: the way back to the code page, for someone who closed it. The bare page: a link carries neither the address
   // nor the code (the page asks for both).
-  const pageUrl = site === "vox" ? `${siteBaseUrl(site)}${checkInboxPath(site, locale, "")}` : null;
+  // Not in the Hebrew e-mail yet: its sentence (he.json, a draft) waits for a native reader. That e-mail stays as it was.
+  const pageUrl = site === "vox" && locale !== "he" ? `${siteBaseUrl(site)}${checkInboxPath(site, locale, "")}` : null;
+  // The six digits inside their box on a 320 px screen. The space between them is letter-spacing: a copy gives the digits alone.
+  const codeLook = pageUrl ? "font-size:38px;letter-spacing:0.3em" : "font-size:42px;letter-spacing:0.4em";
+  const codePad = pageUrl ? "20px 12px" : "20px 24px";
 
   if (!client) {
     console.warn(
@@ -202,7 +206,7 @@ export async function sendVerificationEmail(
       <p style="font-size:14px;line-height:1.6;margin:0 0 24px;color:#555;">
         ${t("intro")}
       </p>
-      <div style="font-family:'SF Mono',Menlo,Monaco,monospace;font-size:42px;letter-spacing:0.4em;font-weight:600;text-align:center;background:linear-gradient(135deg,#fef3c7,#fce7f3);padding:20px 24px;border-radius:14px;color:#831843;">
+      <div style="font-family:'SF Mono',Menlo,Monaco,monospace;${codeLook};font-weight:600;text-align:center;background:linear-gradient(135deg,#fef3c7,#fce7f3);padding:${codePad};border-radius:14px;color:#831843;">
         ${code}
       </div>${pageUrl ? `
       <p style="font-size:14px;line-height:1.6;margin:24px 0 0;color:#555;">${t("pageClosed")} <a href="${pageUrl}" style="color:#1a1a1a;">${t("pageLink")}</a></p>` : ""}

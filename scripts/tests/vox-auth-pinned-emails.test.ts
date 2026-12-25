@@ -40,6 +40,18 @@ async function main() {
       assert.deepEqual(urls, part === "subject" ? [] : [`https://${VOX}/${locale}/verification`], `(b) ${locale} ${part}: the bare code page on vox, nothing in the link`);
     }
     assert.match(m.text, /1234/, `(b) ${locale}: the code`);
+    assert.match(m.html, />\s*1234\s*</, `(b) ${locale}: the digits side by side, nothing between them`);
+    assert.match(m.text, /^\s*1234\s*$/m, `(b) ${locale}: alone on their line in the plain text`);
+  }
+
+  // Reception's and leads' e-mails, and the Hebrew one: no such line (their exact bytes: site4-emails-render, site10-leads-emails).
+  process.env.EMAIL_FROM = "Tamara <noreply@example.com>";
+  process.env.EMAIL_FROM_LEADS = "Leads <noreply@leads.example.com>";
+  for (const [site, locale] of [["reception", "fr"], ["reception", "en"], ["reception", "he"], ["leads", "fr"], ["leads", "en"], ["vox", "he"]] as const) {
+    sentEmails.length = 0;
+    await e.sendVerificationEmail("a@example.com", "1234", locale, site);
+    assert.equal(sentEmails.length, 1, `(b) ${site} ${locale}: sent`);
+    assert.doesNotMatch(`${sentEmails[0].text}${sentEmails[0].html}`, /https?:\/\/|pageClosed|38px/, `(b) ${site} ${locale}: as it was`);
   }
 
   // (c) the password-reset link: on vox.
