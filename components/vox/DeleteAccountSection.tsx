@@ -14,16 +14,20 @@
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
+import { accountFetch } from "@/lib/connectors/expected-account";
+
 import { AuthNotice } from "./AuthPanel";
 import { Button } from "./Button";
 import { deleteConfirmDisabled, runDeleteAccount, type DeleteAccountError } from "./delete-account-client";
 import { Field, Input } from "./Field";
 import type { VoxLocale } from "./locales";
+import { SignInAgain } from "./SignInAgain";
 
 export const DELETE_FIELD_ID = "vx-delete-email";
 
 /** The confirm itself, stateless (the unit suite renders it in each state). */
 export function DeleteAccountConfirm({
+  locale,
   typed,
   error,
   pending,
@@ -31,6 +35,7 @@ export function DeleteAccountConfirm({
   onSubmit,
   onCancel,
 }: {
+  locale: VoxLocale;
   typed: string;
   error: DeleteAccountError | null;
   pending: boolean;
@@ -54,6 +59,7 @@ export function DeleteAccountConfirm({
       {error ? (
         <AuthNotice tone="error" id={`${DELETE_FIELD_ID}-alert`}>
           <span data-delete-error={error}>{t(`errors.${error}`)}</span>
+          <SignInAgain locale={locale} refused={error === "session" ? "signed_out" : error} />
         </AuthNotice>
       ) : null}
       <Field id={DELETE_FIELD_ID} label={t("field")}>
@@ -80,7 +86,8 @@ export function DeleteAccountConfirm({
   );
 }
 
-export function DeleteAccountSection({ locale }: { locale: VoxLocale }) {
+/** The account this page was opened with: its request names it, and is refused if another one is open since. */
+export function DeleteAccountSection({ locale, accountId }: { locale: VoxLocale; accountId: string }) {
   const t = useTranslations("Vox.account.settings.delete");
   const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState("");
@@ -109,7 +116,7 @@ export function DeleteAccountSection({ locale }: { locale: VoxLocale }) {
     setPending(true);
     setError(null);
     const outcome = await runDeleteAccount(typed, locale, {
-      fetch: (u, i) => fetch(u, i),
+      fetch: accountFetch(accountId),
       navigate: (href) => window.location.assign(href),
     });
     if (outcome === "ok") return; // leaving: keep the button busy
@@ -126,6 +133,7 @@ export function DeleteAccountSection({ locale }: { locale: VoxLocale }) {
   }
   return (
     <DeleteAccountConfirm
+      locale={locale}
       typed={typed}
       error={error}
       pending={pending}

@@ -9,7 +9,7 @@
 //   wrong current password → its sentence on the current field;
 //   new too short / confirmation differs → on their field;
 //   429, 409, anything else → one sentence above the form; an expired
-//   session adds the way back in, in a new tab (./SignInAgain.tsx);
+//   session, or another account opened since, adds the way back in, in a new tab (./SignInAgain.tsx);
 //   changed but this session could not follow → a FULL load of the sign-in
 //   page with its "password changed" notice.
 import { useTranslations } from "next-intl";
@@ -17,6 +17,7 @@ import { useRef, useState, type FormEvent } from "react";
 
 import { MIN_PASSWORD_LENGTH } from "@/lib/auth/password-rules";
 import { SIGN_IN_PATH } from "@/lib/auth/sign-in-path";
+import { accountFetch } from "@/lib/connectors/expected-account";
 
 import { AuthNotice } from "./AuthPanel";
 import { Button } from "./Button";
@@ -25,7 +26,8 @@ import type { VoxLocale } from "./locales";
 import { SignInAgain } from "./SignInAgain";
 import { changePassword, checkPasswordForm, passwordErrorField, type PasswordFormMessage } from "./settings-client";
 
-export function PasswordChangeForm({ locale }: { locale: VoxLocale }) {
+/** The account this page was opened with: its request names it, and is refused if another one is open since. */
+export function PasswordChangeForm({ locale, accountId }: { locale: VoxLocale; accountId: string }) {
   const t = useTranslations("Vox.account.settings.password");
   const form = useRef<HTMLFormElement>(null);
   const [error, setError] = useState<PasswordFormMessage | null>(null);
@@ -46,7 +48,7 @@ export function PasswordChangeForm({ locale }: { locale: VoxLocale }) {
     }
     setPending(true);
     setError(null);
-    const outcome = await changePassword(current, next, { fetch: (u, i) => fetch(u, i) });
+    const outcome = await changePassword(current, next, { fetch: accountFetch(accountId) });
     if (outcome === "signed_out") {
       window.location.replace(`${SIGN_IN_PATH.vox(locale)}?notice=reset`);
       return;
@@ -71,7 +73,7 @@ export function PasswordChangeForm({ locale }: { locale: VoxLocale }) {
       {general ? (
         <AuthNotice tone="error">
           {general}
-          <SignInAgain locale={locale} refused={error === "session" ? "signed_out" : null} />
+          <SignInAgain locale={locale} refused={error === "session" ? "signed_out" : error} />
         </AuthNotice>
       ) : null}
       <Field id="vx-pw-current" label={t("current")} error={on("current")}>

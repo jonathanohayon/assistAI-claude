@@ -4,7 +4,7 @@
 //
 // The ONE route: PATCH /api/account/time-zone { timeZone: string | null }
 // (the session's account, vox only; null = back to the site default) →
-//   200 { timeZone, effective } | 400 invalid_time_zone | 401 |
+//   200 { timeZone, effective } | 400 invalid_time_zone | 401 | 409 account_changed |
 //   403 (email_unverified, or time_zone_not_editable on a non-vox account).
 // Same origin, JSON body, like every other vox write (connect-src 'self').
 //
@@ -20,6 +20,7 @@ export type TimeZoneSaveOutcome =
   | { kind: "ok"; timeZone: string | null; effective: string }
   | { kind: "invalid" }
   | { kind: "signed_out" }
+  | { kind: "account_changed" }
   | { kind: "forbidden" }
   | { kind: "generic" };
 
@@ -33,6 +34,7 @@ export function timeZoneOutcome(status: number, body: Record<string, unknown>): 
   }
   if (status === 400) return { kind: "invalid" };
   if (status === 401) return { kind: "signed_out" };
+  if (status === 409 && body.error === "account_changed") return { kind: "account_changed" };
   if (status === 403) return { kind: "forbidden" };
   return { kind: "generic" };
 }
