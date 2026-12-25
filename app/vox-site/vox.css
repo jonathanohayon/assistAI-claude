@@ -5342,9 +5342,12 @@
     align-items: center;
     min-height: var(--vx-hit);
   }
-  .vx-acct-settings__langs .vx-lnk[aria-current] {
+  /* the site's language: underlined in the accent, as in the menu beside it; the other one is plain until pointed at */
+  .vx-acct-settings__langs .vx-lnk:not([aria-current], :hover, :focus-visible) {
     text-decoration: none;
-    color: var(--vx-on-surface);
+  }
+  .vx-acct-settings__langs .vx-lnk[aria-current] {
+    color: var(--vx-accent);
   }
   /* « Supprimer le compte »: the inline confirm, at the fields' width. */
   .vx-acct-settings__delete {

@@ -89,7 +89,7 @@ export function AccountSettings({
 
       <Panel title={t("account.settings.timeZone.title")}>
         <PanelRow label={t("account.settings.timeZone.row")} hint={t("account.settings.timeZone.hint")}>
-          <TimeZonePicker stored={timeZone.stored} effective={timeZone.effective} siteDefault={timeZone.siteDefault} />
+          <TimeZonePicker locale={locale} stored={timeZone.stored} effective={timeZone.effective} siteDefault={timeZone.siteDefault} />
         </PanelRow>
       </Panel>
 
