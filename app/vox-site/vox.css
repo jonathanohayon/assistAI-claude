@@ -205,7 +205,6 @@
   --vx-on-accent-alert: #ffd2cc; /* 7.60 on ultramarine */
   /* the header's number: sized to its column (container-relative), so the
      longest +33 / +972 number (16 characters) fits on ONE line from 320 to 1280 */
-  --vx-agent-name-size: clamp(var(--vx-text-h3), 8.3cqi, var(--vx-text-h2-compact));
   --vx-agent-number-size: clamp(var(--vx-text-body), 7.5cqi, var(--vx-text-display-number));
   --vx-media-shade: linear-gradient(to bottom, rgba(12, 15, 92, 0) 45%, rgba(12, 15, 92, 0.72) 100%);
   --vx-feat-shade: linear-gradient(to bottom, rgba(12, 15, 92, 0.2) 0%, rgba(12, 15, 92, 0.86) 100%);
@@ -5610,17 +5609,6 @@
     letter-spacing: var(--vx-track-h2);
     overflow-wrap: anywhere;
   }
-  /* A narrow header (a phone): the name goes UNDER the picture, on the full width, and its size follows that width:
-     « Montparnasse » stays whole at 320. Only one word longer than the whole line still breaks (never cut off). */
-  @container (max-width: 24rem) {
-    .vx-agent-head__who {
-      flex-direction: column;
-      align-items: flex-start;
-    }
-    .vx-agent-head__name {
-      font-size: var(--vx-agent-name-size);
-    }
-  }
   .vx-agent-head__number {
     margin: 0;
     font-family: var(--vx-font-display);
@@ -5851,8 +5839,8 @@
     margin-inline-start: var(--vx-space-6);
     border-inline-start: var(--vx-border-hair);
   }
-  /* (c) five agents (the most an account has) show whole; on a screen too short for them and « Appels »
-     (20.5rem: everything else down to it), they scroll INSIDE this box, never the rail's main items. Its padding keeps the focus ring and the
+  /* (c) the agents scroll INSIDE this box of bounded height (4.5 rows: the half row says « more »),
+     never the rail's main items: « Appels » stays in sight. Its padding keeps the focus ring and the
      current bar inside the clipped box. */
   .vx-app .vx-app__sub {
     position: relative;
@@ -5860,7 +5848,7 @@
     /* one column no wider than the rail: an implicit auto track would size to the longest name */
     grid-template-columns: minmax(0, 1fr);
     gap: 0;
-    max-block-size: min(calc(var(--vx-hit) * 5 + var(--vx-space-4)), max(36vh, 100vh - 20.5rem));
+    max-block-size: min(calc(var(--vx-hit) * 4.5 + var(--vx-space-4)), 36vh);
     overflow-y: auto;
     overscroll-behavior: contain;
     padding-block: var(--vx-space-2);

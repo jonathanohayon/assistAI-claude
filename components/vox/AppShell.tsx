@@ -102,12 +102,12 @@ export type VoxAppShellProps = {
 
 /**
  * (c) The agents sub-list's bounded height, in rows (vox.css .vx-app__sub:
- * max-block-size = this many 44 px rows + its padding): five, the most agents an
- * account has, so none is cut (25/12). With the mark (68 px), « Mes agents » (44), this box,
+ * max-block-size = this many 44 px rows + its padding): a half row shows that
+ * the list scrolls. With the mark (68 px), « Mes agents » (44), this box,
  * « Nouvel agent » (44) and 16 px of margins, « Appels » ends at
- * 68 + 44 + (5 × 44 + 16) + 44 + 16 + 44 = 452 px: in sight at 568 px tall.
+ * 68 + 44 + (4.5 × 44 + 16) + 44 + 16 + 44 = 430 px: in sight at 720 px tall.
  */
-export const VOX_RAIL_AGENTS_ROWS = 5;
+export const VOX_RAIL_AGENTS_ROWS = 4.5;
 
 /** (c) Scrolls the bounded agents list (not the page) so the open agent's row is in view; no motion. */
 export function voxRevealRow(list: HTMLElement | null) {
