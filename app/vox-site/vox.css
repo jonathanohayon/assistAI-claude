@@ -3409,6 +3409,118 @@
   .vx-voices__row .vx-btn {
     margin-block: 4px;
   }
+  /* The set-up's voices, with the look of the agent page's voice cards (components/voice-module/VoiceCards.tsx): two per
+     row, one where the column is very narrow (same limit, 18rem); the edge at the start is the voice's (ultramarine:
+     feminine, yellow: masculine); selected = an ink ring and the check. */
+  .vx-vcards {
+    container-type: inline-size;
+    max-width: 34rem;
+  }
+  .vx-vcards__grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  @container (max-width: 18rem) {
+    .vx-vcards__grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  .vx-vcard {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    padding-inline-end: 4px;
+    background: var(--vx-surface-raised);
+    border: var(--vx-border-hair);
+    border-inline-start: calc(2 * var(--vx-rule-mark-w)) solid var(--vx-accent);
+    border-radius: var(--vx-radius-row);
+  }
+  .vx-vcard[data-gender="m"] {
+    border-inline-start-color: var(--vx-signal);
+  }
+  .vx-vcard:hover {
+    box-shadow: var(--vx-shadow-row-hover);
+  }
+  .vx-vcard:has(input:checked) {
+    outline: var(--vx-rule-mark-w) solid var(--vx-line-strong);
+    outline-offset: var(--vx-rule-mark-w);
+  }
+  .vx-vcard__choice {
+    position: relative;
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    min-height: 52px;
+    padding: 8px 4px 8px 12px;
+    border-radius: var(--vx-radius-row);
+    cursor: pointer;
+  }
+  .vx-vcard__choice input {
+    position: absolute;
+    inset: 0;
+    inline-size: 100%;
+    block-size: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: inherit;
+  }
+  .vx-vcard__choice:has(input:focus-visible) {
+    outline: var(--vx-focus-w) solid var(--vx-focus-outline);
+    outline-offset: var(--vx-focus-offset);
+    box-shadow: 0 0 0 var(--vx-focus-w) var(--vx-focus-ring);
+  }
+  .vx-vcard__choice:has(input:disabled) {
+    cursor: not-allowed;
+  }
+  .vx-vcard__text {
+    display: grid;
+    flex: 1;
+    min-width: 0;
+    line-height: var(--vx-lh-snug);
+  }
+  .vx-vcard__name {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-weight: var(--vx-weight-semibold);
+    overflow-wrap: anywhere;
+  }
+  .vx-vcard__sub {
+    font-size: var(--vx-text-data);
+    color: var(--vx-on-surface-muted);
+  }
+  .vx-vcard__check {
+    flex: none;
+    inline-size: 16px;
+    block-size: 16px;
+    visibility: hidden;
+  }
+  .vx-vcard__choice input:checked ~ .vx-vcard__text .vx-vcard__check {
+    visibility: visible;
+  }
+  .vx-vcard__listen {
+    display: inline-grid;
+    flex: none;
+    place-items: center;
+    inline-size: var(--vx-hit);
+    block-size: var(--vx-hit);
+    padding: 0;
+    color: var(--vx-accent);
+    background: var(--vx-surface-raised);
+    border: var(--vx-border-hair);
+    border-radius: var(--vx-radius-dot);
+    cursor: pointer;
+  }
+  .vx-vcard__listen:hover {
+    border-color: var(--vx-accent);
+  }
+  .vx-vcard__listen svg {
+    inline-size: 14px;
+    block-size: 14px;
+  }
   /* « Quel agent ? »: a choice with its sentence; the whole row is the label. */
   .vx-choice {
     align-items: flex-start;

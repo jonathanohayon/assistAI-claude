@@ -1159,11 +1159,12 @@ async function main() {
     }
     const html = wrap(l, h(AgentWizard, { locale: l, numbersOpen: true, allowedPorts: ALLOWED_PORTS, resume: null, supportEmail: null, supportUrl: null, voiceChoice: CHOICE }));
     assert.doesNotMatch(html, /\b(?:marin|cedar|coral|ballad|sage|ash|openai|gemini|grok|xai)\b/i, `${l}: no supplier or engine name in the page`);
-    const rows = html.split('class="vx-voices__row"').slice(1);
+    const rows = html.split('class="vx-vcard"').slice(1);
+    assert.equal(rows.length, voxPickableVoices(CHOICE).length, `${l}: control: one card per voice`);
     for (const [i, v] of voxPickableVoices(CHOICE).entries()) {
       // Each voice by its name (the server's label) and its slug, never a number.
       const label = VOX_MESSAGES[l].Vox.account.voiceName[v.gender].replace("{name}", v.label);
-      assert.ok(rows[i].includes(`<span>${esc(label)}</span>`) && rows[i].includes(`value="${v.slug}"`) && rows[i].startsWith(` data-voice="${v.slug}"`), `${l}: voice row ${i + 1} ${label}`);
+      assert.ok(rows[i].includes(`<input type="radio" aria-label="${esc(label)}"`) && rows[i].includes(`<span class="vx-vcard__name">${esc(v.label)}<svg`) && rows[i].includes(`value="${v.slug}"`) && rows[i].startsWith(` data-gender="${v.gender}" data-voice="${v.slug}"`), `${l}: voice row ${i + 1} ${label}`);
     }
     // The slug rule (VP 14/12, #666): the page knows a voice by its name slug only; our ids never reach it.
     assert.ok(!/voice-\d{3}/.test(html), `${l}: no id of ours in the page (the radio's value is the name slug)`);
@@ -1195,7 +1196,7 @@ async function main() {
     ] })!;
     assert.deepEqual(voxPickableVoices(shuffled).map((v) => v.slug), ["liat", "noam", "shani", "gali", "judith", "adam"], "today's display order");
     const html = wrap("fr", h(AgentWizard, { locale: "fr", numbersOpen: true, allowedPorts: ALLOWED_PORTS, resume: null, supportEmail: null, supportUrl: null, voiceChoice: shuffled }));
-    const names = [...html.matchAll(/<input type="radio"[^>]*\/><span>([^<,]*),/g)].map((m) => m[1]);
+    const names = [...html.matchAll(/<span class="vx-vcard__name">([^<]*)</g)].map((m) => m[1]);
     assert.deepEqual(names, ["Liat", "Noam", "Shani", "Gali", "Judith", "Adam"], "the page draws them in that order, by name");
     assert.ok(html.includes('checked="" value="gali"'), "the current voice stays selected where it lands");
     assert.ok(!html.includes("Hugo"), "a non-recommended voice is never listed");
