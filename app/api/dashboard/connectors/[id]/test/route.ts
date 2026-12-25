@@ -15,12 +15,14 @@ interface Ctx {
 // POST /api/dashboard/connectors/[id]/test (B4, behind CONNECTORS_WRITE):
 // one mock question to that connector's agent (lib/tools/client-agent-test.ts).
 //   { language?: "fr" | "he" | "en" } (default: the account's primary language)
-//   → 200 { ok: true, ms, mode, budgetMs, lastTestAt }
+//   → 200 { ok: true, ms, mode, budgetMs, lastTestAt, exchange? }
 //       | { ok: false, reason, ms?, mode, budgetMs, lastTestAt }
 //   timed out at the connector MODE's budget (voice 2000, lead 2500 ms: the
 //   worker's, lib/tools/client-agent-budgets.ts); ms = the agent's measured
 //   time, absent when nothing was measured (no url, a refused address)
-//   — NEVER the remote body; writes last_test_at / last_test_ok ("legacy":
+//   — never the remote body; `exchange` { question, answer } = the question
+//   asked and the text a call would speak, for the owner's own vox session
+//   only (lib/connectors/test-exchange.ts), no-store; writes last_test_at / last_test_ok ("legacy":
 //   read-only, lastTestAt null; null too when the agent changed during the test).
 //   429 { error: "rate_limited" } + Retry-After: the account's ONE budget for
 //   reaching its own agent (lib/connectors/agent-reach-policy.ts, 10 per
@@ -57,5 +59,7 @@ export async function POST(req: NextRequest, ctx: Ctx) {
   if (retryAfterSec !== null) {
     return NextResponse.json(outcome.body, { status: outcome.status, headers: { "Retry-After": String(retryAfterSec) } });
   }
-  return respond(outcome);
+  const res = respond(outcome);
+  res.headers.set("Cache-Control", "no-store");
+  return res;
 }

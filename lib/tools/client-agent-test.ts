@@ -78,12 +78,12 @@ export function testCallId(): string {
   return createHash("sha256").update(randomBytes(16)).digest("hex").slice(0, 16);
 }
 
-export function clientAgentTestBody(language: string, callId = testCallId()): string {
+export function clientAgentTestBody(language: string, callId = testCallId(), question = clientAgentTestQuestion(language)): string {
   return JSON.stringify({
     call_id: callId,
     turn_id: 0,
     language,
-    question: clientAgentTestQuestion(language),
+    question,
     caller_said: "",
     history: [],
   });
@@ -115,18 +115,37 @@ export function signBody(body: string, secret: string): string {
 }
 
 /**
- * `answer` is the contract field; `reply` (the previous contract) is
- * accepted for one release (decision (a)), like the worker.
+ * The field a call speaks, in both roles (worker src/client-agent.ts
+ * askClientAgent), or null when there is none. `answer` is the contract field;
+ * `reply` (the previous contract) is accepted for one release (decision (a)),
+ * like the worker.
  */
-export function hasAnswer(body: Buffer): boolean {
+export function spokenAnswer(body: Buffer): string | null {
   try {
     const parsed = JSON.parse(body.toString("utf8")) as { answer?: unknown; reply?: unknown };
     const raw = typeof parsed?.answer === "string" ? parsed.answer : parsed?.reply;
-    return typeof raw === "string" && raw.trim().length > 0;
+    return typeof raw === "string" && raw.trim().length > 0 ? raw.trim() : null;
   } catch {
-    return false;
+    return null;
   }
 }
+
+export const hasAnswer = (body: Buffer): boolean => spokenAnswer(body) !== null;
+
+type TestArgs = {
+  url: string;
+  secret: string | null;
+  language: string;
+  mode?: string | null;
+  /** Another question than the general one (lib/connectors/test-exchange.ts demoTestQuestion). */
+  question?: string;
+};
+type TestDeps = {
+  fetch?: TestFetch;
+  now?: () => number;
+  /** Given the spoken field of a PASSED test, apart from the result, which never carries it. */
+  onAnswer?: (answer: string) => void;
+};
 
 /**
  * `mode`: the connector's mode, which sets the budget (voice 2 s, lead 2.5 s:
@@ -134,8 +153,8 @@ export function hasAnswer(body: Buffer): boolean {
  * lead.
  */
 export async function runClientAgentTest(
-  args: { url: string; secret: string | null; language: string; mode?: string | null },
-  deps: { fetch?: TestFetch; now?: () => number } = {},
+  args: TestArgs,
+  deps: TestDeps = {},
 ): Promise<ConnectorAgentTestResult> {
   const r = await diagnoseClientAgent(args, deps);
   if (r.ok) return r;
@@ -151,13 +170,13 @@ export async function runClientAgentTest(
  * « an error on their side ».
  */
 export async function diagnoseClientAgent(
-  args: { url: string; secret: string | null; language: string; mode?: string | null },
-  deps: { fetch?: TestFetch; now?: () => number } = {},
+  args: TestArgs,
+  deps: TestDeps = {},
 ): Promise<ConnectorAgentTestResult & { status?: number }> {
   const mode = clientAgentBudgetMode(args.mode);
   const budgetMs = clientAgentBudgetMs(mode);
   if (!args.url) return { ok: false, reason: "no_agent_url", mode, budgetMs };
-  const body = clientAgentTestBody(args.language);
+  const body = clientAgentTestBody(args.language, undefined, args.question);
   const headers: Record<string, string> = { "Content-Type": "application/json", "User-Agent": CLIENT_AGENT_USER_AGENT };
   if (args.secret) headers[CLIENT_AGENT_SIGNATURE_HEADER] = signBody(body, args.secret);
   return { ...(await probeAgent(args.url, headers, body, budgetMs, deps)), mode, budgetMs };
@@ -184,7 +203,7 @@ async function probeAgent(
   headers: Record<string, string>,
   body: string,
   budgetMs: number,
-  deps: { fetch?: TestFetch; now?: () => number },
+  deps: TestDeps,
 ): Promise<ProbeResult> {
   const now = deps.now ?? Date.now;
   const startedAt = now();
@@ -204,7 +223,9 @@ async function probeAgent(
   }
   const ms = elapsed(now, startedAt);
   if (res.status < 200 || res.status >= 300) return { ok: false, reason: "http_status", ms, status: res.status };
-  if (!hasAnswer(res.body)) return { ok: false, reason: "bad_shape", ms };
+  const answer = spokenAnswer(res.body);
+  if (answer === null) return { ok: false, reason: "bad_shape", ms };
+  deps.onAnswer?.(answer);
   return { ok: true, ms };
 }
 
