@@ -745,17 +745,6 @@ test("card: startTest receives the module's live draft; the honest line by site 
   assert.ok(view(false, true, "en").includes("Save to test your changes."));
 });
 
-test("while the test waits (no voice for this engine), the empty conversation box does not invite to press the button", () => {
-  const view = (l: VoiceModuleLocale, hold?: string) =>
-    renderToStaticMarkup(createElement(TestCardView, { locale: l, ...(hold ? { hold } : {}), model: { phase: "idle", lines: [], failure: null, remainingMs: null, start() {}, stop() {}, canMute: false, muted: false, toggleMute() {} } }));
-  for (const l of ["fr", "en", "he"] as const) {
-    assert.ok(view(l).includes(TEST_CARD_MESSAGES[l].emptyIdle), `${l}: ready → the invitation`);
-    const held = view(l, "the reason");
-    assert.ok(!held.includes(TEST_CARD_MESSAGES[l].emptyIdle), `${l}: waiting → nothing in the box`);
-    assert.equal(held.split("the reason").length - 1, 1, `${l}: the reason once, under the button`);
-  }
-});
-
 test("reception: receptionTestProfile = voiceId + style.speed only (warmth / emotion / language absent)", async () => {
   // The pace notch IS the speed stop (tamara-voice's own mapping).
   VOICE_PACES.forEach((p, i) => assert.equal(PACE_TO_SPEED_STOP[p], i, p));

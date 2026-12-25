@@ -649,7 +649,7 @@ export function TestCardView({
             {lines.length > 0 ? (
               lines.map((line, i) => <TestCardLineView key={i} line={line} locale={locale} />)
             ) : phase === "idle" ? (
-              <p className="m-auto text-center text-xs leading-snug text-[var(--vm-muted)]">{held ? null : m.emptyIdle}</p>
+              <p className="m-auto text-center text-xs leading-snug text-[var(--vm-muted)]">{m.emptyIdle}</p>
             ) : live ? (
               <p className="m-auto text-center text-xs leading-snug text-[var(--vm-muted)]">{m.emptyLive}</p>
             ) : null}
