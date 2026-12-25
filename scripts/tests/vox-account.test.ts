@@ -360,7 +360,9 @@ async function main() {
     // ── 7. Delete dialog wording by B7's deleteReleasesNumber ────────────
     const editor = (over: Partial<ConnectorView>, props: Record<string, unknown> = {}) =>
       wrap(l, h(AgentEditor, { locale: l, agent: voxAgentOf({ ...first, ...over }), write: true, lastCallText: null, lastTestText: null, savedUrl: null, voiceChoice: null, ...props }));
-    const num = `⁦${formatPhone(first.numberE164!)}⁩`;
+    // In a sentence the number stays on one line: no-break spaces and hyphens.
+    const num = `⁦${formatPhone(first.numberE164!).replace(/ /g, "\u00a0").replace(/-/g, "\u2011")}⁩`;
+    assert.doesNotMatch(num, /[ -]/, "nowhere to break");
     for (const [flag, line] of [[undefined, "kept"], [false, "kept"], [true, "released"]] as const) {
       const d = editor({ deleteReleasesNumber: flag });
       assert.ok(d.includes(`data-delete-number="${line}"`) && d.includes(esc(A.agent[line].replace("{number}", num))), `${l}: deleteReleasesNumber=${flag} → ${line}`);
