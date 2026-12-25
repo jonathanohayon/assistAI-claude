@@ -35,9 +35,10 @@ import { EngineSelect } from "../../components/vox/EngineSelect";
 import { voxMessages } from "../../components/vox/i18n";
 import type { VoxLocale } from "../../components/vox/locales";
 import { changeLanguage, draftDirty, draftFromView, editDraftScale, mapVoiceTo, type VoiceStyleDraft } from "../../components/vox/voice-style-draft";
-import { stateForView, stateDirty, voxApply, voxDraft, voxModuleProps, voxNoteKeys, voxSaveBody, type VoiceStyleState } from "../../components/voice-module-adapters/vox";
+import { micProfileFor, stateForView, stateDirty, withEngine, voxApply, voxDraft, voxModuleProps, voxNoteKeys, voxSaveBody, type VoiceStyleState } from "../../components/voice-module-adapters/vox";
 import { VoxIntlProvider } from "../../components/vox/VoxIntlProvider";
 import type { BrowserVoiceView } from "../../lib/voice/connector-voice-view";
+import { engineOptionEdit } from "../../lib/voice/connector-voice-save";
 import { PATTERN as INTERNAL_WORDS } from "../tenant-bundle-match.mjs";
 
 const ROOT = path.resolve(__dirname, "..", "..");
@@ -254,6 +255,44 @@ test("legacy: « Français » makes the pair consistent (savable, language sent)
   assert.equal(body.engineOption, "auto");
   assert.equal(body.engineTag, "tag-a1", "he's tag « as the account »");
   assert.ok(!("language" in body.profile), "the stored « he » is not re-sent");
+});
+
+test("a named engine that offers the voice on screen: that voice is sent although unchanged (the save and the live test), and the server takes it", () => {
+  const ENG = [{ kind: "engine" }] as const;
+  const PAIRS = { [OPT_A]: { engine: "openai", model: "mock-a" }, [OPT_B]: { engine: "xai", model: "mock-b" } };
+  /** The server's own rule on what the page sends: "ok", or its refusal. */
+  const server = (saved: string, body: { profile: object; engineOption?: string }) => {
+    const view = { profile: ENGINE_BASE.profile, engineChoice: { ...MOCK_ENGINE_CHOICE, current: saved }, servedByOption: { auto: { auto: PAIRS[OPT_A], fr: PAIRS[OPT_A] }, [OPT_A]: { auto: PAIRS[OPT_A], fr: PAIRS[OPT_A] }, [OPT_B]: { auto: PAIRS[OPT_B], fr: PAIRS[OPT_B] } }, optionPairs: PAIRS };
+    const r = engineOptionEdit(view as never, { engineTag: "t", ifMatch: "i", ...body } as never);
+    return r.ok ? "ok" : r.error;
+  };
+  for (const voice of ["liat", "noam", "dana"]) {
+    const saved = stateForView({ ...ENGINE_BASE, profile: { voiceId: voice } }, voice, true);
+    const s = withEngine(saved, OPT_A);
+    assert.equal(s.draft.pick, voice, `${voice}: offered there too, kept on screen`);
+    const body = voxSaveBody(s, s.draft, ENG)!;
+    assert.deepEqual(body, { profile: { voiceId: voice }, engineTag: "tag-a1", ifMatch: BASE.ifMatch, engineOption: OPT_A }, `${voice}: sent with the engine`);
+    assert.equal(server("auto", body as never), "ok", `${voice}: the server takes it`);
+    assert.equal(server("auto", { profile: {}, engineOption: OPT_A }), "invalid_profile", "without it, the server refuses (its rule stays)");
+    const { engineOption, ...mic } = micProfileFor(s);
+    assert.deepEqual([mic, engineOption], [{ voiceId: voice }, OPT_A], `${voice}: the live test, the same`);
+    assert.equal(server("auto", { profile: mic, engineOption }), "ok");
+
+    // Back to the saved engine: nothing to send, as if it had not been touched.
+    const back = withEngine(s, "auto");
+    assert.deepEqual([voxSaveBody(back, back.draft, ENG), micProfileFor(back), stateDirty(back)], [null, {}, false], `${voice}: back to the saved engine`);
+  }
+  // From a named engine to « Comme le compte »: the engine alone.
+  const named = stateForView({ ...ENGINE_BASE, engineChoice: { ...MOCK_ENGINE_CHOICE, current: OPT_A } }, "liat", true);
+  const auto = withEngine(named, "auto");
+  if (auto.draft.pick === "liat") assert.deepEqual((voxSaveBody(auto, auto.draft, ENG) as { profile: object }).profile, {}, "« Comme le compte »: no voice added");
+  assert.equal((voxSaveBody(auto, auto.draft, ENG) as { engineOption?: string }).engineOption, "auto");
+
+  // No voice to show on the new engine: the page asks for one, nothing can be saved.
+  const none = structuredClone(MOCK_BY_OPTION) as typeof MOCK_BY_OPTION;
+  (none[OPT_B].byLanguage.fr as { equivalentOf: object }).equivalentOf = {};
+  const lost = withEngine(stateForView({ ...ENGINE_BASE, byOption: none }, "liat", true), OPT_B);
+  assert.deepEqual([lost.draft.pick, lost.draft.voiceNote, voxSaveBody(lost, lost.draft, ENG), "voiceId" in micProfileFor(lost)], ["", "choose", null, false]);
 });
 
 console.log(`vox-engine-select: ${passed} passed`);

@@ -32,7 +32,7 @@ import type { EngineHiddenControl, FineScaleKey, ModuleOption, ToneId, VoiceEngi
 import type { BrowserVoiceView } from "@/lib/voice/connector-voice-view";
 import type { VoiceSampleUrls } from "@/lib/voice/connector-voice-samples";
 
-import { changeEngine, engineSaveBody, initialEngineState, viewForOption, type EngineSaveBody } from "@/components/vox/engine-change";
+import { changeEngine, engineChangeProfile, engineSaveBody, initialEngineState, viewForOption, type EngineSaveBody } from "@/components/vox/engine-change";
 import { optionText, servedNow, type EngineName } from "@/components/vox/engine-choice";
 import { controlsFor, engineTagFor } from "@/components/vox/voice-style-draft";
 import { runVoiceSave, type VoiceSaveOutcome, type VoiceStyleIO, type VoiceStyleSentence } from "@/components/vox/voice-style-client";
@@ -110,8 +110,9 @@ export function editedTone(state: Pick<VoiceStyleState, "view" | "tone">): ToneI
 /** The mic's profile: the edited keys of the view on screen; under M3 the DRAFT engineOption (only when it differs from the saved one). */
 export function micProfileFor(state: VoiceStyleState): MicProfile {
   const tone = TONE_IN_TEST ? editedTone(state) : null;
-  const profile = withTone(editedProfile(shownView(state), state.draft) ?? {}, tone);
   const e = state.engine;
+  const edited = editedProfile(shownView(state), state.draft) ?? {};
+  const profile = withTone(e ? engineChangeProfile(edited, { ...e, draft: state.draft }) : edited, tone);
   return e && e.option !== e.savedOption ? { ...profile, engineOption: e.option } : profile;
 }
 
