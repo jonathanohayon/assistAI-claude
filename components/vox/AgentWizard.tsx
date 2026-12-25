@@ -217,6 +217,17 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, unfinis
     const at = wrong?.getAttribute("role") === "radiogroup" ? wrong.querySelector<HTMLElement>("input") : wrong;
     (at ?? root.current?.querySelector<HTMLElement>("[data-next]"))?.focus();
   }, [problem]);
+  // The number: « Prendre ce numéro » goes away with its card, taken or refused. Taken: to the number; refused: to the
+  // button that offers others (the reason is announced beside it).
+  const taken = useRef<HTMLDivElement>(null);
+  const { claiming } = w.number;
+  const wasClaiming = useRef(false);
+  useEffect(() => {
+    const ended = wasClaiming.current && !claiming;
+    wasClaiming.current = claiming;
+    if (!ended || (document.activeElement && document.activeElement !== document.body)) return;
+    (taken.current ?? root.current?.querySelector<HTMLElement>("[data-another]"))?.focus();
+  }, [claiming]);
   // The secret, shown once: the focus goes to its sentence, before « Copier » (the button it was on moved down).
   const { secret } = w;
   useEffect(() => {
@@ -394,7 +405,7 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, unfinis
           </p>
         ) : null}
         <div className="vx-editor__actions">
-          <Button onClick={() => void w.submitDetails()} disabled={w.busy} data-next="details">
+          <Button onClick={() => void w.submitDetails()} waiting={w.busy} data-next="details">
             {w.secret ? t("account.wizard.details.toTest") : t("account.wizard.details.continue")}
           </Button>
           <TextLink href={voxHref(locale, "agents")}>{t("account.wizard.back")}</TextLink>
@@ -428,7 +439,7 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, unfinis
         <Panel title={stepTitle("test")}>
           <PanelRow label={t("account.wizard.test.label")}>
             <div className="vx-editor__line">
-              <Button variant={lead.run} size="sm" onClick={() => void w.runTest(locale)} disabled={w.test === "running"} data-run-test>
+              <Button variant={lead.run} size="sm" onClick={() => void w.runTest(locale)} waiting={w.test === "running"} data-run-test>
                 {w.test === null ? t("account.wizard.test.run") : t("account.wizard.test.again")}
               </Button>
             </div>
@@ -465,7 +476,7 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, unfinis
       const id = w.connector?.id;
       return (
         <Card title={t("account.wizard.number.claimed")} className="vx-wizard__done" data-claimed="">
-          <div className="vx-wizard__num">
+          <div className="vx-wizard__num" ref={taken} tabIndex={-1} role="group" aria-label={t("account.wizard.number.claimed")}>
             <NumberCopy e164={n.claimed} big />
           </div>
           <p className="vx-wizard__intro">{t("account.wizard.number.claimedNote")}</p>
@@ -536,12 +547,13 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, unfinis
                         spellCheck={false}
                         maxLength={CONTAINS_MAX + 4}
                         value={n.contains}
-                        disabled={n.claiming || n.offerState === "loading"}
+                        // read-only, not disabled: the search is sent from here with Enter, and the focus stays
+                        readOnly={n.claiming || n.offerState === "loading"}
                         aria-describedby={`${ids}-contains-help${n.containsInvalid ? ` ${ids}-contains-err` : ""}`}
                         aria-invalid={n.containsInvalid ? true : undefined}
                         onChange={(ev) => w.setContains(ev.target.value)}
                       />
-                      <Button type="submit" variant="secondary" disabled={n.claiming || n.offerState === "loading"}>
+                      <Button type="submit" variant="secondary" waiting={n.claiming || n.offerState === "loading"}>
                         {t("account.wizard.number.contains.search")}
                       </Button>
                     </form>

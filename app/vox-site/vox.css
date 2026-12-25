@@ -1045,15 +1045,18 @@
     font-weight: var(--vx-weight-regular);
     color: var(--vx-on-surface-muted);
   }
-  .vx-switch:disabled {
+  .vx-switch:disabled,
+  .vx-switch[aria-disabled="true"] {
     cursor: not-allowed;
     color: var(--vx-on-surface-disabled);
   }
-  .vx-switch:disabled .vx-switch__track {
+  .vx-switch:disabled .vx-switch__track,
+  .vx-switch[aria-disabled="true"] .vx-switch__track {
     background: transparent;
     box-shadow: var(--vx-ring-mark) var(--vx-on-surface-disabled);
   }
-  .vx-switch:disabled .vx-switch__track::after {
+  .vx-switch:disabled .vx-switch__track::after,
+  .vx-switch[aria-disabled="true"] .vx-switch__track::after {
     background: var(--vx-on-surface-disabled);
   }
 
@@ -3687,7 +3690,8 @@
 .vx-acct-textaction--danger {
     color: var(--vx-danger);
   }
-  .vx-acct-textaction:disabled {
+  .vx-acct-textaction:disabled,
+  .vx-acct-textaction[aria-disabled="true"] {
     cursor: default;
     color: var(--vx-on-surface-disabled);
   }
