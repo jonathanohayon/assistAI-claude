@@ -1017,6 +1017,13 @@
         "save": "Enregistrer les réglages",
         "saving": "Enregistrement…",
         "saved": "Réglages enregistrés.",
+        "halves": {
+          "settingsSaved": "« Réglages » : enregistrés.",
+          "settingsNot": "« Réglages » : pas enregistrés.",
+          "voiceSaved": "« Voix et style » : enregistré.",
+          "voiceNot": "« Voix et style » : pas enregistré.",
+          "retry": "Réessayez dans un instant."
+        },
         "refused": {
           "signed_out": "Votre session a expiré. Reconnectez-vous, puis réessayez.",
           "account_changed": "Un autre compte est ouvert dans ce navigateur. Reconnectez-vous avec le premier, puis réessayez.",

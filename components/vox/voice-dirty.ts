@@ -7,6 +7,9 @@ import { createContext, useContext, useEffect } from "react";
 
 import type { ConnectorMode } from "@/lib/connectors/types";
 
+/** The voice save's last answer. `key`: its sentence under Vox (null: said on the refused controls); `general`: no reason of its own. */
+export type VoiceAnswer = { kind: "saved" } | { kind: "refused"; key: string | null; general: boolean; signedOut: boolean };
+
 /** What the voice section hands the editor's bar. */
 export type VoiceSaveHandle = {
   /** Unsaved changes on screen (the « Modifications non enregistrées » marker). */
@@ -15,20 +18,25 @@ export type VoiceSaveHandle = {
   canSave: boolean;
   /** A voice save is in flight. */
   busy: boolean;
-  /** The voice PATCH (ifMatch, the 409 handling: voice-style-client.ts); true = the server stored it. */
-  save: () => Promise<boolean>;
+  /** The last save's answer, until an edit clears it. */
+  answer: VoiceAnswer | null;
+  /** The voice PATCH (ifMatch, the 409 handling: voice-style-client.ts) and its answer; null = nothing sent. */
+  save: () => Promise<VoiceAnswer | null>;
 };
 
 export const VoiceSaveReport = createContext<((handle: VoiceSaveHandle | null) => void) | null>(null);
 
 export function useReportVoiceSave(handle: VoiceSaveHandle): void {
   const report = useContext(VoiceSaveReport);
-  const { dirty, canSave, busy, save } = handle;
+  const { dirty, canSave, busy, answer, save } = handle;
   useEffect(() => {
-    report?.({ dirty, canSave, busy, save });
-  }, [report, dirty, canSave, busy, save]);
+    report?.({ dirty, canSave, busy, answer, save });
+  }, [report, dirty, canSave, busy, answer, save]);
   useEffect(() => () => report?.(null), [report]);
 }
+
+/** True: the bar says the voice's answer with the agent's, so the section's own line stays empty (./save-answer.ts). */
+export const VoiceAnswerAtBar = createContext(false);
 
 /**
  * The agent's role as the editor's role select holds it NOW (its draft, unsaved included): « Voix et style » reacts

@@ -20,14 +20,14 @@ import type { VoiceSampleUrls } from "@/lib/voice/connector-voice-samples";
 
 import { useLeaveWarning } from "@/components/vox/leave-warning";
 import { SignInAgain } from "@/components/vox/SignInAgain";
-import { useReportVoiceSave, VoiceAgentRole } from "@/components/vox/voice-dirty";
+import { useReportVoiceSave, VoiceAgentRole, VoiceAnswerAtBar, type VoiceAnswer } from "@/components/vox/voice-dirty";
 import { sentenceKey, voiceStyleIO, type VoiceRouteTarget, type VoiceStyleIO } from "@/components/vox/voice-style-client";
 import type { VoxVoiceChoice } from "@/components/vox/voices";
 
 import { createVoxStartTest } from "./vox-test";
 import { voxDevFields, VOX_TEST_CARRIES } from "./vox-more";
 import { TONE_IN_TEST } from "./vox-tone";
-import { initialPick, lendsVoice, micProfileFor, saveVoxVoice, stateDirty, stateForView, voxAcceptsEdit, voxApply, voxModuleProps, voxSaveBody, voxStatusLine, type VoiceStyleState } from "./vox";
+import { initialPick, lendsVoice, micProfileFor, saveVoxVoice, stateDirty, stateForView, voxAcceptsEdit, voxApply, voxModuleProps, voxSaveBody, voxStatusLine, type VoiceStyleState, type VoiceStyleStatus } from "./vox";
 
 export type VoxVoiceSectionProps = {
   locale: VoiceModuleLocale;
@@ -56,6 +56,17 @@ export type VoxVoiceSectionProps = {
   engineChoiceOn?: true;
 };
 
+/** The last save's answer for the bar: its sentence only when it is not already on the refused controls. */
+function voiceAnswer(status: VoiceStyleStatus, screen: Parameters<typeof voxStatusLine>[1]): VoiceAnswer | null {
+  if (!status) return null;
+  if (status.kind === "saved") return { kind: "saved" };
+  const key = sentenceKey(status.sentence);
+  const shown = voxStatusLine(status, screen) === "error";
+  return { kind: "refused", key: shown ? key : null, general: shown && GENERAL_SENTENCES.has(key), signedOut: status.sentence.kind === "signedOut" };
+}
+/** The sentences that only say « not saved, try again ». */
+const GENERAL_SENTENCES: ReadonlySet<string> = new Set(["account.voiceStyle.errors.failed", "account.agent.refused.generic"]);
+
 export function VoxVoiceSection({ locale, connectorId, target, view: initialView, voiceChoice, samples, write, io, micTest = false, timeZone, testAccountAction, startTest: injectedStart, engineChoiceOn }: VoxVoiceSectionProps) {
   const t = useTranslations("Vox");
   const targetKey = target.viewer === "admin" ? `admin:${target.userId}` : "tenant";
@@ -83,28 +94,35 @@ export function VoxVoiceSection({ locale, connectorId, target, view: initialView
 
   useLeaveWarning(dirty);
 
+  const admin = target.viewer === "admin";
+  const testable = micTest && !!startTest;
+  const moduleProps = useCallback(
+    (s: VoiceStyleState) =>
+      voxModuleProps(s, voiceChoice, samples, {
+        admin,
+        micTest: testable,
+        labels: { autoEngine: t("account.engineSelect.auto"), language: (code) => t(`account.voiceStyle.languages.${code}`) },
+      }, role),
+    [voiceChoice, samples, admin, testable, t, role],
+  );
+
   // The bar calls this state's save (a new handle whenever the state changes: the report follows it).
   const save = useCallback(async () => {
-    if (busy) return false;
+    if (busy) return null;
     setBusy(true);
     setState((s) => ({ ...s, status: null }));
     // Playback stops FIRST (every « Écouter » of the module), then the PATCH (saveVoxVoice's order).
     const next = await saveVoxVoice(state, edits, { io: client, connectorId, stopPlayback: stopVoicePreview, role });
     setBusy(false);
-    if (!next) return false;
+    if (!next) return null;
     setState(next);
     setFieldErrors(next.status?.kind === "error" && next.status.fields?.length ? [...next.status.fields] : []);
     // A new saved view (200, or a 409's): the draft was rebuilt from it, so no edit is pending any more.
     if (next.view !== state.view) setEdits([]);
-    return next.status?.kind === "saved";
-  }, [busy, state, edits, client, connectorId, role]);
-  useReportVoiceSave({ dirty, canSave, busy, save });
+    return voiceAnswer(next.status, moduleProps(next));
+  }, [busy, state, edits, client, connectorId, role, moduleProps]);
 
-  const data = voxModuleProps(state, voiceChoice, samples, {
-    admin: target.viewer === "admin",
-    micTest: micTest && !!startTest,
-    labels: { autoEngine: t("account.engineSelect.auto"), language: (code) => t(`account.voiceStyle.languages.${code}`) },
-  }, role);
+  const data = moduleProps(state);
   const onChange = (next: VoiceModuleDraft, edit: VoiceModuleEdit) => {
     // Lend-voice: a control it hides is never applied nor recorded (only the language).
     if (!voxAcceptsEdit(role, edit)) return;
@@ -114,7 +132,12 @@ export function VoxVoiceSection({ locale, connectorId, target, view: initialView
   };
   const { status } = state;
   // The generic « invalid » sentence stays where it is today (the status line) unless EVERY refused id is on its control.
-  const line = voxStatusLine(status, data);
+  const own = voxStatusLine(status, data);
+  // The bar may say this answer with the agent's, in one message: then nothing here.
+  const line = useContext(VoiceAnswerAtBar) ? null : own;
+  // Kept while the state is the same: the report below runs on a change only.
+  const answer = useMemo(() => voiceAnswer(state.status, moduleProps(state)), [state, moduleProps]);
+  useReportVoiceSave({ dirty, canSave, busy, answer, save });
   return (
     <div className="vx-acct-voice" data-voice-style data-voice-site="vox">
       <VoiceModule

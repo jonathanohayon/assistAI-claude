@@ -197,7 +197,7 @@ async function main() {
     const editor = src("components/vox/AgentEditor.tsx");
     assert.doesNotMatch(editor, /router\.refresh\(/, "router.refresh() reloads the page on a network cut: what is typed would be lost");
     assert.match(editor, /refreshRail\(!converted\.current\)/);
-    assert.match(editor, /await v\.save\(\)\)\) refreshRail\(true\)/);
+    assert.match(editor, /const answer = await v\.save\(\);[\s\S]{0,260}if \(answer\?\.kind === "saved"\) refreshRail\(true\)/);
     assert.match(src("components/vox/AgentWizard.tsx"), /onChanged: refreshRail\b|onChanged: \(\) => refreshRail\(\)/, "the set-up never asks for its page (it would lose its step)");
     assert.match(src("components/vox/AppShell.tsx"), /\(page\?: boolean\) => void run\(page\)/, "the shell passes it on");
     console.log("  ✓ after a save: the page and the menu re-read in one safe request");
