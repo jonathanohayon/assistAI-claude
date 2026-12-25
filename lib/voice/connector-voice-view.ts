@@ -123,7 +123,7 @@ export type VoiceLanguageEntry = {
   /** scaleState of the STORED voice per control visible on that engine (display.controls' shape). */
   controls: VoiceViewControl[];
   /**
-   * Every voice id of any language's `voices` (plus the stored voice's id; under byOption, the other options' too) →
+   * Every voice id of any language's `voices` (plus the stored voice's id) →
    * its catalogue equivalent on that engine (lib/voice/catalogue.ts
    * equivalentVoice, the call path's mapping); itself when offered there;
    * null = none, or not offered (not live) there.
@@ -587,8 +587,6 @@ export async function loadConnectorVoiceView(
   if (currentPair && !listed(currentPair)) pairs.push(currentPair);
 
   const byOption: Record<string, { byLanguage: Partial<Record<CallLanguage, VoiceLanguageEntry>> }> = {};
-  /** Per option, the engine each language is served on (the voices' engine: never sent). */
-  const engineOf: Record<string, Partial<Record<CallLanguage | "auto", Served>>> = {};
   const servedByOption: Record<string, Partial<Record<CallLanguage | "auto", ServedOnLanguage>>> = {};
   const optionPairs: Record<string, EnginePair> = {};
   // "auto" first: what the agent gets when it follows the account (today's list, the fallback included).
@@ -597,7 +595,6 @@ export async function loadConnectorVoiceView(
     ? await buildLanguages(asAuto(base), null, true)
     : { served, byLanguage: Object.fromEntries(Object.entries(byLanguage).map(([l, e]) => [l, { ...e!, ...servedNotes(served[l as CallLanguage]!.engine, served[l as CallLanguage]!.model) }])) as Partial<Record<CallLanguage, VoiceLanguageEntry>> };
   byOption.auto = { byLanguage: autoBuild.byLanguage };
-  engineOf.auto = autoBuild.served;
   servedByOption.auto = servedOut(autoBuild.served);
   const options: EngineOptionView[] = [];
   // The admin viewer's option costs: the stored rate card first (display only; a read failure → the code figures).
@@ -621,29 +618,12 @@ export async function loadConnectorVoiceView(
         : {}),
     });
     byOption[key] = { byLanguage: b.byLanguage };
-    engineOf[key] = b.served;
     // Server-side: the served pair per saved language the option speaks ("auto" = the account's language).
     const sv: Partial<Record<CallLanguage | "auto", Served>> = {};
     for (const l of b.offered) if (b.served[l]) sv[l] = b.served[l];
     if (b.served.auto && speaks(accountLanguage)) sv.auto = b.served.auto;
     servedByOption[key] = servedOut(sv);
     optionPairs[key] = p;
-  }
-  // A voice picked on one option and not saved yet follows to every other: each entry's equivalents also cover the voices
-  // listed under the OTHER options (ids already in this view, nothing more). New objects: the top-level byLanguage, which
-  // « auto » shares its entries with, stays as it is.
-  const listedVoices = [...new Set(Object.values(byOption).flatMap((o) => Object.values(o.byLanguage).flatMap((e) => e!.voices.map((v) => v.id))))];
-  for (const [key, o] of Object.entries(byOption)) {
-    for (const [l, e] of Object.entries(o.byLanguage) as [CallLanguage, VoiceLanguageEntry][]) {
-      const live = new Set(e.voices.map((v) => v.id));
-      const equivalentOf = { ...e.equivalentOf };
-      for (const id of listedVoices) {
-        if (id in equivalentOf) continue;
-        const eq = equivalentVoice(id, engineOf[key][l]!.engine);
-        equivalentOf[id] = eq && live.has(eq.id) ? eq.id : null;
-      }
-      o.byLanguage[l] = { ...e, equivalentOf };
-    }
   }
   const autoNow = servedByOption.auto[servedKey(saved)] ?? servedByOption.auto.auto;
   // The legacy case: an explicit engine whose stored language (else the account's) it can't speak.

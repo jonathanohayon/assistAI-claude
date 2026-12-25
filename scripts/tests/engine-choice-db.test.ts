@@ -336,26 +336,9 @@ async function main() {
   for (const [n] of ALL) {
     const v = on[n];
     if (v.engineChoice!.current !== "auto") continue;
-    const auto = Object.fromEntries(Object.entries(v.byOption!.auto.byLanguage).map(([l, e]) => [l, (({ served: _s, ...rest }) => ({ ...rest, equivalentOf: Object.fromEntries(Object.entries(rest.equivalentOf).filter(([k]) => k in v.byLanguage[l].equivalentOf)) }))(e)]));
-    assert.deepEqual(auto, v.byLanguage, `${n}: byOption.auto.byLanguage = today's top-level byLanguage (+ served, + the other options' voices)`);
+    const auto = Object.fromEntries(Object.entries(v.byOption!.auto.byLanguage).map(([l, e]) => [l, (({ served: _s, ...rest }) => rest)(e)]));
+    assert.deepEqual(auto, v.byLanguage, `${n}: byOption.auto.byLanguage = today's top-level byLanguage (+ served)`);
     for (const [l, e] of Object.entries(v.byOption!.auto.byLanguage)) assert.equal(e.engineTag, v.byLanguage[l].engineTag, `${n} ${l}: the same tag`);
-  }
-  // A voice picked by hand on one option and not saved yet follows to every other: under byOption, equivalentOf knows
-  // every voice listed under any option, and nothing else but the stored one; its answer is a voice of that very list.
-  for (const [n] of ALL) {
-    const v = on[n];
-    if (!v.byOption) continue;
-    const entries = Object.entries(v.byOption).flatMap(([k, o]) => Object.entries(o.byLanguage).map(([l, e]) => [`${n} ${k} ${l}`, e] as const));
-    const listed = new Set(entries.flatMap(([, e]) => e.voices.map((x) => x.slug)));
-    for (const [where, e] of entries) {
-      for (const slug of listed) assert.ok(slug in e.equivalentOf, `${where}: ${slug} is known`);
-      for (const [from, to] of Object.entries(e.equivalentOf)) {
-        assert.ok(listed.has(from) || from === v.profile!.voiceId || from in (Object.values(v.byLanguage)[0]?.equivalentOf ?? {}), `${where}: ${from} is a voice this customer sees`);
-        assert.ok(to === null || e.voices.some((x) => x.slug === to), `${where}: ${from} → ${to} is in the list`);
-      }
-    }
-    const lost = entries.flatMap(([where, e]) => [...listed].filter((x) => e.equivalentOf[x] === null).map((x) => `${where}: ${x}`));
-    assert.deepEqual(lost, [], `${n}: every listed voice has a match on every option`);
   }
   // served = the same resolution as the call's tag: an xai tag ↔ the xAI display.
   for (const [k, o] of Object.entries(g.byOption!)) for (const [l, e] of Object.entries(o.byLanguage)) assert.ok(e.served && e.served.raw.length > 0, `${k} ${l}: served`);
