@@ -280,7 +280,6 @@ export async function renderAgentPage(locale: string, id: string, deps: VoxAccou
     ? {
         locale: l,
         connectorId: agent.id,
-        accountId: userId,
         target: isAdmin ? ({ viewer: "admin", userId } as const) : ({ viewer: "tenant" } as const),
         view: browserView!,
         voiceChoice,

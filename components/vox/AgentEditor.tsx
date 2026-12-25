@@ -33,8 +33,7 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 
 import { deleteNumberLine } from "@/lib/connectors/delete-number-line";
-import { draftOf } from "@/lib/connectors/client/connector-editor-store";
-import { useConnectorEditor, type ConnectorDraft, type EditorAction, type EditorStatus } from "@/lib/connectors/client/use-connector-editor";
+import { useConnectorEditor, type EditorAction, type EditorStatus } from "@/lib/connectors/client/use-connector-editor";
 import { connectorSuccessSeen } from "@/lib/connectors/state";
 import type { NumberUnavailableReason } from "@/lib/connectors/number-availability-kind";
 import type { ConnectorMode } from "@/lib/connectors/types";
@@ -44,8 +43,6 @@ import { formatPhone } from "@/lib/format-phone";
 
 import { voxDeleteNumberKept, voxSetupLineOf, type VoxAgent } from "./agents";
 import { useLeaveWarning } from "./leave-warning";
-import { agentUnsavedOf, forgetUnsaved, keepUnsaved, unsavedFor, voiceUnsavedOf } from "./unsaved-memory";
-import { UnsavedKept } from "./UnsavedKept";
 import { LeaveGuard } from "./LeaveGuard";
 import { Button, TextLink } from "./Button";
 import { AgentAvatar } from "./AgentAvatar";
@@ -130,9 +127,6 @@ export type AgentEditorProps = {
   testCardTitle?: string;
 };
 
-/** The saved version what is typed here goes over. */
-const versionOf = (d: ConnectorDraft): string => JSON.stringify([d.name, d.avatar, d.url, d.mode, d.voiceId]);
-
 /** The anchor of the last-test card (the header's « Lancer le test » points at its « Tester »). */
 export const AGENT_TEST_ANCHOR = "vx-agent-test";
 
@@ -201,21 +195,16 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
   const currentVoice = voiceChoice?.current && voices.some((v) => v.slug === voiceChoice.current) ? voiceChoice.current : "";
   const outside = voxCurrentOutsideList(voiceChoice);
   const converted = useRef(false);
-  // What was typed here before a Back, kept over these same saved values (./unsaved-memory.ts).
-  const saved = { url: savedUrl ?? "", voiceId: currentVoice };
-  const [restore] = useState(() => (canWrite ? unsavedFor<ConnectorDraft>({ account: accountId, of: agentUnsavedOf(agent.id) }, versionOf(draftOf(agent, saved))) : null));
   const e = useConnectorEditor({
     connector: agent,
     writable: canWrite,
-    saved,
-    restore,
+    saved: { url: savedUrl ?? "", voiceId: currentVoice },
     // The legacy card became a real row: the address bar follows, the page stays (and its one-time secret with it).
     onConverted: (id) => {
       converted.current = true;
       window.history.replaceState(null, "", voxAgentHref(locale, id));
     },
     onDeleted: (kept) => {
-      forgetTyped();
       toast("success", t(kept === false ? "account.agents.deletedReleased" : number ? "account.agents.deleted" : "account.agents.deletedOnly", { name }));
       router.push(voxHref(locale, "agents"));
     },
@@ -227,15 +216,6 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
     accountId,
   });
   const c = e.connector;
-  const forgetTyped = () => {
-    for (const part of [agentUnsavedOf(c.id), voiceUnsavedOf(c.id)]) forgetUnsaved({ account: accountId, of: part });
-  };
-  useEffect(() => {
-    if (!canWrite) return;
-    const key = { account: accountId, of: agentUnsavedOf(c.id) };
-    if (e.dirty) keepUnsaved(key, versionOf(e.base), e.draft);
-    else forgetUnsaved(key);
-  }, [canWrite, accountId, c.id, e.dirty, e.base, e.draft]);
   // The browser's own leave warning while THIS panel has unsaved changes (the voice section registers its own).
   useLeaveWarning(canWrite && (e.dirty || e.busy));
   // Task C: the marker follows the STORED address (the page's savedUrl, then each save's), never the draft.
@@ -312,24 +292,12 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
     // The agent first (its own PATCH), then the voice (its own PATCH, ifMatch): two resources, one click.
     const settings = e.dirty;
     if (settings) await e.save();
-    // Said here too: the visitor may have left the page while it was saving.
-    if (settings && !e.get().dirty) forgetUnsaved({ account: accountId, of: agentUnsavedOf(e.get().connector.id) });
     const v = latestVoice.current;
     setPress({ agent: settings, voice: !!v?.canSave });
     if (!v?.canSave) return;
     const answer = await v.save();
     if (answer) setAwaited({ section: v.section, saves: v.saves + 1 });
     if (answer?.kind === "saved") refreshRail(true);
-  };
-  // « Les annuler »: both halves back to their saved values. The button goes with its line: the keyboard's place moves to
-  // the agent's name, at the top (no field: a phone would open its keyboard).
-  const title = useRef<HTMLHeadingElement>(null);
-  const kept = canWrite && (e.restored || !!voice?.restored);
-  const discard = () => {
-    e.discard();
-    latestVoice.current?.discard?.();
-    title.current?.setAttribute("tabindex", "-1");
-    title.current?.focus();
   };
   // The success check draws itself once, as it appears (none under reduced motion: DrawnCheck → drawCheck).
   const drawCheck = useRef(true);
@@ -421,7 +389,7 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
             face
           )}
           <div className="vx-agent-head__whotext">
-            <h1 ref={title} className="vx-agent-head__name">{name}</h1>
+            <h1 className="vx-agent-head__name">{name}</h1>
             <p className="vx-agent-head__status" data-agent-status={look}>
               <i ref={dot} className="vx-agent-head__dot" data-look={look} aria-hidden="true" />
               <span>{paused ? t("account.agents.paused") : t(`kit.pill.${look}`)}</span>
@@ -511,7 +479,6 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
             {agent.mainNumber ? t("account.agent.legacy", { number: isolated(agent.mainNumber) }) : t("account.agent.legacyNoNumber")}
           </p>
         ) : null}
-        {kept ? <UnsavedKept waiting={busy} onDiscard={discard} /> : null}
         {head}
         <Panel
           title={t("account.agent.settings")}
@@ -765,7 +732,7 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
         {canWrite ? (
           <>
             <AvatarPicker open={pickingAvatar} name={name} value={e.draft.avatar} onChoose={e.setAvatar} onClose={() => setPickingAvatar(false)} />
-            <LeaveGuard active={unsaved || busy} onLeave={forgetTyped} />
+            <LeaveGuard active={unsaved || busy} />
             <Dialog
               open={e.confirmingRegenerate}
               onClose={e.cancelRegenerate}

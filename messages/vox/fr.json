@@ -1052,10 +1052,6 @@
         "firstKept": "C'est votre premier agent : il ne peut pas être supprimé.",
         "firstKeptOff": "Vous pouvez le désactiver en haut de cette page.",
         "unsaved": "Modifications non enregistrées",
-        "unsavedKept": {
-          "line": "Vos modifications non enregistrées sont toujours là.",
-          "discard": "Les annuler"
-        },
         "runTest": "Lancer le test",
         "way": {
           "off": "Cet agent est désactivé : réactivez-le dans ses réglages pour qu'il réponde.",

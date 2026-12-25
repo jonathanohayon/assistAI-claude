@@ -5,7 +5,7 @@
 // 409's saved view, every sentence unchanged), the same leave warning.
 // NO save button here (VP 16/12): the section reports { dirty, canSave, busy, save } to the agent editor's bar
 // (components/vox/voice-dirty.ts), and that ONE bar saves the agent and the voice. « Enregistrer la voix » is gone.
-import { useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { useCallback, useContext, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 
 import type { VoiceModuleDraft, VoiceModuleEdit, VoiceModuleLocale, VoiceTestAccountAction, VoiceTestSession } from "@/components/voice-module/types";
@@ -22,7 +22,6 @@ import { useAnchorFocus } from "@/components/vox/anchor-focus";
 import { useLeaveWarning } from "@/components/vox/leave-warning";
 import { VOX_LIVE_TEST_ANCHOR } from "@/components/vox/routes";
 import { SignInAgain } from "@/components/vox/SignInAgain";
-import { forgetUnsaved, keepUnsaved, unsavedFor, voiceUnsavedOf } from "@/components/vox/unsaved-memory";
 import { useReportVoiceSave, VoiceAgentRole, VoiceAnswerAtBar, type VoiceAnswer } from "@/components/vox/voice-dirty";
 import { sentenceKey, voiceStyleIO, type VoiceRouteTarget, type VoiceStyleIO } from "@/components/vox/voice-style-client";
 import type { VoxVoiceChoice } from "@/components/vox/voices";
@@ -35,8 +34,6 @@ import { initialPick, lendsVoice, micProfileFor, saveVoxVoice, stateDirty, state
 export type VoxVoiceSectionProps = {
   locale: VoiceModuleLocale;
   connectorId: string;
-  /** The account the page was rendered for: what is typed and not saved is kept for it (unsaved-memory.ts); absent = not kept. */
-  accountId?: string | null;
   /** The route the section reads / saves through: the tenant's, or the admin twin for an admin session. */
   target: VoiceRouteTarget;
   /** The server's view at render time (toBrowserView(view, "vox")). */
@@ -61,9 +58,6 @@ export type VoxVoiceSectionProps = {
   engineChoiceOn?: true;
 };
 
-/** What is kept of this section while the visitor is elsewhere in the app. */
-type KeptVoice = { state: VoiceStyleState; edits: VoiceModuleEdit[] };
-
 /** The last save's answer for the bar: its sentence only when it is not already on the refused controls. */
 function voiceAnswer(status: VoiceStyleStatus, screen: Parameters<typeof voxStatusLine>[1]): VoiceAnswer | null {
   if (!status) return null;
@@ -75,16 +69,12 @@ function voiceAnswer(status: VoiceStyleStatus, screen: Parameters<typeof voxStat
 /** The sentences that only say « not saved, try again ». */
 const GENERAL_SENTENCES: ReadonlySet<string> = new Set(["account.voiceStyle.errors.failed", "account.agent.refused.generic"]);
 
-export function VoxVoiceSection({ locale, connectorId, accountId, target, view: initialView, voiceChoice, samples, write, io, micTest = false, timeZone, testAccountAction, startTest: injectedStart, engineChoiceOn }: VoxVoiceSectionProps) {
+export function VoxVoiceSection({ locale, connectorId, target, view: initialView, voiceChoice, samples, write, io, micTest = false, timeZone, testAccountAction, startTest: injectedStart, engineChoiceOn }: VoxVoiceSectionProps) {
   const t = useTranslations("Vox");
   const targetKey = target.viewer === "admin" ? `admin:${target.userId}` : "tenant";
   // eslint-disable-next-line react-hooks/exhaustive-deps -- the target is keyed by its value
   const client = useMemo(() => io ?? voiceStyleIO(target), [io, targetKey]);
-  const unsavedKey = useMemo(() => ({ account: accountId, of: voiceUnsavedOf(connectorId) }), [accountId, connectorId]);
-  const [back] = useState(() => (write ? unsavedFor<KeptVoice>(unsavedKey, initialView.ifMatch) : null));
-  const [state, setState] = useState<VoiceStyleState>(() => (back ? { ...back.state, view: initialView, status: null } : stateForView(initialView, initialPick(voiceChoice), engineChoiceOn === true)));
-  // The edits put back on arrival, until they are saved or cancelled.
-  const [restored, setRestored] = useState(back !== null);
+  const [state, setState] = useState<VoiceStyleState>(() => stateForView(initialView, initialPick(voiceChoice), engineChoiceOn === true));
   // The mic tests WHAT IS ON SCREEN (VP « test what you see », Q1): the profile is micProfileFor of the state on
   // screen (the edited keys of the view shown; the draft engine option under M3). The module's draft IS that state
   // (voxDraft), so startTest follows it (a new handle per state; the card reads its latest props at the click).
@@ -94,7 +84,7 @@ export function VoxVoiceSection({ locale, connectorId, accountId, target, view: 
     [micTest, injectedStart, connectorId, state, timeZone],
   );
   // The controls edited since the last saved (or reset) view: the body keeps only theirs (v2 rule).
-  const [edits, setEdits] = useState<VoiceModuleEdit[]>(back?.edits ?? []);
+  const [edits, setEdits] = useState<VoiceModuleEdit[]>([]);
   const [busy, setBusy] = useState(false);
   const [saves, setSaves] = useState(0);
   const [section] = useState(() => ({}));
@@ -106,15 +96,7 @@ export function VoxVoiceSection({ locale, connectorId, accountId, target, view: 
   const canSave = write && voxSaveBody(state, state.draft, edits, role) !== null;
   const dirty = write && (lendsVoice(role) ? canSave : stateDirty(state));
 
-  const typed = write && stateDirty(state);
-  if (restored && !dirty) setRestored(false);
-
   useLeaveWarning(dirty);
-  useEffect(() => {
-    // Not `dirty`: an edit waiting under the lend-voice role is kept too.
-    if (typed) keepUnsaved(unsavedKey, state.view.ifMatch, { state, edits } satisfies KeptVoice);
-    else forgetUnsaved(unsavedKey);
-  }, [typed, unsavedKey, state, edits]);
   useAnchorFocus(VOX_LIVE_TEST_ANCHOR);
 
   const admin = target.viewer === "admin";
@@ -138,21 +120,13 @@ export function VoxVoiceSection({ locale, connectorId, accountId, target, view: 
     const next = await saveVoxVoice(state, edits, { io: client, connectorId, stopPlayback: stopVoicePreview, role });
     setBusy(false);
     if (!next) return null;
-    // Saved, or the saved values shown instead: said here too, the visitor may have left the page meanwhile.
-    if (next.view !== state.view) forgetUnsaved(unsavedKey);
     setState(next);
     setSaves((n) => n + 1);
     setFieldErrors(next.status?.kind === "error" && next.status.fields?.length ? [...next.status.fields] : []);
     // A new saved view (200, or a 409's): the draft was rebuilt from it, so no edit is pending any more.
     if (next.view !== state.view) setEdits([]);
     return voiceAnswer(next.status, moduleProps(next));
-  }, [busy, state, edits, client, connectorId, role, moduleProps, unsavedKey]);
-  const discard = useCallback(() => {
-    if (busy) return;
-    setState((s) => stateForView(s.view, s.draft.savedPick, !!s.engine));
-    setEdits([]);
-    setFieldErrors([]);
-  }, [busy]);
+  }, [busy, state, edits, client, connectorId, role, moduleProps]);
 
   const data = moduleProps(state);
   const onChange = (next: VoiceModuleDraft, edit: VoiceModuleEdit) => {
@@ -169,7 +143,7 @@ export function VoxVoiceSection({ locale, connectorId, accountId, target, view: 
   const line = useContext(VoiceAnswerAtBar) ? null : own;
   // Kept while the state is the same: the report below runs on a change only.
   const answer = useMemo(() => voiceAnswer(state.status, moduleProps(state)), [state, moduleProps]);
-  useReportVoiceSave({ dirty, canSave, busy, answer, section, saves, save, restored, discard });
+  useReportVoiceSave({ dirty, canSave, busy, answer, section, saves, save });
   return (
     <div className="vx-acct-voice" data-voice-style data-voice-site="vox">
       <VoiceModule

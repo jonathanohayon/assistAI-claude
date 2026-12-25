@@ -114,7 +114,7 @@ async function main() {
       const tree = await renderAgentPage("fr", connector.id, deps(false, fullView(viewOn)));
       const els = elements(tree);
       const block = els.find((e) => e.type === "VoxVoiceSection")!;
-      assert.deepEqual(Object.keys(block.props).sort(), ["accountId", "connectorId", "locale", "samples", "target", "view", "voiceChoice", "write"], "no engineChoiceOn key");
+      assert.deepEqual(Object.keys(block.props).sort(), ["connectorId", "locale", "samples", "target", "view", "voiceChoice", "write"], "no engineChoiceOn key");
       const editor = els.find((e) => e.type === "AgentEditor")!;
       assert.ok(!("engineInVoiceStyle" in editor.props), "AgentEditor: today's props");
       const html = wrap("fr", tree);

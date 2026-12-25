@@ -13,8 +13,8 @@ export { draftOf, draftProblem, patchBodyOf, type ConnectorDraft, type EditableC
 
 export type UseConnectorEditorInput = Omit<ConnectorEditorInput, "fetchImpl"> & { fetchImpl?: FetchLike; /** The account the page was rendered for (../expected-account.ts). */ accountId?: string | null };
 
-export function useConnectorEditor({ connector, writable, fetchImpl, onConverted, onDeleted, onChanged, saved, restore, accountId }: UseConnectorEditorInput) {
-  const [store] = useState(() => createConnectorEditor({ connector, writable, fetchImpl: accountFetch(accountId, fetchImpl), onConverted, onDeleted, onChanged, saved, restore }));
+export function useConnectorEditor({ connector, writable, fetchImpl, onConverted, onDeleted, onChanged, saved, accountId }: UseConnectorEditorInput) {
+  const [store] = useState(() => createConnectorEditor({ connector, writable, fetchImpl: accountFetch(accountId, fetchImpl), onConverted, onDeleted, onChanged, saved }));
   // The latest callbacks, without remaking the store.
   useEffect(() => store.setHandlers({ onConverted, onDeleted, onChanged }), [store, onConverted, onDeleted, onChanged]);
   // The page was read again (onChanged → the shell's refresh): a new `connector` from the server, for the same mount.
