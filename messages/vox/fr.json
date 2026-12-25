@@ -1166,6 +1166,7 @@
         },
         "number": {
           "intro": "Votre agent reçoit son propre numéro. Vos appelants le composent pour lui parler.",
+          "micFirst": "Vous pouvez d'abord parler à votre agent au micro, sans numéro : ouvrez <agent>sa page</agent>, puis « {card} ». Vous choisirez le numéro ensuite.",
           "countryPick": {
             "label": "Pays",
             "help": "Cherchez par nom, par code du pays ou par indicatif.",

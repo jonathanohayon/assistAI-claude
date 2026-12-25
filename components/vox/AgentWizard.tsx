@@ -125,6 +125,11 @@ export type AgentWizardProps = {
    * a trial).
    */
   agentMax?: number;
+  /**
+   * The live test card's title (./test-card-title.ts), when this account can run a test now: step 3 then says the agent
+   * can be tried at the microphone before a number is taken. null / absent = no such line.
+   */
+  micCardTitle?: string | null;
   /** The account this page was rendered for (lib/connectors/expected-account.ts): its writes are refused under another one. */
   accountId?: string | null;
 };
@@ -144,7 +149,7 @@ function problemKey(p: DetailsProblem | null, field: DetailsProblem["field"]): s
   return p && p.field === field ? `account.wizard.details.problem.${p.field}.${p.reason}` : null;
 }
 
-export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, unfinished = null, supportEmail, supportUrl, voiceChoice, engineChoice = false, tips, sampleAgent, contract, numberCost = null, numberRefusal = null, numberCountries = null, agentMax = DEFAULT_CONNECTOR_LIMITS.trial, accountId = null }: AgentWizardProps) {
+export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, unfinished = null, supportEmail, supportUrl, voiceChoice, engineChoice = false, tips, sampleAgent, contract, numberCost = null, numberRefusal = null, numberCountries = null, agentMax = DEFAULT_CONNECTOR_LIMITS.trial, micCardTitle = null, accountId = null }: AgentWizardProps) {
   const t = useTranslations("Vox");
   const ids = useId();
   // The voices offered: the server's voiceChoice, through ONE function (components/vox/voices.ts).
@@ -199,6 +204,12 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, unfinis
     // Once per claim: the other values never change for a mounted wizard.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [claimed]);
+  // A new agent at its number step: the page takes that step's own address (?agent=<id>), so the browser's Back and a
+  // reload come back HERE, not to an empty step 1 or to « 2 agents pendant l'essai ». Nothing is reloaded now.
+  const newId = resume ? null : (w.connector?.id ?? null);
+  useEffect(() => {
+    if (w.step === "number" && newId && !claimed) window.history.replaceState(null, "", voxResumeHref(locale, newId));
+  }, [w.step, newId, claimed, locale]);
   // Focus follows the step (not on the first render).
   useEffect(() => {
     if (first.current) {
@@ -504,6 +515,12 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, unfinis
           </p>
         ) : null}
         <p className="vx-wizard__intro">{t("account.wizard.number.intro")}</p>
+        {/* Only where both halves are true: the test can be run, and a number can be chosen afterwards. */}
+        {micCardTitle && w.connector && numbersOpen && !n.blocked ? (
+          <p className="vx-note" data-mic-first="">
+            {t.rich("account.wizard.number.micFirst", { card: micCardTitle, agent: (chunks) => <TextLink href={voxAgentHref(locale, w.connector!.id)}>{chunks}</TextLink> })}
+          </p>
+        ) : null}
         {!numbersOpen ? (
           <p className="vx-note vx-account__readonly" data-numbers="off">
             {t("account.wizard.number.off")}
