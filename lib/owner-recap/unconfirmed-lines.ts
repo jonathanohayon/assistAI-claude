@@ -30,9 +30,7 @@
 // write (book_success / cancel_success / reschedule_success), the line says
 // it happened (*_DONE); otherwise it says it could not be confirmed
 // (*_NOT_KNOWN). An order has no such event: the worker says it was recorded
-// (outcome "done"), else the line only says to check (ORDER_NOT_KNOWN); an
-// account with nowhere to record orders (no Google, or no orders sheet) has no
-// sheet to check: it was not recorded (ORDER_NOT_RECORDED).
+// (outcome "done"), else the line only says to check (ORDER_NOT_KNOWN).
 //
 // ── Rendering ───────────────────────────────────────────────────────────
 // One line per write, at most UNCONFIRMED_LINES_SHOWN, then "and {n} more".
@@ -63,8 +61,7 @@ export type UnconfirmedLineKey =
   | "MOVE_DONE"
   | "MOVE_NOT_KNOWN"
   | "ORDER_DONE"
-  | "ORDER_NOT_KNOWN"
-  | "ORDER_NOT_RECORDED";
+  | "ORDER_NOT_KNOWN";
 
 /** A resolved line: which sentence, with the write's own raw date / time. */
 export interface UnconfirmedLine {
@@ -150,13 +147,12 @@ function hasSuccess(w: UnconfirmedWrite, events: readonly CallToolEvent[]): bool
 
 /**
  * Each write → its line: *_DONE when the call's own success event proves it,
- * else *_NOT_KNOWN; an order → ORDER_DONE when the worker says so.
- * `ordersKept: false` = the account has nowhere to record an order. Date / time are always the
+ * else *_NOT_KNOWN; an order → ORDER_DONE when the worker says so. Date / time are always the
  * write's own (never the event's, never the transcript's).
  */
-export function resolveUnconfirmedLines(writes: readonly UnconfirmedWrite[], events: readonly CallToolEvent[], ordersKept = true): UnconfirmedLine[] {
+export function resolveUnconfirmedLines(writes: readonly UnconfirmedWrite[], events: readonly CallToolEvent[]): UnconfirmedLine[] {
   return writes.map((w) => {
-    if (w.tool === "order") return { key: w.outcome === "done" ? "ORDER_DONE" : ordersKept ? "ORDER_NOT_KNOWN" : "ORDER_NOT_RECORDED" };
+    if (w.tool === "order") return { key: w.outcome === "done" ? "ORDER_DONE" : "ORDER_NOT_KNOWN" };
     const done = hasSuccess(w, events);
     const key: UnconfirmedLineKey =
       w.tool === "book" ? (done ? "BOOK_DONE" : "BOOK_NOT_KNOWN")
@@ -206,10 +202,6 @@ const LINES: Record<UnconfirmedLocale, Record<UnconfirmedLineKey, Sentences>> = 
       full: "À vérifier : une commande n'a pas pu être confirmée pendant cet appel. Vérifiez votre feuille de commandes et rappelez la personne.",
       short: "À vérifier : une commande n'a pas pu être confirmée pendant cet appel. Vérifiez votre feuille de commandes et rappelez la personne.",
     },
-    ORDER_NOT_RECORDED: {
-      full: "À vérifier : une commande n'a pas pu être enregistrée pendant cet appel. Rappelez la personne.",
-      short: "À vérifier : une commande n'a pas pu être enregistrée pendant cet appel. Rappelez la personne.",
-    },
   },
   en: {
     BOOK_DONE: {
@@ -244,10 +236,6 @@ const LINES: Record<UnconfirmedLocale, Record<UnconfirmedLineKey, Sentences>> = 
       full: "To check: an order could not be confirmed during this call. Check your orders sheet and call the person back.",
       short: "To check: an order could not be confirmed during this call. Check your orders sheet and call the person back.",
     },
-    ORDER_NOT_RECORDED: {
-      full: "To check: an order could not be recorded during this call. Call the person back.",
-      short: "To check: an order could not be recorded during this call. Call the person back.",
-    },
   },
   he: {
     BOOK_DONE: {
@@ -281,10 +269,6 @@ const LINES: Record<UnconfirmedLocale, Record<UnconfirmedLineKey, Sentences>> = 
     ORDER_NOT_KNOWN: {
       full: "לבדיקה: הזמנה לא אושרה במהלך השיחה. בדקו את גיליון ההזמנות שלכם וחזרו אל הפונה.",
       short: "לבדיקה: הזמנה לא אושרה במהלך השיחה. בדקו את גיליון ההזמנות שלכם וחזרו אל הפונה.",
-    },
-    ORDER_NOT_RECORDED: {
-      full: "לבדיקה: לא הצלחנו לרשום הזמנה במהלך השיחה. חזרו אל הפונה.",
-      short: "לבדיקה: לא הצלחנו לרשום הזמנה במהלך השיחה. חזרו אל הפונה.",
     },
   },
 };

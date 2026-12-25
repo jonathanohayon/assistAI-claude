@@ -48,8 +48,6 @@ export interface OwnerRecapRunDeps {
   recentOwnerEvents: (userId: string, since: Date) => Promise<RecentOwnerEvent[]>;
   /** The call's tool events (lib/calls/query.ts loadEventsFor, TOOL_EVENTS). */
   loadToolEvents: (userId: string, call: JoinCall) => Promise<CallToolEvent[]>;
-  /** The account has somewhere to record orders (Google connected and an orders sheet). Absent = yes. */
-  ordersKept?: (userId: string) => Promise<boolean>;
   /** A line-bearing recap already went out for this worker call id. */
   linesAlreadySent: (userId: string, workerCallId: string) => Promise<boolean>;
   strings: (locale: RecapLocale) => Promise<RecapStrings>;
@@ -130,15 +128,7 @@ async function linesFor(input: OwnerRecapRunInput, deps: OwnerRecapRunDeps): Pro
   } catch {
     // No proof readable: every write stays "not known" (never "done").
   }
-  let ordersKept = true;
-  if (deps.ordersKept && input.unconfirmed.some((w) => w.tool === "order" && w.outcome === "not_known")) {
-    try {
-      ordersKept = await deps.ordersKept(input.userId);
-    } catch {
-      // Unknown: the owner is asked to check their sheet.
-    }
-  }
-  return resolveUnconfirmedLines(input.unconfirmed, events, ordersKept);
+  return resolveUnconfirmedLines(input.unconfirmed, events);
 }
 
 export async function runOwnerRecap(input: OwnerRecapRunInput, deps: OwnerRecapRunDeps): Promise<OwnerRecapRunResult> {
