@@ -34,6 +34,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { HELP_CONTRACT_ANCHOR } from "../../app/vox-site/[locale]/aide/start-anchors";
 import { voxAgentDocLinks } from "../../app/vox-site/[locale]/compte/agent-tips";
 import { PageHead } from "../../components/vox/Section";
+import { agentItselfFailed } from "../../components/vox/test-result";
 import { AGENT_TEST_ANCHOR, AgentEditor, callsEmptyKey, headLine, type AgentEditorProps } from "../../components/vox/AgentEditor";
 import type { VoxAgent } from "../../components/vox/agents";
 import { VOX_MESSAGES, voxMessages } from "../../components/vox/i18n";
@@ -292,6 +293,27 @@ const attr = (html: string, name: string) => new RegExp(`${name}="([^"]*)"`).exe
   assert.notEqual(callsEmptyKey("setup_incomplete", true, true), "account.agent.callsEmpty.withNumber");
   assert.equal(callsEmptyKey("online", false, true), "account.agent.callsEmpty.noNumberOpen");
   ok("calls: « Composez le numéro » only online / unreachable (never off / setup), the no-number lines, the mic line only with the mic and no number; no summary promise; « Appels » linked (fr + en)");
+}
+
+// ── 6b. the first agent stays (25/12): said where the delete action would be ──
+{
+  for (const l of VOX_LOCALES) {
+    const kept = at(M(l), "account.agent.firstKept");
+    const off = at(M(l), "account.agent.firstKeptOff");
+    const says = (seed: Partial<VoxAgent>, over: Partial<AgentEditorProps> = {}) => {
+      const html = editor(l, seed, over);
+      return [text(html).includes(kept), text(html).includes(off), html.includes("data-delete=")];
+    };
+    assert.deepEqual(says({ deletable: false }), [true, true, false], `${l}: the first agent: why, and the switch`);
+    assert.deepEqual(says({ deletable: true }), [false, false, true], `${l}: another agent: its delete action, no sentence`);
+    assert.deepEqual(says({ deletable: false }, { write: false }), [true, false, false], `${l}: read-only: no switch to point at`);
+    assert.deepEqual(says({ deletable: false, ...SEEDS.off }), [true, false, false], `${l}: already off: nothing to turn off`);
+    assert.deepEqual(says({ deletable: false, derived: true }), [false, false, false], `${l}: the derived card is no « first agent »`);
+  }
+  // The demo's sentence: its address or its answer only, never a refusal of ours.
+  for (const reason of ["blocked_address", "timeout", "http_status", "bad_shape", "too_large", "network"] as const) assert.equal(agentItselfFailed({ kind: "failed", reason }), true, reason);
+  for (const s of [null, "running", "mode_changed", { kind: "ok", ms: 5 }, { kind: "failed", reason: "generic" }, { kind: "refused", refused: "rate_limited" }] as const) assert.equal(agentItselfFailed(s), false, JSON.stringify(s));
+  ok("the first agent says why it stays; the demo's own failure is told from our refusals");
 }
 
 // ── 7. the pure rules and the dot's pulse ───────────────────────────────────

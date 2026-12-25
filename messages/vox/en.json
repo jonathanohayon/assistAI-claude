@@ -1048,6 +1048,8 @@
         "kept": "The number {number} stays on your account.",
         "released": "The number {number} will be released: it can't be recovered.",
         "deleteConfirm": "Delete",
+        "firstKept": "This is your first agent, so it can't be deleted.",
+        "firstKeptOff": "You can turn it off at the top of this page.",
         "unsaved": "Unsaved changes",
         "runTest": "Run the test",
         "way": {
@@ -1132,7 +1134,8 @@
               "userinfo": "The address must not contain a username or a password.",
               "port": "This port is not accepted. Use port {ports}.",
               "local": "This address can't be reached from the internet. Give a public one.",
-              "not_found": "We can't find a public address under this name. Check it."
+              "not_found": "We can't find a public address under this name. Check it.",
+              "demo": "The demo agent isn't answering right now. Try again in a moment."
             },
             "voice": {
               "invalid": "Pick one of the voices offered."

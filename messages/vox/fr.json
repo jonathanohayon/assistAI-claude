@@ -1048,6 +1048,8 @@
         "kept": "Le numéro {number} reste sur votre compte.",
         "released": "Le numéro {number} sera libéré : il ne pourra pas être récupéré.",
         "deleteConfirm": "Supprimer",
+        "firstKept": "C'est votre premier agent : il ne peut pas être supprimé.",
+        "firstKeptOff": "Vous pouvez le désactiver en haut de cette page.",
         "unsaved": "Modifications non enregistrées",
         "runTest": "Lancer le test",
         "way": {
@@ -1132,7 +1134,8 @@
               "userinfo": "L'adresse ne doit contenir ni identifiant ni mot de passe.",
               "port": "Ce port n'est pas accepté. Utilisez le port {ports}.",
               "local": "Cette adresse n'est pas accessible depuis internet. Donnez une adresse publique.",
-              "not_found": "Nous ne trouvons pas d'adresse publique à ce nom. Vérifiez-la."
+              "not_found": "Nous ne trouvons pas d'adresse publique à ce nom. Vérifiez-la.",
+              "demo": "L'agent de démo ne répond pas pour le moment. Réessayez dans un instant."
             },
             "voice": {
               "invalid": "Choisissez une des voix proposées."

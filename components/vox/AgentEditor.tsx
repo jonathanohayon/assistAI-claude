@@ -696,6 +696,15 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
             </button>
             {answer("delete")}
           </div>
+        ) : !agent.derived && !agent.deletable ? (
+          // The server's one rule (lib/connectors/deletable.ts): the oldest agent stays while the product is active. Said, not
+          // left as a missing button; switching it off is offered only where the switch is there and still on.
+          <div className="vx-editor__danger">
+            <p className="vx-note" data-first-kept="">
+              {t("account.agent.firstKept")}
+              {canWrite && c.enabled ? ` ${t("account.agent.firstKeptOff")}` : null}
+            </p>
+          </div>
         ) : null}
 
         {canWrite ? (
