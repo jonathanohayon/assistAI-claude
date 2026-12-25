@@ -142,7 +142,7 @@ async function main() {
       const MIC = { ...ENV, VOX_MIC_TEST: "on" };
       const step3 = async (c: CallsPausedCause | null, over: Partial<VoxAccountDeps> = {}) => wrap(l, await renderWizardPage(l, deps(pageOf([bare]), c, { env: MIC, ...over }), bare.id));
       const line = /<p class="vx-note" data-mic-first="">([\s\S]*?)<\/p>/.exec(await step3(null))?.[1] ?? "";
-      assert.ok(line.includes(`href="/${l}/compte/agents/${bare.id}"`), `${l}: the link is this agent's page`);
+      assert.ok(line.includes(`href="/${l}/compte/agents/${bare.id}#vx-live-test"`), `${l}: the link is this agent's page, at the card`);
       assert.ok(line.includes(TEST_CARD_MESSAGES[l].title), `${l}: the card's own title`);
       assert.ok(!(await step3(cause)).includes("data-mic-first"), `${l} ${cause}: the test would be refused → not said`);
       assert.ok(!(await step3(null, { env: ENV })).includes("data-mic-first"), `${l}: no microphone test on this site → not said`);

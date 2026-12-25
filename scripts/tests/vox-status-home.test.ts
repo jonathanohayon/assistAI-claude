@@ -202,7 +202,9 @@ async function main() {
       const what = `${l} ${c.name}`;
       const empty = html.slice(html.indexOf('class="vx-empty"'));
       assert.ok(html.includes('class="vx-empty"'), `${what}: the empty state`);
-      assert.equal((html.match(/\/compte\/agents\/nouveau/g) ?? []).length, c.button ? 1 : 0, `${what}: wizard link only when usable`);
+      // The button, and the demo line's link beside it (25/12): both or neither.
+      assert.equal((html.match(/\/compte\/agents\/nouveau/g) ?? []).length, c.button ? 2 : 0, `${what}: wizard links only when usable`);
+      assert.equal(empty.includes("data-start-demo"), c.button, `${what}: the demo line only with the button`);
       assert.ok(empty.includes(`<p>${esc(c.body)}</p>`), `${what}: the sentence for this state`);
       for (const other of [E.empty.body, E.empty.bodyNoNumbers, E.empty.bodyClosed].filter((s) => s !== c.body)) assert.ok(!html.includes(esc(other)), `${what}: not another state's sentence`);
       assert.ok(empty.includes(`href="/${l}/aide"`), `${what}: help link`);

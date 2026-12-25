@@ -936,6 +936,7 @@
           "title": "Aucun agent connecté",
           "body": "Connectez votre agent : il reçoit une voix et un numéro de téléphone. L'aide explique ce que votre agent doit accepter.",
           "help": "Lire l'aide",
+          "demo": "Pas encore d'agent ? <demo>Commencez avec notre agent de démo.</demo>",
           "bodyNumberUsed": "Connectez votre agent : il reçoit une voix. L'aide explique ce que votre agent doit accepter.",
           "paused": {
             "trial": "Votre essai est terminé.",
@@ -1088,6 +1089,7 @@
         },
         "h1": "Connecter un agent",
         "lede": "Trois étapes : le choix de l'agent, un test, puis son numéro. Rien n'est acheté avant la dernière.",
+        "ledeTrial": "Trois étapes : le choix de l'agent, un test, puis son numéro, compris dans votre essai.",
         "back": "Mes agents",
         "stepsLabel": "Étapes",
         "stepOf": "Étape {n} sur {total}",

@@ -271,6 +271,7 @@ export function VoiceModule(props: VoiceModuleProps) {
               : {})}
             {...(props.dirty !== undefined ? { dirty: props.dirty } : {})}
             {...(props.testAccountAction ? { accountAction: props.testAccountAction } : {})}
+            {...(props.testAnchor ? { anchor: props.testAnchor } : {})}
             {...(engines.length > 0 && props.testEngine ? { note: <TestEngineLine locale={locale} name={props.testEngine.name} /> } : {})}
           />
         </div>

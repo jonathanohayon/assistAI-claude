@@ -1742,6 +1742,10 @@
   .vx-empty__action {
     margin-block-start: 8px;
   }
+  /* the lines under the buttons (the demo agent, the number) stand clear of them */
+  .vx-empty__action .vx-note {
+    margin-block-start: var(--vx-space-3);
+  }
 
   /* [space: public] */
   /* ── V2: public pages (C3 landing sections) ─────────────────────────────── */
@@ -5696,6 +5700,11 @@
     color: var(--vx-ground);
   }
   /* the last test, the documentation links, the calls */
+  /* A link opens the page at one of these cards: clear of the narrow screens' sticky top bar (.vx-app__bar). */
+  .vx-agent-test,
+  .vm-test[id] {
+    scroll-margin-block-start: calc(var(--vx-hit) + var(--vx-space-6));
+  }
   .vx-agent-test__line {
     margin: 0;
   }
