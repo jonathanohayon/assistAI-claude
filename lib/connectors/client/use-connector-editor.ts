@@ -9,7 +9,7 @@ import { accountFetch } from "../expected-account";
 import { createConnectorEditor, type ConnectorEditorInput, type ConnectorEditorState } from "./connector-editor-store";
 import type { FetchLike } from "./connector-requests";
 
-export { draftOf, draftProblem, patchBodyOf, type ConnectorDraft, type EditableConnector, type EditorStatus } from "./connector-editor-store";
+export { draftOf, draftProblem, patchBodyOf, type ConnectorDraft, type EditableConnector, type EditorAction, type EditorStatus } from "./connector-editor-store";
 
 export type UseConnectorEditorInput = Omit<ConnectorEditorInput, "fetchImpl"> & { fetchImpl?: FetchLike; /** The account the page was rendered for (../expected-account.ts). */ accountId?: string | null };
 

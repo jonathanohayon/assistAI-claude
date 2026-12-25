@@ -7,11 +7,14 @@ export function Panel({
   title,
   meta,
   actions,
+  note,
   children,
 }: {
   title: ReactNode;
   meta?: ReactNode;
   actions?: ReactNode;
+  /** A line of its own under the title and its actions (what the action answered). */
+  note?: ReactNode;
   children: ReactNode;
 }) {
   const id = useId();
@@ -23,6 +26,7 @@ export function Panel({
         </span>
         {meta ? <span>{meta}</span> : null}
         {actions ? <span className="vx-panel__actions">{actions}</span> : null}
+        {note}
       </div>
       <dl className="vx-panel__rows">{children}</dl>
     </section>
