@@ -76,10 +76,10 @@ export function LeaveGuard({ active }: { active: boolean }) {
         title={t("title")}
         actions={
           <>
-            <Button variant="secondary" onClick={stay} data-leave-stay="">
+            <Button onClick={stay} data-leave-stay="">
               {t("stay")}
             </Button>
-            <Button onClick={leave} data-leave-go="">
+            <Button variant="secondary" onClick={leave} data-leave-go="">
               {t("go")}
             </Button>
           </>

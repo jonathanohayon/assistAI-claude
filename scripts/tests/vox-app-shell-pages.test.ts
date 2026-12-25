@@ -197,18 +197,18 @@ const digest = (s: string) => createHash("sha256").update(s).digest("hex").slice
  * 23/12: the wizard, once: the question « Quel agent Tamara doit-elle interroger ? » (the demo chosen) replaces
  * the address field and its sample row: a deliberate structure change of that page only.
  * 25/12: the wizard again, one line above the steps: the offer to continue the unfinished agent (data-unfinished).
- * 26/12: the agent's page, its closed « Quitter sans enregistrer ? » window (data-leave-guard).
+ * 25/12: the agent's page, its closed « Quitter sans enregistrer ? » window (data-leave-guard).
  */
 const OFF_SNAPSHOT: Record<string, string> = {
   "fr:agents": "fce6b57c72e5deb8",
-  "fr:agent": "2a7dfbc70bd98091",
+  "fr:agent": "99012fd114f55989",
   "fr:wizard": "3303bf5a3a85a00b",
   "fr:calls": "f75707d13ab3894a",
   "fr:call": "5ed548135ade6dfe",
   "fr:billing": "b04c6d2bf461e6fb",
   "fr:settings": "a4126a8f482b5cf1",
   "en:agents": "fce6b57c72e5deb8",
-  "en:agent": "2a7dfbc70bd98091",
+  "en:agent": "99012fd114f55989",
   "en:wizard": "3303bf5a3a85a00b",
   "en:calls": "f75707d13ab3894a",
   "en:call": "5ed548135ade6dfe",
