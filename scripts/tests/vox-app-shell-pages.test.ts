@@ -201,17 +201,18 @@ const digest = (s: string) => createHash("sha256").update(s).digest("hex").slice
  * 25/12: the wizard, the same closed window (data-leave-guard).
  */
 // 25/12: agent re-recorded (the pages compared: three empty role="status" lines only, the answers beside the switch, the secret and the delete).
+// 25/12: the wizard re-recorded (the pages compared: with the demo chosen, its two code blocks are gone, and React's generated ids; nothing else).
 const OFF_SNAPSHOT: Record<string, string> = {
   "fr:agents": "fce6b57c72e5deb8",
   "fr:agent": "77931b807bf775fc",
-  "fr:wizard": "5e59fcf36cf54920",
+  "fr:wizard": "bac3b08592082435",
   "fr:calls": "f75707d13ab3894a",
   "fr:call": "5ed548135ade6dfe",
   "fr:billing": "b04c6d2bf461e6fb",
   "fr:settings": "a4126a8f482b5cf1",
   "en:agents": "fce6b57c72e5deb8",
   "en:agent": "77931b807bf775fc",
-  "en:wizard": "5e59fcf36cf54920",
+  "en:wizard": "bac3b08592082435",
   "en:calls": "f75707d13ab3894a",
   "en:call": "5ed548135ade6dfe",
   "en:billing": "b04c6d2bf461e6fb",
