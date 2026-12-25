@@ -49,7 +49,8 @@
   font-size: 1rem;
   padding-inline-end: 2.25rem;
   text-overflow: ellipsis;
-  background-image: var(--vm-select-arrow);
+  /* A theme without the token still gets an arrow, in the list's own text colour. */
+  background-image: var(--vm-select-arrow, conic-gradient(from 315deg at 50% 100%, currentColor 90deg, transparent 0));
   background-repeat: no-repeat;
   background-size: 10px 5px;
   background-position: right 14px center;

@@ -20,6 +20,7 @@
 // The harness first: Node loads no CSS (the reception voice module imports its theme).
 import "./lib/voice-order-harness";
 import assert from "node:assert/strict";
+import { cardVoices } from "../../components/voice-module/VoiceCards";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 
@@ -48,7 +49,7 @@ import { voxMessages } from "../../components/vox/i18n";
 import { VoxIntlProvider } from "../../components/vox/VoxIntlProvider";
 import { VOICE_CATALOGUE } from "../../lib/voice/catalogue";
 import { voiceSlug } from "../../lib/voice/voice-label";
-import { voxPickableVoices, voxVoiceChoiceView } from "../../components/vox/voices";
+import { voxDrawnVoices, voxPickableVoices, voxVoiceChoiceView } from "../../components/vox/voices";
 import { catalogueVoice } from "../../lib/voice/catalogue";
 import { DEFAULT_VOICE } from "../../lib/voice/contract";
 import { DEFAULT_VOICE_ID } from "../../lib/voice/stored-defaults";
@@ -171,6 +172,12 @@ export function numberingOffenders(files: { path: string; text: string }[]): str
     const vox = voxPickableVoices(voxVoiceChoiceView(served)).map((o) => o.slug);
     const voxMain = served.options.filter((o) => o.recommended).sort((a, b) => mainNumber(a.id) - mainNumber(b.id)).map((o) => voiceSlug(o.id));
     assert.deepEqual(vox, voxMain, `${engine}: the vox picker's order == main's`);
+    // 25/12: DRAWN in the agent page's order (feminine left, masculine right), through the cards' own function.
+    const view = voxVoiceChoiceView(served)!;
+    const agentPage = cardVoices(view.options.map((o) => ({ id: o.slug, name: o.label, gender: o.gender === "f" ? ("female" as const) : ("male" as const), featured: o.recommended })), { gender: "all", showAll: false, selected: null }).map((v) => v.id);
+    const drawn = voxDrawnVoices(view).map((o) => o.slug);
+    assert.deepEqual(drawn, agentPage, `${engine}: the set-up draws its voices in the agent page's order`);
+    assert.deepEqual([...drawn].sort(), [...vox].sort(), `${engine}: the same voices`);
     const reception = choiceVoices(served, { gender: "all", showAll: true, selected: null }).map((o) => o.id);
     assert.deepEqual(reception, mainReception(served.options), `${engine}: the reception picker's order == main's`);
     shown.push(`${engine} vox ${voxPickableVoices(voxVoiceChoiceView(served)).map((o) => o.label).join(", ")}`);
@@ -327,7 +334,7 @@ export function pickerProblems(html: string, slugs: ReadonlySet<string>): string
       const choice = voxVoiceChoiceView(served)!;
       const html = renderToStaticMarkup(createElement(VoxIntlProvider as unknown as ComponentType<{ locale: string; messages: unknown; children?: ReactNode }>, { locale: l, messages: voxMessages(l) }, createElement(VoicePicker, { idPrefix: "p", choice, value: choice.options[0].slug, onChange() {}, labelledBy: "x" })));
       const values = [...html.matchAll(/<input type="radio"[^>]*value="([^"]*)"/g)].map((m) => m[1]);
-      assert.deepEqual(values, voxPickableVoices(choice).map((o) => o.slug), `vox ${engine} ${l}: each radio's value == its voice's slug`);
+      assert.deepEqual(values, voxDrawnVoices(choice).map((o) => o.slug), `vox ${engine} ${l}: each radio's value == its voice's slug`);
       assert.ok(!/voice-[123]\d\d/.test(JSON.stringify(choice)), `vox ${engine} ${l}: no id of ours in the page's choice (#666)`);
       assert.deepEqual([...html.matchAll(/data-voice="([^"]*)"/g)].map((m) => m[1]), values, `vox ${engine} ${l}: data-voice == the slug`);
       assert.deepEqual(pickerProblems(html, slugSet), [], `vox ${engine} ${l}`);
