@@ -585,8 +585,8 @@ async function main() {
     assert.match(draw(), /Chargement/);
     await store.load();
     const html = draw();
-    assert.equal(html.split("<textarea").length - 1, 1, "ONE text box");
-    assert.equal(html.split("<input").length - 1, 1, "and the question");
+    assert.deepEqual([...html.matchAll(/<textarea id="[^"]*-(\w+)"/g)].map((m) => m[1]), ["text", "question"], "ONE text box, and the question (several lines, 25/12)");
+    assert.ok(!html.includes("<input"), "nothing else to fill in");
     assert.ok(!html.includes("version précédente"), "no way back while there is no earlier version");
     assert.ok(!html.includes("personne ne le voit encore"), "nothing changed → not said");
     store.setText("x".repeat(101));

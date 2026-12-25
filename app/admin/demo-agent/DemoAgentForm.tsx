@@ -248,16 +248,26 @@ export function DemoAgentView({ s, act }: { s: DemoAgentState; act: DemoAgentAct
             <label htmlFor={`${ids}-question`} className="sr-only">
               Votre question
             </label>
-            <input
-              id={`${ids}-question`}
-              dir="auto"
-              value={s.question}
-              maxLength={s.limits.questionMax}
-              autoComplete="off"
-              placeholder="Votre question"
-              onChange={(e) => act.setQuestion(e.target.value)}
-              className={FIELD}
-            />
+            {/* The hidden copy gives the field its height, so a long question shows whole. Enter still asks, Shift+Enter goes to the next line. */}
+            <div className="grid text-base">
+              <div aria-hidden className="invisible col-start-1 row-start-1 min-w-0 whitespace-pre-wrap break-words border p-3">{`${s.question} `}</div>
+              <textarea
+                id={`${ids}-question`}
+                dir="auto"
+                rows={3}
+                value={s.question}
+                maxLength={s.limits.questionMax}
+                autoComplete="off"
+                placeholder="Votre question"
+                onChange={(e) => act.setQuestion(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
+                  e.preventDefault();
+                  e.currentTarget.form?.requestSubmit();
+                }}
+                className={`col-start-1 row-start-1 min-w-0 resize-none overflow-hidden ${FIELD}`}
+              />
+            </div>
             <button type="submit" aria-disabled={s.tried.state === "asking" || !s.question.trim() || undefined} className={`w-full ${SECOND}`}>
               Demander
             </button>
