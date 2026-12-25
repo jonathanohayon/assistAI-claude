@@ -1594,6 +1594,40 @@ void runSuite(async () => {
   }
   timing("legal notice");
 
+  // ── (e2) Sign-up, TYPED: the code never ends up in the password ─────────
+  // Real key presses on purpose: fill() REPLACES what a field holds, so it hid the bug (#1074: the code step's input
+  // became the password's, the six digits already inside; a person types after them). Both sites; the server's answer
+  // to the code is given in the page (no e-mail here), nothing is created.
+  {
+    const PASSWORD = "Mock-typed-9!";
+    for (const [site, url] of [["reception", `${BASE()}/fr/verify-email`], ["vox", `${VOX}/fr/verification`]] as const) {
+      const { context, page } = await newSession("fr", 390);
+      const sent: { password?: string }[] = [];
+      await page.route("**/api/auth/verify-code", (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, setup: "mock-setup" }) }));
+      await page.route("**/api/auth/set-password", (r) => {
+        sent.push(r.request().postDataJSON() as { password?: string });
+        return r.fulfill({ status: 503, contentType: "application/json", body: "{}" });
+      });
+      await load(page, `${url}?email=typed@example.com`, `${site} code page`);
+      await page.locator('input[name="code"]').click();
+      await page.keyboard.type("123456");
+      await page.keyboard.press("Enter");
+      const password = page.locator('input[name="password"]');
+      await until(`${site}: the password step`, password.waitFor());
+      await waitUntil(`${site}: the focus on the password`, () => password.evaluate((e) => e === document.activeElement));
+      assert.equal(await password.inputValue(), "", `${site}: the password starts empty`);
+      await page.keyboard.type(PASSWORD);
+      await page.keyboard.press(TAB_KEY);
+      await page.keyboard.type(PASSWORD);
+      await page.keyboard.press("Enter");
+      await waitUntil(`${site}: the password sent`, () => sent.length === 1);
+      assert.equal(sent[0].password, PASSWORD, `${site}: exactly what was typed is sent`);
+      ok(`${site}: sign-up typed with real keys: the password step starts empty and sends exactly the typed password`);
+      await context.close();
+    }
+  }
+  timing("typed sign-up");
+
 
   // (d) counts only where (c)'s contrast presence went RED on this engine / OS (V6, above).
   if (contrastSensorRed) {
