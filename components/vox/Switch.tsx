@@ -14,6 +14,7 @@ export function Switch({
   onCheckedChange,
   stateLabels,
   disabled,
+  waiting,
   id,
 }: {
   label: string;
@@ -23,6 +24,8 @@ export function Switch({
   /** Words for the two states; default "Activé" / "Désactivé". */
   stateLabels?: { on: string; off: string };
   disabled?: boolean;
+  /** Its own change is running: no effect meanwhile, but the keyboard's focus stays (Button.tsx). */
+  waiting?: boolean;
   id?: string;
 }) {
   const t = useTranslations("Vox.kit");
@@ -36,8 +39,10 @@ export function Switch({
       id={id}
       aria-checked={on}
       disabled={disabled}
+      aria-disabled={waiting || undefined}
       className="vx-switch"
       onClick={() => {
+        if (waiting) return;
         const next = !on;
         if (checked === undefined) setInner(next);
         onCheckedChange?.(next);

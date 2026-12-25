@@ -285,7 +285,12 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
   };
 
   const secretRow = () => {
-    if (e.revealed) return <SecretField state="revealed" label={t("account.agent.secret")} value={e.revealed} labelHidden />;
+    if (e.revealed)
+      return (
+        <div ref={secretRef}>
+          <SecretField state="revealed" label={t("account.agent.secret")} value={e.revealed} labelHidden />
+        </div>
+      );
     if (c.secretSet) {
       return canWrite ? (
         <SecretField state="set" label={t("account.agent.secret")} onRegenerate={e.requestSecret} labelHidden />
@@ -297,13 +302,20 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
       <div className="vx-editor__line">
         <span className="vx-editor__value">{t("account.agent.noSecret")}</span>
         {canWrite ? (
-          <Button variant="secondary" size="sm" onClick={e.requestSecret} disabled={e.busy}>
+          <Button variant="secondary" size="sm" onClick={e.requestSecret} waiting={e.busy}>
             {t("account.agent.generate")}
           </Button>
         ) : null}
       </div>
     );
   };
+
+  // The new secret replaces the button that asked for it: the focus goes to its value, before « Copier ».
+  const secretRef = useRef<HTMLDivElement>(null);
+  const { revealed } = e;
+  useEffect(() => {
+    if (revealed) secretRef.current?.querySelector("output")?.focus();
+  }, [revealed]);
 
   const testFailed = e.test !== null && typeof e.test === "object" && e.test.kind !== "ok";
   const testLine = () => {
@@ -416,7 +428,7 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
               <Switch
                 label={t("account.agent.switch")}
                 checked={c.enabled}
-                disabled={e.busy}
+                waiting={e.busy}
                 onCheckedChange={(v) => void e.setEnabled(v)}
                 stateLabels={{ on: t("account.agent.switchOn"), off: t("account.agent.switchOff") }}
               />
@@ -592,7 +604,7 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
                 : t("account.agent.noTest")}
             </p>
             {canWrite ? (
-              <Button variant="secondary" size="sm" onClick={() => void e.runTest(locale)} disabled={e.test === "running"}>
+              <Button variant="secondary" size="sm" onClick={() => void e.runTest(locale)} waiting={e.test === "running"}>
                 {t("account.agent.test")}
               </Button>
             ) : null}
@@ -640,7 +652,7 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
         {/* Deleting sits apart, at the bottom, as a red text action (VP, V5 review); it opens the same Dialog. */}
         {canWrite && agent.deletable ? (
           <div className="vx-editor__danger">
-            <button type="button" className="vx-acct-textaction vx-acct-textaction--danger" onClick={e.askDelete} disabled={e.busy} data-delete>
+            <button type="button" className="vx-acct-textaction vx-acct-textaction--danger" onClick={() => !e.busy && e.askDelete()} aria-disabled={e.busy || undefined} data-delete>
               {t("account.agent.delete")}
             </button>
             {answer("delete")}

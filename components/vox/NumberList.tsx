@@ -91,7 +91,7 @@ export function NumberList({ name, labelledBy, offers, value, disabled, onChoose
       {status}
       {canMore ? (
         <div className="vx-editor__line vx-numbers__more">
-          <Button variant="secondary" size="sm" onClick={onMore} disabled={moreBusy} data-another>
+          <Button variant="secondary" size="sm" onClick={onMore} waiting={moreBusy} data-another>
             {moreLabel}
           </Button>
         </div>
@@ -122,7 +122,7 @@ export function NumberSummary({ title, e164, canTake, taking, onTake, takeLabel,
       </div>
       {canTake ? (
         <div className="vx-editor__line">
-          <Button onClick={onTake} disabled={taking} data-claim>
+          <Button onClick={onTake} waiting={taking} data-claim>
             {takeLabel}
           </Button>
         </div>

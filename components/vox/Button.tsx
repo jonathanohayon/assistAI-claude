@@ -15,7 +15,7 @@ type Look =
   | { variant?: ButtonVariant; ground?: never; size?: "md" | "sm" }
   | { variant: "signal"; ground: DarkGround; size?: "md" | "sm" };
 
-type AsButton = Look & Omit<ButtonHTMLAttributes<HTMLButtonElement>, "className"> & { href?: never; className?: string };
+type AsButton = Look & Omit<ButtonHTMLAttributes<HTMLButtonElement>, "className"> & { href?: never; className?: string; /** Its own action is running: it looks off and does nothing, but keeps the keyboard's focus (`disabled` would drop it). */ waiting?: boolean };
 type AsLink = Look & Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "className" | "href"> & { href: string; className?: string };
 export type ButtonProps = AsButton | AsLink;
 
@@ -35,8 +35,9 @@ export function Button(props: ButtonProps) {
       </Link>
     );
   }
-  const { type = "button", ...b } = rest as AsButton;
-  return <button type={type} className={cls} {...b} />;
+  const { type = "button", waiting, onClick, ...b } = rest as AsButton;
+  // preventDefault: a waiting submit button sends no form either (Enter in its field goes through it).
+  return <button type={type} className={cls} {...b} {...(waiting ? { "aria-disabled": true } : {})} onClick={waiting ? (ev) => ev.preventDefault() : onClick} />;
 }
 
 export function TextLink({ href, children, className }: { href: string; children: ReactNode; className?: string }) {
