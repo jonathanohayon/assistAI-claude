@@ -70,6 +70,7 @@ const FULL: Record<RecapLocale, Record<UnconfirmedLineKey, string>> = {
     MOVE_NOT_KNOWN: "À vérifier : une demande de déplacement de rendez-vous vers le lundi 14 décembre à 14:30 n'a pas pu être confirmée. Vérifiez votre agenda et rappelez la personne.",
     ORDER_DONE: "À vérifier : une commande a été enregistrée pendant cet appel, mais nous n'avons pas pu le confirmer à la personne. Rappelez-la pour confirmer.",
     ORDER_NOT_KNOWN: "À vérifier : une commande n'a pas pu être confirmée pendant cet appel. Vérifiez votre feuille de commandes et rappelez la personne.",
+    ORDER_NOT_RECORDED: "À vérifier : une commande n'a pas pu être enregistrée pendant cet appel. Rappelez la personne.",
   },
   en: {
     BOOK_DONE: "To check: an appointment was booked for Monday 14 December at 14:30 during this call, but we couldn't confirm it to the caller. Call them back to confirm.",
@@ -80,6 +81,7 @@ const FULL: Record<RecapLocale, Record<UnconfirmedLineKey, string>> = {
     MOVE_NOT_KNOWN: "To check: a request to move an appointment to Monday 14 December at 14:30 could not be confirmed. Check your calendar and call the person back.",
     ORDER_DONE: "To check: an order was recorded during this call, but we couldn't confirm it to the caller. Call them back to confirm.",
     ORDER_NOT_KNOWN: "To check: an order could not be confirmed during this call. Check your orders sheet and call the person back.",
+    ORDER_NOT_RECORDED: "To check: an order could not be recorded during this call. Call the person back.",
   },
   he: {
     BOOK_DONE: "לבדיקה: במהלך השיחה נקבע תור ליום שני, 14 בדצמבר בשעה 14:30, אך לא הצלחנו לאשר זאת מול הפונה. חזרו אל הפונה כדי לאשר.",
@@ -90,6 +92,7 @@ const FULL: Record<RecapLocale, Record<UnconfirmedLineKey, string>> = {
     MOVE_NOT_KNOWN: "לבדיקה: בקשה להזיז תור ליום שני, 14 בדצמבר בשעה 14:30 לא אושרה. בדקו את היומן שלכם וחזרו אל הפונה.",
     ORDER_DONE: "לבדיקה: במהלך השיחה נרשמה הזמנה, אך לא הצלחנו לאשר זאת מול הפונה. חזרו אל הפונה כדי לאשר.",
     ORDER_NOT_KNOWN: "לבדיקה: הזמנה לא אושרה במהלך השיחה. בדקו את גיליון ההזמנות שלכם וחזרו אל הפונה.",
+    ORDER_NOT_RECORDED: "לבדיקה: לא הצלחנו לרשום הזמנה במהלך השיחה. חזרו אל הפונה.",
   },
 };
 const SHORT: Record<RecapLocale, Record<UnconfirmedLineKey, string>> = {
@@ -102,6 +105,7 @@ const SHORT: Record<RecapLocale, Record<UnconfirmedLineKey, string>> = {
     MOVE_NOT_KNOWN: "À vérifier : une demande de déplacement de rendez-vous n'a pas pu être confirmée. Vérifiez votre agenda et rappelez la personne.",
     ORDER_DONE: FULL.fr.ORDER_DONE,
     ORDER_NOT_KNOWN: FULL.fr.ORDER_NOT_KNOWN,
+    ORDER_NOT_RECORDED: FULL.fr.ORDER_NOT_RECORDED,
   },
   en: {
     BOOK_DONE: "To check: an appointment was booked during this call, but we couldn't confirm it to the caller. Call them back to confirm.",
@@ -112,6 +116,7 @@ const SHORT: Record<RecapLocale, Record<UnconfirmedLineKey, string>> = {
     MOVE_NOT_KNOWN: "To check: a request to move an appointment could not be confirmed. Check your calendar and call the person back.",
     ORDER_DONE: FULL.en.ORDER_DONE,
     ORDER_NOT_KNOWN: FULL.en.ORDER_NOT_KNOWN,
+    ORDER_NOT_RECORDED: FULL.en.ORDER_NOT_RECORDED,
   },
   he: {
     BOOK_DONE: "לבדיקה: במהלך השיחה נקבע תור, אך לא הצלחנו לאשר זאת מול הפונה. חזרו אל הפונה כדי לאשר.",
@@ -122,6 +127,7 @@ const SHORT: Record<RecapLocale, Record<UnconfirmedLineKey, string>> = {
     MOVE_NOT_KNOWN: "לבדיקה: בקשה להזיז תור לא אושרה. בדקו את היומן שלכם וחזרו אל הפונה.",
     ORDER_DONE: FULL.he.ORDER_DONE,
     ORDER_NOT_KNOWN: FULL.he.ORDER_NOT_KNOWN,
+    ORDER_NOT_RECORDED: FULL.he.ORDER_NOT_RECORDED,
   },
 };
 const KEYS = Object.keys(FULL.fr) as UnconfirmedLineKey[];
@@ -449,6 +455,21 @@ async function main() {
   state.toolEventsThrow = true;
   await runOwnerRecap(input({ summary: null }), deps);
   assert.equal(wa[0].body, minimalWa, "events unreadable → never 'done'");
+
+  // (f2) An account with nowhere to record an order has no sheet to check. Asked only for an order not known; unreadable → check.
+  const order: UnconfirmedWrite = { tool: "order", outcome: "not_known" };
+  const orderLine = async (unconfirmed: UnconfirmedWrite[], ordersKept?: () => Promise<boolean>) => {
+    reset();
+    let asked = 0;
+    await runOwnerRecap(input({ summary: null, unconfirmed }), { ...deps, ...(ordersKept ? { ordersKept: () => (asked++, ordersKept()) } : {}) });
+    return [emails[0][1].unconfirmedLines!.map((l) => l.key), asked];
+  };
+  assert.deepEqual(await orderLine([order], async () => false), [["ORDER_NOT_RECORDED"], 1]);
+  assert.equal(wa[0].body, `📞 New call received\n\n${FULL.en.ORDER_NOT_RECORDED}\n\n— ${ltrIsolate(CALLER)}`);
+  assert.deepEqual(await orderLine([order], async () => true), [["ORDER_NOT_KNOWN"], 1]);
+  assert.deepEqual(await orderLine([order]), [["ORDER_NOT_KNOWN"], 0]);
+  assert.deepEqual(await orderLine([order], async () => Promise.reject(new Error("db down"))), [["ORDER_NOT_KNOWN"], 1]);
+  assert.deepEqual(await orderLine([ok, { tool: "order", outcome: "done" }], async () => false), [["BOOK_NOT_KNOWN", "ORDER_DONE"], 0]);
 
   // (g) The recap's language: the account's primary language (he here).
   reset();
