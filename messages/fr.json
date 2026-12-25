@@ -611,6 +611,7 @@
     "verifying": "Vérification…",
     "successRedirect": "Mot de passe enregistré. Redirection…",
     "errInvalidCode": "Ce code n'est pas valide ou a expiré. Vérifiez l'adresse et le code, ou demandez un nouveau code.",
+    "codeLimited": "Trop de tentatives pour le moment. Réessayez plus tard avec un nouveau code.",
     "notReceived": "Pas reçu ?",
     "resendButton": "Recevoir un nouveau code",
     "resendNeutral": "Si un compte attend une vérification, un nouveau code a été envoyé. Réessayez plus tard sinon.",

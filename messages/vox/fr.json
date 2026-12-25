@@ -131,6 +131,7 @@
         "rateLimited": "Trop de demandes depuis cette connexion. Réessayez plus tard.",
         "expires": "Le code est valable {minutes} minutes. Pensez à vérifier vos indésirables.",
         "invalid": "Ce code n'est pas valide ou a expiré. Vérifiez l'adresse et le code, ou demandez un nouveau code.",
+        "codeLimited": "Trop de tentatives pour le moment. Réessayez plus tard avec un nouveau code.",
         "passwordH2": "Choisissez votre mot de passe",
         "passwordLede": "Vous avez {minutes} minutes pour choisir votre mot de passe.",
         "passwordSubmit": "Créer mon compte",
