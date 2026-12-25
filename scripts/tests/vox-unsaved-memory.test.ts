@@ -1,4 +1,4 @@
-// What is typed on an agent's page and not saved is still there after Back (npx tsx scripts/tests/vox-unsaved-memory.test.ts).
+// What is typed on an agent's page, or in the set-up before its agent exists, and not saved is still there after Back (npx tsx scripts/tests/vox-unsaved-memory.test.ts).
 // The page (AgentEditor + « Voix et style ») is mounted with the real react-dom, left (unmounted, as the app does on Back)
 // and mounted again. The line and « Les annuler »; nothing put back over a newer saved version, for another account, after
 // a save, « Quitter » or a sign-out; the one-time secret never kept; no browser storage. Mock data only, no network.
@@ -65,6 +65,7 @@ async function main() {
   const { voxMessages } = req("../../components/vox/i18n") as typeof import("../../components/vox/i18n");
   const { ToastProvider } = req("../../components/vox/Toast") as typeof import("../../components/vox/Toast");
   const { AgentEditor } = req("../../components/vox/AgentEditor") as typeof import("../../components/vox/AgentEditor");
+  const { AgentWizard } = req("../../components/vox/AgentWizard") as typeof import("../../components/vox/AgentWizard");
   const { SignOutForm } = req("../../components/vox/SignOutForm") as typeof import("../../components/vox/SignOutForm");
   const { VoxVoiceSection } = req("../../components/voice-module-adapters/VoxVoiceSection") as typeof import("../../components/voice-module-adapters/VoxVoiceSection");
   const memory = req("../../components/vox/unsaved-memory") as typeof import("../../components/vox/unsaved-memory");
@@ -233,6 +234,86 @@ async function main() {
     assert.ok(memory.unsavedText().includes("atelier 7") && !memory.unsavedText().includes(SECRET), `${l}: the draft is kept, the secret never is`);
     await p.leave();
     memory.forgetAllUnsaved();
+  }
+
+  // ── 3. The set-up, before its agent exists ──
+  const OWN = "https://agent.example.test/own";
+  for (const l of ["fr", "en"] as const) {
+    const words = voxMessages(l).Vox.account.agent.unsavedKept;
+    const open = async (o: { account?: string; voices?: typeof CHOICE; resume?: object } = {}) => {
+      const host = doc.createElement("div") as unknown as FakeElement;
+      doc.body.appendChild(host as never);
+      const root = createRoot(host as never);
+      const wizard = h(AgentWizard, { locale: l, numbersOpen: false, allowedPorts: [443], resume: null, supportEmail: null, supportUrl: null, voiceChoice: CHOICE, sampleAgent: true, accountId: "account-a", ...(o.account ? { accountId: o.account } : {}), ...(o.voices ? { voiceChoice: o.voices } : {}), ...(o.resume ? { resume: o.resume } : {}) } as never);
+      await act(async () => root.render(h(AppRouterContext.Provider, { value: router as never }, h(VoxIntlProvider, { locale: l, messages: voxMessages(l) } as never, h(ToastProvider, null as never, wizard)))));
+      const settle = (go: () => void) =>
+        act(async () => {
+          go();
+          await new Promise((r) => setTimeout(r, 15));
+        });
+      const field = (end: string) => host.all().find((e) => e.tagName === "input" && (e.getAttribute("id") ?? "").endsWith(end)) as (FakeElement & { value: string }) | undefined;
+      const radio = (v: string) => host.all().find((e) => e.tagName === "input" && (e.getAttribute("value") === v || e.value === v)) as FakeElement & { checked: boolean };
+      return {
+        name: () => field("-name")?.value,
+        url: () => field("-url")?.value,
+        type: (end: string, v: string) =>
+          settle(() => {
+            field(end)!.value = v;
+            fire(field(end)!, "input");
+          }),
+        choose: (v: string) =>
+          settle(() => {
+            radio(v).checked = true;
+            fire(radio(v), "click");
+          }),
+        line: () => host.querySelector("[data-unsaved-kept]"),
+        step: () => host.querySelector("[data-step]")!.getAttribute("data-step"),
+        press: (s: string) => settle(() => fire(host.querySelector(s)!, "click")),
+        leave: () => act(async () => root.unmount()),
+      };
+    };
+    let p = await open();
+    await p.leave();
+    assert.equal(memory.unsavedText(), "[]", `${l} set-up: nothing typed, nothing kept`);
+    p = await open();
+    await p.type("-name", "accueil");
+    await p.choose("own");
+    await p.type("-url", OWN);
+    assert.equal(p.line(), null, `${l} set-up: no line while still there`);
+    await p.leave();
+    p = await open();
+    assert.deepEqual([p.name(), p.url()], ["accueil", OWN], `${l} set-up: the name, the choice and the address put back`);
+    assert.ok(p.line()!.textContent!.includes(words.line), `${l} set-up: said`);
+    await p.press("[data-unsaved-discard]");
+    assert.deepEqual([p.name(), p.url(), p.line()], ["", undefined, null], `${l} set-up: the empty form, the demo chosen as on arrival`);
+    assert.equal((doc.activeElement as FakeElement).tagName, "h2", `${l} set-up: the keyboard's place on the step's title`);
+    await p.leave();
+    for (const [o, why] of [[{ account: "account-b" }, "another account"], [{ voices: { ...CHOICE, options: [CHOICE.options[0]] } }, "other voices offered since"]] as const) {
+      p = await open();
+      await p.type("-name", "accueil");
+      await p.leave();
+      p = await open(o as never);
+      assert.ok(p.name() === "" && !p.line(), `${l} set-up: ${why}: the empty form`);
+      await p.leave();
+      memory.forgetAllUnsaved();
+    }
+    // Refused: kept. Created: nothing is, the secret least of all.
+    p = await open();
+    await p.type("-name", "accueil");
+    await p.choose("own");
+    await p.type("-url", OWN);
+    answer = () => new Response("{}", { status: 500 });
+    await p.press('[data-next="details"]');
+    assert.ok(memory.unsavedText().includes("accueil"), `${l} set-up: refused: still kept`);
+    answer = () => new Response(JSON.stringify({ connector: { ...AGENT, id: "agent-9", name: "accueil" }, generatedSecret: SECRET }), { status: 201 });
+    await p.press('[data-next="details"]');
+    assert.equal(memory.unsavedText(), "[]", `${l} set-up: created: nothing kept`);
+    await p.type("-name", "accueil 2");
+    assert.equal(memory.unsavedText(), "[]", `${l} set-up: once the agent exists, not kept here any more`);
+    await p.leave();
+    p = await open();
+    assert.ok(p.name() === "" && !p.line(), `${l} set-up: the next one starts empty`);
+    await p.leave();
   }
   assert.deepEqual(DOM_ERRORS, [], "no error while rendering");
   console.log("vox-unsaved-memory: ok");

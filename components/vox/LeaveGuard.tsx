@@ -4,7 +4,7 @@
 // Next moves without a page load, so the browser's own warning (./leave-warning.ts) never fires. While `active`, the
 // click is held and a window asks; « Quitter » makes the very same click again, once, « Rester » (also Escape, the
 // cross, a click outside) changes nothing. The browser's Back button inside the app asks
-// nothing: an agent's page puts what was typed back on return (./unsaved-memory.ts).
+// nothing: an agent's page and its set-up put what was typed back on return (./unsaved-memory.ts).
 import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 
