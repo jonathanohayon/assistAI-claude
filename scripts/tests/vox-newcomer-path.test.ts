@@ -120,13 +120,22 @@ async function main() {
   // ── 4. The move itself ──
   const did: string[] = [];
   const el = { scrollIntoView: () => void did.push("scroll"), focus: (o?: FocusOptions) => void did.push(`focus ${o?.preventScroll}`) };
-  const at = (hash: string, there = true) => ({ location: { hash }, document: { getElementById: (id: string) => (there && id === VOX_LIVE_TEST_ANCHOR ? el : null) } });
+  const at = (hash: string, there = true) => {
+    const location = { hash, pathname: "/fr/compte/agents/a", search: "?x=1" };
+    const replaceState = (_: null, __: string, url: string) => {
+      did.push(url);
+      location.hash = "";
+    };
+    return { location, history: { replaceState }, document: { getElementById: (id: string) => (there && id === VOX_LIVE_TEST_ANCHOR ? el : null) } };
+  };
   assert.equal(focusAnchor(at(""), VOX_LIVE_TEST_ANCHOR), false);
   assert.equal(focusAnchor(at("#vx-agent-test"), VOX_LIVE_TEST_ANCHOR), false);
   assert.equal(focusAnchor(at(`#${VOX_LIVE_TEST_ANCHOR}`, false), VOX_LIVE_TEST_ANCHOR), false, "no card on this page → nothing");
   assert.deepEqual(did, [], "any other way in leaves the page alone");
-  assert.equal(focusAnchor(at(`#${VOX_LIVE_TEST_ANCHOR}`), VOX_LIVE_TEST_ANCHOR), true);
-  assert.deepEqual(did, ["scroll", "focus true"]);
+  const arrival = at(`#${VOX_LIVE_TEST_ANCHOR}`);
+  assert.equal(focusAnchor(arrival, VOX_LIVE_TEST_ANCHOR), true);
+  assert.deepEqual(did, ["scroll", "focus true", "/fr/compte/agents/a?x=1"]);
+  assert.equal(focusAnchor(arrival, VOX_LIVE_TEST_ANCHOR), false, "the card drawn again on the same page → it stays where the customer is");
   console.log("vox-newcomer-path: ok");
 }
 
