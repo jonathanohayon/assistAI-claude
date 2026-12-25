@@ -33,11 +33,29 @@
  *   --vm-radius-chip          preset chips
  *   --vm-radius-field         selects
  *   --vm-radius-panel         the test card
+ *   --vm-select-arrow         the lists' arrow, 10 x 5 px (a background-image value)
  *   --vm-font                 the module's font-family (`inherit` keeps the page's own, e.g. reception's Hebrew stack)
  */
 [data-voice-module] {
   /* The app's `focus-visible:focus-ring` utility reads --focus-ring-color: the module's ring feeds it. */
   --focus-ring-color: var(--vm-ring);
+}
+
+/* The lists are drawn here, not by the browser: Safari's own list ignores min-height and showed them 20 px high. 44 px
+ * comes from min-h-11; 16 px text, because an iPhone zooms the page in on a field with smaller text. The arrow is
+ * the theme's. */
+[data-voice-module] .vm-select {
+  appearance: none;
+  font-size: 1rem;
+  padding-inline-end: 2.25rem;
+  text-overflow: ellipsis;
+  background-image: var(--vm-select-arrow);
+  background-repeat: no-repeat;
+  background-size: 10px 5px;
+  background-position: right 14px center;
+}
+[data-voice-module] .vm-select:dir(rtl) {
+  background-position: left 14px center;
 }
 
 /* Q1: « Tamara parle »: the pill's three bars move (heights set in TestCard; the motion only scales them). */

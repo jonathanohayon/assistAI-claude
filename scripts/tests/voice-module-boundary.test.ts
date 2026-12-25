@@ -244,4 +244,17 @@ for (const [planted, hit] of [
 assert.deepEqual(viewportBreakpoints('className="@sm:grid-cols-2 @md:flex-row @3xl:col-span-1 @min-[30rem]:p-6 max-w-72 min-w-0"'), [], "container variants and max-w / min-w utilities are not breakpoints");
 console.log(`✓ no screen-width breakpoint in ${colourScan.files.length} module files (${containerUses.length} container variants); 5 planted in a nested file each reported`);
 
+// The lists: Safari's own drawing ignores min-height (20 px high), and an iPhone zooms in on text under 16 px.
+{
+  const rule = cssRules(readFileSync(join(REPO_ROOT, MODULE_DIR, "voice-module.css"), "utf8")).filter((r) => r.selectors.includes("[data-voice-module] .vm-select"));
+  assert.equal(rule.length, 1, "one rule draws the lists");
+  assert.match(rule[0].body, /(^|[;\s])appearance:\s*none/, "drawn here, not by the browser");
+  assert.match(rule[0].body, /font-size:\s*1rem/, "16 px text");
+  const lists = [...colourScan.text].flatMap(([f, src]) => (/<select\s/.test(src) ? [[f, src] as const] : []));
+  assert.ok(lists.length >= 3, "presence control: the module has lists");
+  for (const [f, src] of lists) assert.ok(src.includes("vm-select"), `${f}: its list has the class`);
+  assert.match(colourScan.text.get(`${MODULE_DIR}/VoiceModule.tsx`) ?? "", /`vm-select min-h-11 /, "44 px at least");
+  console.log("✓ the lists are drawn by the module: 44 px, 16 px");
+}
+
 console.log("\nvoice-module-boundary: all passed");

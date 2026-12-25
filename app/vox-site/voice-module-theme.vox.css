@@ -40,5 +40,10 @@
   --vm-radius-chip: var(--vx-radius-pill);
   --vm-radius-field: var(--vx-radius-field);
   --vm-radius-panel: var(--vx-radius-card);
+  --vm-select-arrow: conic-gradient(from 315deg at 50% 100%, var(--vx-on-surface) 90deg, transparent 0);
   --vm-font: var(--vx-font-text);
+}
+/* The two lists look like vox's other lists (.vx-select in ./vox.css): the field's border here, the filled arrow above. */
+[data-voice-site="vox"] [data-voice-module] .vm-select:not([data-vm-invalid]) {
+  border: var(--vx-border-field);
 }
