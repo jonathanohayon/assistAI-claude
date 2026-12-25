@@ -85,6 +85,7 @@ export function VoxVoiceSection({ locale, connectorId, target, view: initialView
   const [edits, setEdits] = useState<VoiceModuleEdit[]>([]);
   const [busy, setBusy] = useState(false);
   const [saves, setSaves] = useState(0);
+  const [section] = useState(() => ({}));
   // Q2 (VP): the last refused save's neutral field ids, ON their controls (the module); an edit clears its own.
   const [fieldErrors, setFieldErrors] = useState<readonly string[]>([]);
   // The agent's role, live from the editor's role select (no editor = "lead"). Lend-voice: the voice controls are
@@ -139,7 +140,7 @@ export function VoxVoiceSection({ locale, connectorId, target, view: initialView
   const line = useContext(VoiceAnswerAtBar) ? null : own;
   // Kept while the state is the same: the report below runs on a change only.
   const answer = useMemo(() => voiceAnswer(state.status, moduleProps(state)), [state, moduleProps]);
-  useReportVoiceSave({ dirty, canSave, busy, answer, saves, save });
+  useReportVoiceSave({ dirty, canSave, busy, answer, section, saves, save });
   return (
     <div className="vx-acct-voice" data-voice-style data-voice-site="vox">
       <VoiceModule

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 
 import en from "../../messages/vox/en.json";
 import fr from "../../messages/vox/fr.json";
-import { saveAnswer, type AgentAnswer, type SavePart } from "../../components/vox/save-answer";
+import { barAnswer, saveAnswer, type AgentAnswer, type SavePart } from "../../components/vox/save-answer";
 import type { VoiceAnswer } from "../../components/vox/voice-dirty";
 
 const SAVED = { kind: "saved" } as const;
@@ -51,4 +51,25 @@ assert.equal(both(agentNo("generic"), voiceNo("account.voiceStyle.errors.invalid
 // The session ended between the two: what was saved, then the way back in.
 assert.equal(both(SAVED, OUT).fr, `« Réglages » : enregistrés. « Voix et style » : pas enregistré. ${fr.Vox.account.settings.timeZone.errors.signed_out}`);
 assert.deepEqual(saveAnswer(SAVED, OUT)?.at(-1), { voice: "account.settings.timeZone.errors.signed_out", signedOut: true }, "with its link");
+
+// What the bar says after a press.
+{
+  const A = {}, B = {}, both = { agent: true, voice: true };
+  const now = (o: Partial<Parameters<typeof barAnswer>[0]>) => barAnswer({ saving: false, awaited: null, press: both, agent: SAVED, voice: { section: A, saves: 0, answer: null }, ...o });
+  // Quiet until the report that carries the answer is in.
+  assert.equal(now({ saving: true }).quiet, true);
+  assert.deepEqual([now({ awaited: { section: A, saves: 1 } }).quiet, now({ awaited: { section: A, saves: 1 } }).voiceSpeaks], [true, false]);
+  assert.equal(now({ awaited: { section: A, saves: 1 }, voice: { section: A, saves: 1, answer: FAILED } }).joint?.length, 3);
+  // The section left, or left and came back counting from 0 (its block failed to load once): never quiet for ever.
+  assert.equal(now({ awaited: { section: A, saves: 3 }, voice: null }).quiet, false, "the section left");
+  const back = now({ awaited: { section: A, saves: 3 }, voice: { section: B, saves: 0, answer: null } });
+  assert.deepEqual([back.quiet, back.agent, back.voiceSpeaks], [false, SAVED, true], "drawn again: its answers are said");
+  assert.equal(now({ awaited: { section: B, saves: 1 }, voice: { section: B, saves: 0, answer: null } }).quiet, true, "and its own saves are waited for");
+  // Only the halves this press sent: an older refusal is not said again.
+  const stale = voiceNo("account.voiceStyle.errors.stale"), voice = { section: A, saves: 1, answer: stale };
+  const settings = now({ press: { agent: true, voice: false }, voice });
+  assert.deepEqual([settings.agent, settings.joint, settings.voiceSpeaks], [SAVED, null, false], "settings alone: nothing about the voice");
+  const alone = now({ press: { agent: false, voice: true }, voice });
+  assert.deepEqual([alone.agent, alone.joint, alone.voiceSpeaks], [null, null, true], "the voice alone: nothing about the settings");
+}
 console.log("vox-save-answer: all passed");
