@@ -1,7 +1,7 @@
 "use client";
 
 // The voice cards (reception's PickerGrid, components/bricks/voice/VoiceBrick.tsx, made standalone):
-//   - « Toutes / Féminine / Masculine » filter, 2 columns, female | male interleaved per row;
+//   - « Toutes / Féminine / Masculine » filter, 2 columns (1 when two cards do not fit), female | male interleaved per row;
 //   - the featured voices first, the rest behind « Voir les N voix » (Q2, VP: N = the voices of the CURRENT filter,
 //     the toggle shows only when that filter hides some); the selected voice always shows, and expanding scrolls it
 //     into view ({ block: "nearest" }) — on that click only, never on mount (suite 91 counts the scroll writes);
@@ -318,7 +318,7 @@ export function VoiceCardsView(p: VoiceCardsViewProps) {
         aria-describedby={p.errorId}
         onKeyDown={p.onCardKeys}
         onBlur={p.onCardsBlur}
-        className="mt-3 grid grid-cols-2 gap-2"
+        className="mt-3 grid grid-cols-2 gap-2 @max-[18rem]:grid-cols-1"
         data-voice-card-group
       >
         {p.items.map((v) => {
@@ -344,7 +344,7 @@ export function VoiceCardsView(p: VoiceCardsViewProps) {
                 disabled={p.disabled}
                 onClick={() => p.onPick(v.id)}
                 onFocus={() => p.onCardFocus?.(v.id)}
-                className={`flex min-h-12 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-[var(--vm-radius-card)] py-2 ps-3 text-start disabled:cursor-not-allowed ${
+                className={`flex min-h-12 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-[var(--vm-radius-card)] py-2 ps-3 text-start @max-xs:gap-1 @max-xs:ps-2 @max-xs:pe-0 disabled:cursor-not-allowed ${
                   v.sampleUrl ? "pe-1" : "pe-3"
                 } ${FOCUS}`}
               >

@@ -8,6 +8,7 @@
 import { useTranslations } from "next-intl";
 
 import { Button } from "./Button";
+import { listenOne } from "./listen-one";
 import { voxListenLabel, voxVoiceSlug } from "./voice-label";
 import type { VoxVoiceOption } from "./voices";
 
@@ -21,7 +22,7 @@ export function ListenButton({ voice }: { voice: Pick<VoxVoiceOption, "slug" | "
       size="sm"
       aria-label={voxListenLabel(t, voice)}
       onClick={() => {
-        void new Audio(url).play().catch(() => undefined);
+        listenOne(url);
       }}
       data-listen={voxVoiceSlug(voice)}
     >
