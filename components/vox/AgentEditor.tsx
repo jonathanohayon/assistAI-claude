@@ -27,7 +27,7 @@
 // the last test, the documentation links and the calls. The dot pulses only for an online
 // agent with a success (connectorSuccessSeen: a passed test or a reached call);
 // online with no signal yet, it stays still and says « Pas encore testé ».
-import { Fragment, useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -63,8 +63,7 @@ import { testStateMessage } from "./test-result";
 import { ListenButton } from "./ListenButton";
 import { fillSampleAgent, isSampleAgentUrl } from "./sample-agent";
 import { VoicePicker } from "./VoicePicker";
-import { saveAnswer } from "./save-answer";
-import { VoiceAgentRole, VoiceAnswerAtBar, VoiceSaveReport, type VoiceSaveHandle } from "./voice-dirty";
+import { VoiceAgentRole, VoiceSaveReport, type VoiceSaveHandle } from "./voice-dirty";
 import { voxVoiceCurrent, voxVoiceLabel } from "./voice-label";
 import { AddressHelp } from "./AddressHelp";
 import { SignInAgain } from "./SignInAgain";
@@ -260,30 +259,12 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
   const ports = allowedPorts ? t("account.wizard.details.ports", { first: String(allowedPorts[0]), second: String(allowedPorts[1] ?? allowedPorts[0]) }) : "";
   const unsaved = e.dirty || voiceDirty;
   const canSave = (e.dirty || (canWrite && !!voice?.canSave)) && !busy;
-  // One press, up to two answers: nothing is said until both are in, then one message (a screen reader hears it once).
-  // The voice's answer comes back through its report, a render later than its save ends: `awaited` is the save whose
-  // report must be in, or each half would be read alone first.
-  const [saving, setSaving] = useState(false);
-  const [awaited, setAwaited] = useState(0);
-  const quiet = saving || (voice !== null && voice.saves < awaited);
-  const joint = saveAnswer(e.statusAt === "save" ? e.status : null, canWrite ? (voice?.answer ?? null) : null);
   const saveAll = async () => {
-    if (!canSave || saving) return;
-    setSaving(true);
-    try {
-      await saveBoth();
-    } finally {
-      setSaving(false);
-    }
-  };
-  const saveBoth = async () => {
+    if (!canSave) return;
     // The agent first (its own PATCH), then the voice (its own PATCH, ifMatch): two resources, one click.
     if (e.dirty) await e.save();
     const v = latestVoice.current;
-    if (!v?.canSave) return;
-    const answer = await v.save();
-    if (answer) setAwaited(v.saves + 1);
-    if (answer?.kind === "saved") refreshRail(true);
+    if (v?.canSave && (await v.save())) refreshRail(true);
   };
   // The success check draws itself once, as it appears (none under reduced motion: DrawnCheck → drawCheck).
   const drawCheck = useRef(true);
@@ -292,21 +273,6 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
   // What a button answered, beside THAT button: on a phone the page's end is far below the switch and the secret. The
   // line is always there, empty: a screen reader announces what appears in it. The next press empties it (the store).
   const answer = (at: EditorAction) => {
-    if (at === "save" && quiet) return <p className="vx-editor__status" role="status" data-status="" />;
-    if (at === "save" && joint) {
-      return (
-        <p className="vx-editor__status vx-editor__status--error" role="status" data-status="halves">
-          {joint.map((part, i) => (
-            <Fragment key={i}>
-              {i ? " " : null}
-              {"half" in part ? t(`account.agent.halves.${part.half}`) : "retry" in part ? t("account.agent.halves.retry") : "voice" in part ? t(part.voice) : addressReason ? t(`account.wizard.details.problem.url.${addressReason}`, { ports }) : t(`account.agent.${statusKey(e.status)}`)}
-              {"agent" in part ? <AddressHelp locale={locale} reason={addressReason} /> : null}
-              <SignInAgain locale={locale} refused={"agent" in part ? part.agent : "voice" in part && part.signedOut ? "signed_out" : null} />
-            </Fragment>
-          ))}
-        </p>
-      );
-    }
     const here = e.statusAt === at ? e.status : null;
     const key = statusKey(here);
     return (
@@ -598,9 +564,7 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
         </Panel>
 
         {/* The role select's draft: « Voix et style » follows it live (lend-voice hides the voice controls). */}
-        <VoiceAnswerAtBar.Provider value={quiet || joint !== null}>
-          <VoiceAgentRole.Provider value={e.draft.mode}>{voiceStyle ?? null}</VoiceAgentRole.Provider>
-        </VoiceAnswerAtBar.Provider>
+        <VoiceAgentRole.Provider value={e.draft.mode}>{voiceStyle ?? null}</VoiceAgentRole.Provider>
 
         {/* The ONE save bar (VP 16/12): the agent's settings AND « Voix et style ». */}
         {canWrite ? (

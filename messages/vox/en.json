@@ -1017,13 +1017,6 @@
         "save": "Save settings",
         "saving": "Saving…",
         "saved": "Settings saved.",
-        "halves": {
-          "settingsSaved": "\"Settings\": saved.",
-          "settingsNot": "\"Settings\": not saved.",
-          "voiceSaved": "\"Voice and style\": saved.",
-          "voiceNot": "\"Voice and style\": not saved.",
-          "retry": "Try again in a moment."
-        },
         "refused": {
           "signed_out": "Your session has expired. Sign in again, then retry.",
           "account_changed": "Another account is open in this browser. Sign in again with the first one, then retry.",
