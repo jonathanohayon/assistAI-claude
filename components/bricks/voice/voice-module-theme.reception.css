@@ -38,7 +38,5 @@
   --vm-radius-chip: 9999px;
   --vm-radius-field: 0.75rem;
   --vm-radius-panel: 2rem;
-  /* a thin arrow, as the browser's own */
-  --vm-select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 5' fill='none' stroke='%2318181b' stroke-width='1.2'%3E%3Cpath d='M.5.5 5 4.4 9.5.5'/%3E%3C/svg%3E");
   --vm-font: inherit; /* the page's own stack (globals.css switches it for Hebrew) */
 }
