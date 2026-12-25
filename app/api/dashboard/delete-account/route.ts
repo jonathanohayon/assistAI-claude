@@ -4,7 +4,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { signOut } from "@/auth";
 import { requireSession } from "@/lib/api/auth-guards";
 import { parseJsonBody } from "@/lib/api/request-parsing";
-import { accountChangedRefusal } from "@/lib/connectors/route-gate";
 import { db } from "@/lib/db";
 import { users } from "@/lib/db/schema";
 import { logEvent } from "@/lib/logger";
@@ -19,16 +18,12 @@ import { fullyDeleteUser } from "@/lib/release-user";
 //
 // Sécurité :
 //   - Session auth obligatoire
-//   - x-tamara-account (when sent) must be the session's account: 409 account_changed
 //   - confirmEmail doit matcher l'email session (sinon refus)
 //   - Admin ne peut pas se self-delete via ce endpoint (would lock out
 //     l'instance — passer par l'autre admin si plusieurs)
 export async function POST(req: NextRequest) {
   const guard = await requireSession(req);
   if (!guard.ok) return guard.response;
-  // A page opened with another account: refused before anything is read (lib/connectors/expected-account.ts).
-  const changed = accountChangedRefusal(req, guard.userId);
-  if (changed) return changed;
 
   const parsed = await parseJsonBody<{ confirmEmail?: string }>(req);
   if (!parsed.ok) return parsed.response;

@@ -2,7 +2,6 @@ import { and, eq } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
 
 import { requireSession } from "@/lib/api/auth-guards";
-import { accountChangedRefusal } from "@/lib/connectors/route-gate";
 import { db } from "@/lib/db";
 import { users } from "@/lib/db/schema";
 import { displayTimeZone, parseTimeZoneSettingsBody } from "@/lib/display-timezone";
@@ -24,8 +23,7 @@ import { upcomingAgentBookings } from "@/lib/upcoming-bookings";
 //                                        (an absent key too: nothing written)
 //   both: 401 (no session) | 403 { error: "email_unverified" } (PATCH,
 //   requireSession's verified gate) | 403 { error: "time_zone_not_editable" }
-//   (a LEADS account; nothing written). PATCH: 409 { error: "account_changed" }
-//   for a page opened with another account (x-tamara-account; no header = no check).
+//   (a LEADS account; nothing written).
 // `timeZone` = the stored value (null = none), `effective` = displayTimeZone()
 // (the stored zone, else the site default: vox = Europe/Paris, reception =
 // Asia/Jerusalem).
@@ -62,9 +60,6 @@ export async function GET(req: NextRequest) {
 export async function PATCH(req: NextRequest) {
   const guard = await requireSession(req);
   if (!guard.ok) return guard.response;
-  // A page opened with another account: refused before anything is read (lib/connectors/expected-account.ts).
-  const changed = accountChangedRefusal(req, guard.userId);
-  if (changed) return changed;
   const row = await loadOwnRow(guard.userId);
   if (!row) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   if (!isEditable(row.site)) return NOT_EDITABLE();

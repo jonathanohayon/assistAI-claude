@@ -10,7 +10,6 @@ import { currentPasswordGuardDeps } from "@/lib/auth/current-password-guard-deps
 import { passwordFingerprint, rotationProof } from "@/lib/auth/password-fingerprint";
 import { checkNewPassword } from "@/lib/auth/password-rules";
 import { ROTATION_FIELD } from "@/lib/auth/session-jwt";
-import { accountChangedRefusal } from "@/lib/connectors/route-gate";
 import { db } from "@/lib/db";
 import { users } from "@/lib/db/schema";
 import { logEvent } from "@/lib/logger";
@@ -30,8 +29,7 @@ import { logEvent } from "@/lib/logger";
 // Errors: 401 unauthorized · 400 too_short · 403 current_password_required /
 // current_password_invalid · 429 too_many_attempts · 503 unavailable (the
 // guess limiter could not answer: no compare, nothing written) · 409 conflict
-// (the password changed during the request) · 409 account_changed (the page was
-// opened with another account, x-tamara-account; no header = no check).
+// (the password changed during the request).
 //
 // Guesses at the current password: 10 per 15 min per account, counted in the
 // database (lib/auth/current-password-guard.ts), so the limit holds across
@@ -39,9 +37,6 @@ import { logEvent } from "@/lib/logger";
 export async function POST(req: NextRequest) {
   const guard = await requireSession(req);
   if (!guard.ok) return guard.response;
-  // A page opened with another account: refused before anything is read (lib/connectors/expected-account.ts).
-  const changed = accountChangedRefusal(req, guard.userId);
-  if (changed) return changed;
 
   const parsed = await parseJsonBody<{ password?: string; currentPassword?: string }>(req);
   if (!parsed.ok) return parsed.response;

@@ -1,5 +1,4 @@
-// The account a page was opened with, sent with every agent write it makes (x-tamara-account), and checked by the settings
-// writes too (password, time zone, account deletion). A second tab may have
+// The account a page was opened with, sent with every agent write it makes (x-tamara-account). A second tab may have
 // signed in to another account since: the write is refused, never made there. A guard against a MISTAKE, not a security
 // check: the session alone decides who may write, and to which account. Compared with the account WRITTEN TO (an
 // admin's ?asUserId sends the viewed account's id). No header (reception, a page opened before) = no check.

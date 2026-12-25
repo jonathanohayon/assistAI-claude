@@ -20,8 +20,6 @@
 //    answer (the same as with the guard bypassed) and the write happens.
 // 4. A vox tenant still saves its time zone (PATCH /api/account/time-zone,
 //    what the vox settings page calls instead of account PUT).
-// 5. / 6. A page opened with another account: the agent writes, then the settings
-//    writes (password, time zone, account deletion) → 409, nothing done.
 // Test data the suite PROVOKES (declared): every account / config / number is
 // seeded by SQL; products/notify and products/trial rows are DELETEd between
 // the guarded and the bypassed run of the same request (a create is not
@@ -371,57 +369,6 @@ async function main() {
     setEnv("CONNECTORS_WRITE", undefined);
     setEnv("CONNECTOR_NUMBERS", undefined);
     console.log("ok: an agent write from another account's page → 409, nothing done; same account, no header, admin view: as before");
-  }
-
-  // ── 6. The settings writes, the same check: password, time zone, account deletion ──
-  {
-    const H = "x-tamara-account";
-    const { default: bcrypt } = await import("bcryptjs");
-    const [ONE, TWO, THREE] = [id(0x7b11), id(0x7b12), id(0x7b13)];
-    const mailOf = (u: string) => `${u.slice(-4)}@sitepending.example.com`;
-    for (const [i, u] of [ONE, TWO, THREE].entries()) {
-      await db.execute(sql`INSERT INTO users (id, email, password_hash, role, subscription_plan, subscription_status, email_verified, site)
-        VALUES (${u}, ${mailOf(u)}, ${await bcrypt.hash("Mock-old-password-1", 4)}, 'user', 'premium', 'active', true, ${i === 2 ? "reception" : "vox"})`);
-    }
-    // Each request is complete and right for the signed-in account: only the page's account refuses it.
-    const settings = (u: string): Case[] => [
-      { path: "dashboard/set-password", method: "POST", handler: setPassword, body: { password: "Mock-new-password-2", currentPassword: "Mock-old-password-1" } },
-      { path: "account/time-zone", method: "PATCH", handler: timeZone, body: { timeZone: "America/New_York" } },
-      { path: "dashboard/delete-account", method: "POST", handler: deleteAccount, body: { confirmEmail: mailOf(u) } },
-    ];
-    const setPassword = (await mod("dashboard/set-password")).POST;
-    const timeZone = (await mod("account/time-zone")).PATCH;
-    const deleteAccount = (await mod("dashboard/delete-account")).POST;
-    for (const c of settings(ONE)) {
-      const nothing = async (what: string, status: number, extra: Record<string, string>) => {
-        g.__sitePendingEffects = [];
-        const before = await allTables();
-        const a = await send(c, "", extra);
-        assert.equal(a.status, status, `${keyOf(c)}: ${what} → ${status}, got ${a.status} ${a.text.slice(0, 120)}`);
-        assert.deepEqual(effects(), [], `${keyOf(c)}: ${what}: no external effect`);
-        assert.deepEqual(changed(before, await allTables()), [], `${keyOf(c)}: ${what}: no table changed`);
-        return a;
-      };
-      as(ONE);
-      for (const other of [TWO, ""]) assert.equal((await nothing("another account's page", 409, { [H]: other })).text, '{"error":"account_changed"}');
-      g.__campgateSession = null;
-      await nothing("signed out", 401, { [H]: ONE });
-    }
-    let signedOut = 0;
-    const o = globalThis as { __campgateSignOut?: () => void };
-    o.__campgateSignOut = () => void signedOut++;
-    // The same account's page, and a page that sends no header (reception's, an older tab): done, as before.
-    for (const [u, extra] of [[ONE, { [H]: ONE }], [TWO, {}], [THREE, {}]] as [string, Record<string, string>][]) {
-      as(u);
-      for (const c of settings(u)) {
-        const a = await send(c, "", extra);
-        assert.equal(a.status, 200, `${keyOf(c)}: done, got ${a.status} ${a.text.slice(0, 120)}`);
-      }
-      assert.equal((await rows(sql`SELECT count(*)::int AS n FROM users WHERE id = ${u}`))[0].n, 0, "deleted, by its own request");
-    }
-    assert.equal(signedOut, 3, "each deletion signs out");
-    delete o.__campgateSignOut;
-    console.log("ok: a settings write from another account's page → 409, nothing done; same account, no header: as before");
   }
 
   assert.ok(background > 0, "the background work was seen (else nothing was awaited)");

@@ -9,10 +9,7 @@ export const handlers = {};
 export async function signIn(): Promise<never> {
   throw new Error("signIn is not available in tests");
 }
-// A test that signs out on purpose gives its handler (globalThis.__campgateSignOut); without one it stays an error.
-const o = globalThis as { __campgateSignOut?: () => void };
-export async function signOut(): Promise<void> {
-  if (o.__campgateSignOut) return o.__campgateSignOut();
+export async function signOut(): Promise<never> {
   throw new Error("signOut is not available in tests");
 }
 // Auth.js's server-side session update: hands the payload to the test's
