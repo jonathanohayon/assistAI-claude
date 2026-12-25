@@ -50,6 +50,7 @@ import path from "node:path";
 
 import { createElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { voxTestCardTitle } from "../../components/vox/test-card-title";
 
 // "react" as AgentTester sees it (the hook driver), as in vox-landing-j3.
 const DRIVER = path.join(__dirname, "lib", "react-hook-driver.ts");
@@ -311,7 +312,7 @@ async function main() {
     // #669: + the voice row's prop, only under the server-read `voiceTry` (vox-claims C7 pins how it is read)
     assert.match(
       page,
-      /<AgentTester\s+locale=\{locale\}\s+sampleAgent=\{VOX_SAMPLE_AGENT_LIVE\}\s+demo=\{tryDemo\(published, locale\)\}\s+voiceWay=\{micTest \? \{ signupHref: signUpPath\("vox", locale\), micLabel: t\("account\.voiceStyle\.mic\.idle"\) \} : undefined\}\s+voiceTry=\{voiceTry \? \{ signupHref: signUpPath\("vox", locale\) \} : undefined\}\s+\/>/,
+      /<AgentTester\s+locale=\{locale\}\s+sampleAgent=\{VOX_SAMPLE_AGENT_LIVE\}\s+demo=\{tryDemo\(published, locale\)\}\s+voiceWay=\{micTest \? \{ signupHref: signUpPath\("vox", locale\), micLabel: voxTestCardTitle\(locale\) \} : undefined\}\s+voiceTry=\{voiceTry \? \{ signupHref: signUpPath\("vox", locale\) \} : undefined\}\s+\/>/,
       "the page passes the code constant + the published demo + (mic test on) the sign-up page and the mic button's real label + (voice try on) the voice row",
     );
     for (const l of VOX_LOCALES) {
@@ -630,15 +631,15 @@ async function main() {
     type TesterState = Parameters<typeof AgentTesterView>[0]["state"];
     const CALL_WORD = /\bappel|\bcall/i;
     const TRUE = {
-      fr: { start: "Tester l'agent", status: "Une question écrite part vers l'agent ; vous lisez ici s'il répond, et en combien de temps.", mic: "Tester au micro" },
-      en: { start: "Test the agent", status: "A written question goes to the agent; you read here whether it answers, and how fast.", mic: "Test with your microphone" },
+      fr: { start: "Tester l'agent", status: "Une question écrite part vers l'agent ; vous lisez ici s'il répond, et en combien de temps.", mic: "Tester en direct" },
+      en: { start: "Test the agent", status: "A written question goes to the agent; you read here whether it answers, and how fast.", mic: "Test it live" },
     } as const;
     /** The bars of a rendered card: present only in flight. */
     const barsCount = (html: string) => (html.match(/class="vx-bars vx-try__bars"/g) ?? []).length;
     const barsWrong = (html: string, state: TesterState) => (state === "running" ? barsCount(html) !== 1 : barsCount(html) !== 0);
     for (const l of VOX_LOCALES) {
       const V = VOX_MESSAGES[l].Vox;
-      const micLabel = V.account.voiceStyle.mic.idle;
+      const micLabel = voxTestCardTitle(l);
       assert.equal(micLabel, TRUE[l].mic, `${l}: the mic button's real label (account messages)`);
       assert.equal(V.tryAgent.start, TRUE[l].start, `${l}: the button`);
       assert.equal(V.tryAgent.status, TRUE[l].status, `${l}: the status line says what happens`);
@@ -731,7 +732,7 @@ async function main() {
       assert.ok(textOf(renderPublic(l, h(AgentTesterView, { locale: l, url: "", state: failed, onUrl() {}, onSubmit() {}, sampleAgent: true, choice: "sample", onChoice() {} }))).includes(VOX_MESSAGES[l].Vox.testResult.timeout), `${l}: a failure keeps the shared sentence`);
       assert.equal(signUpPath("vox", l), `/${l}/inscription`, `${l}: the sign-up page`);
       const hearText = dec((renderPublic(l, h(AgentTesterView, { locale: l, url: "", state: null, onUrl() {}, onSubmit() {}, voiceWay })).match(/data-vx-try-hear="">([\s\S]*?)<\/p>/)![1]).replace(/<[^>]+>/g, ""));
-      assert.equal(hearText.trim(), l === "fr" ? "Pour l'entendre : créez un compte, puis «\u00a0Tester au micro\u00a0»." : 'To hear it: create an account, then "Test with your microphone".', `${l}: the mic line`);
+      assert.equal(hearText.trim(), l === "fr" ? "Pour l'entendre : créez un compte, puis «\u00a0Tester en direct\u00a0»." : 'To hear it: create an account, then "Test it live".', `${l}: the mic line`);
       // the landing: the page passes the way (the sign-up page + the label)
       const main = (await landing(l, true)).split("<main")[1];
       assert.match(main, new RegExp(`data-vx-try-hear=""[^>]*>[^<]*<a href="/${l}/inscription">`), `${l}: the landing's mic line links the sign-up page`);
