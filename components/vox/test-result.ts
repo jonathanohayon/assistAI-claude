@@ -100,11 +100,6 @@ export function testOutcomeId(o: TestOutcome): string {
 // A failed reason goes through testResultKey above (one mapping); a refusal
 // is a calm sentence, never its code; a 404 hides the block.
 
-/** The agent's own address or answer failed; never a refusal of ours (session, rate limit) nor an unreadable reply. */
-export function agentItselfFailed(state: TestState): boolean {
-  return state !== null && typeof state === "object" && state.kind === "failed" && (PUBLIC_TEST_REASONS as readonly string[]).includes(state.reason);
-}
-
 /** The reasons the public route can answer (no stored agent there: no no_agent_url). */
 export const PUBLIC_TEST_REASONS = ["blocked_address", "timeout", "http_status", "bad_shape", "too_large", "network"] as const satisfies readonly FailedReason[];
 export type PublicTestReason = (typeof PUBLIC_TEST_REASONS)[number];

@@ -60,7 +60,7 @@ import { Card, LabelTip, Panel, PanelRow } from "./Panel";
 import { useVoxRailRefresh } from "./rail-refresh";
 import { voxAgentHref, voxHref, voxResumeHref } from "./routes";
 import { SecretField } from "./SecretField";
-import { agentItselfFailed, testStateMessage } from "./test-result";
+import { testStateMessage } from "./test-result";
 import { AddressHelp } from "./AddressHelp";
 import { SignInAgain } from "./SignInAgain";
 import { useToast } from "./Toast";
@@ -317,8 +317,8 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, unfinis
               <AgentChoice value={choice} onChange={choose} disabled={locked} labelledBy={`${ids}-choice-label`} />
               {demo && urlErr ? (
                 <p className="vx-field__error">
-                  {/* The customer typed no address: nothing for them to check. */}
-                  {t("account.wizard.details.problem.url.demo")}
+                  {urlErr}
+                  <AddressHelp locale={locale} reason={urlReason} />
                 </p>
               ) : null}
             </PanelRow>
@@ -445,8 +445,6 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, unfinis
   };
 
   const testLine = () => {
-    // The demo's own address or answer failed: never « votre agent… vérifiez ». A refusal (session, limit) keeps its sentence.
-    if (demo && agentItselfFailed(w.test)) return t("account.wizard.details.problem.url.demo");
     const m = testStateMessage(w.test, locale);
     return m === null ? "" : t(m.key, m.values);
   };

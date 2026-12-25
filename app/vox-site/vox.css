@@ -3205,10 +3205,6 @@
     align-items: center;
     gap: 8px 14px;
   }
-  /* an answer under its button: clear of the button's focus ring */
-  .vx-editor__line + .vx-editor__status:not(:empty) {
-    margin-block-start: var(--vx-space-2);
-  }
   .vx-editor__value {
     display: inline-flex;
     flex-wrap: wrap;
