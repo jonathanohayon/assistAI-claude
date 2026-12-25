@@ -88,3 +88,6 @@ export function safeVoxCallback(raw: unknown, fallback: string): string {
   }
   return raw;
 }
+
+/** /connexion?switch=1 (./SignInAgain.tsx): the form shows even to a signed-in person; signing in replaces the open session. */
+export const SWITCH_ACCOUNT_PARAM = "switch";

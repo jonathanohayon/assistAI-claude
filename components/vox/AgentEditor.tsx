@@ -27,7 +27,7 @@
 // the last test, the documentation links and the calls. The dot pulses only for an online
 // agent with a success (connectorSuccessSeen: a passed test or a reached call);
 // online with no signal yet, it stays still and says « Pas encore testé ».
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -41,6 +41,7 @@ import { formatPhone } from "@/lib/format-phone";
 
 import { voxDeleteNumberKept, voxSetupLineOf, type VoxAgent } from "./agents";
 import { useLeaveWarning } from "./leave-warning";
+import { LeaveGuard } from "./LeaveGuard";
 import { Button, TextLink } from "./Button";
 import { AgentAvatar } from "./AgentAvatar";
 import { AvatarPicker } from "./AvatarPicker";
@@ -63,6 +64,7 @@ import { fillSampleAgent, isSampleAgentUrl } from "./sample-agent";
 import { VoicePicker } from "./VoicePicker";
 import { VoiceAgentRole, VoiceSaveReport, type VoiceSaveHandle } from "./voice-dirty";
 import { voxVoiceCurrent, voxVoiceLabel } from "./voice-label";
+import { SignInAgain } from "./SignInAgain";
 import { voxCurrentOutsideList, voxPickableVoices, type VoxVoiceChoice } from "./voices";
 import { useToast } from "./Toast";
 import { voxDate } from "./vox-date";
@@ -110,6 +112,8 @@ export type AgentEditorProps = {
   callsPausedKey?: string | null;
   /** A trial's one number: deleting this agent uses it up for good (the delete dialog says so). */
   trialNumber?: boolean;
+  /** The account this page was rendered for (lib/connectors/expected-account.ts): its writes are refused under another one. */
+  accountId?: string | null;
 };
 
 /** The anchor of the last-test card (the header's « Lancer le test » points at its « Tester »). */
@@ -159,7 +163,7 @@ function statusKey(s: EditorStatus): string | null {
   return s.kind === "saved" ? "saved" : `refused.${s.refused}`;
 }
 
-export function AgentEditor({ locale, timeZone, agent, write, lastCallText, lastTestText, savedUrl, voiceChoice, voiceStyle, engineInVoiceStyle = false, tips, micOn = false, docLinks = [], numbersOpen = false, numberChoice, sampleAgent = false, callsPausedKey = null, trialNumber = false }: AgentEditorProps) {
+export function AgentEditor({ locale, timeZone, agent, write, lastCallText, lastTestText, savedUrl, voiceChoice, voiceStyle, engineInVoiceStyle = false, tips, micOn = false, docLinks = [], numbersOpen = false, numberChoice, sampleAgent = false, callsPausedKey = null, trialNumber = false, accountId = null }: AgentEditorProps) {
   const t = useTranslations("Vox");
   const router = useRouter();
   const toast = useToast();
@@ -176,21 +180,30 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
   // is named in one line, and no radio is checked (saving without a pick sends nothing).
   const currentVoice = voiceChoice?.current && voices.some((v) => v.slug === voiceChoice.current) ? voiceChoice.current : "";
   const outside = voxCurrentOutsideList(voiceChoice);
+  const converted = useRef(false);
   const e = useConnectorEditor({
     connector: agent,
     writable: canWrite,
     saved: { url: savedUrl ?? "", voiceId: currentVoice },
     // The legacy card became a real row: the address bar follows, the page stays (and its one-time secret with it).
-    onConverted: (id) => window.history.replaceState(null, "", voxAgentHref(locale, id)),
+    onConverted: (id) => {
+      converted.current = true;
+      window.history.replaceState(null, "", voxAgentHref(locale, id));
+    },
     onDeleted: (kept) => {
       toast("success", t(kept === false ? "account.agents.deletedReleased" : "account.agents.deleted", { name }));
       router.push(voxHref(locale, "agents"));
     },
-    onChanged: refreshRail,
+    onChanged: () => {
+      // The page too (true): Back must not bring its old values. What is typed here stays: the store keeps it. Not after
+      // the legacy card's conversion: its new address would remount the page.
+      refreshRail(!converted.current);
+    },
+    accountId,
   });
   const c = e.connector;
   // The browser's own leave warning while THIS panel has unsaved changes (the voice section registers its own).
-  useLeaveWarning(canWrite && e.dirty);
+  useLeaveWarning(canWrite && (e.dirty || e.busy));
   const st = statusKey(e.status);
   // Task C: the marker follows the STORED address (the page's savedUrl, then each save's), never the draft.
   const sample = isSampleAgentUrl(e.base.url);
@@ -226,7 +239,13 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
   const dot = useRef<HTMLElement>(null);
   useEffect(() => (pulse && dot.current ? dotPulse(window, dot.current) : undefined), [pulse]);
   // « Voix et style » reports its unsaved state and its save(): the ONE bar below saves the agent AND the voice.
-  const [voice, setVoice] = useState<VoiceSaveHandle | null>(null);
+  const [voice, setVoiceState] = useState<VoiceSaveHandle | null>(null);
+  // The section's LATEST handle: the voice may be edited while the agent's own save runs, and that edit is saved too.
+  const latestVoice = useRef<VoiceSaveHandle | null>(null);
+  const setVoice = useCallback((v: VoiceSaveHandle | null) => {
+    latestVoice.current = v;
+    setVoiceState(v);
+  }, []);
   const voiceDirty = canWrite && !!voice?.dirty;
   const [pickingAvatar, setPickingAvatar] = useState(false);
   const busy = e.busy || !!voice?.busy;
@@ -236,7 +255,8 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
     if (!canSave) return;
     // The agent first (its own PATCH), then the voice (its own PATCH, ifMatch): two resources, one click.
     if (e.dirty) await e.save();
-    if (voice?.canSave) await voice.save();
+    const v = latestVoice.current;
+    if (v?.canSave && (await v.save())) refreshRail(true);
   };
   // The success check draws itself once, as it appears (none under reduced motion: DrawnCheck → drawCheck).
   const drawCheck = useRef(true);
@@ -538,6 +558,7 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
         ) : null}
         <p className={e.status?.kind === "refused" ? "vx-editor__status vx-editor__status--error" : "vx-editor__status"} role="status" data-status={st ?? ""}>
           {st ? t(`account.agent.${st}`) : ""}
+          <SignInAgain locale={locale} refused={e.status?.kind === "refused" ? e.status.refused : null} />
         </p>
 
         {/* The last test: « Dernier test réussi » only with a stored pass (its check draws itself once). */}
@@ -558,6 +579,7 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
           {/* Same tone as the wizard (#526 captures): a failed test reads in the error colour. */}
           <p className={testFailed ? "vx-editor__status vx-editor__status--error" : "vx-editor__status"} role="status" data-test-failed={testFailed ? "true" : "false"} data-test={e.test === null ? "" : typeof e.test === "string" ? e.test : e.test.kind}>
             {testLine()}
+            <SignInAgain locale={locale} refused={e.test !== null && typeof e.test === "object" && e.test.kind === "refused" ? e.test.refused : null} />
           </p>
         </Card>
 
@@ -606,6 +628,7 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
         {canWrite ? (
           <>
             <AvatarPicker open={pickingAvatar} name={name} value={e.draft.avatar} onChoose={e.setAvatar} onClose={() => setPickingAvatar(false)} />
+            <LeaveGuard active={unsaved || busy} />
             <Dialog
               open={e.confirmingRegenerate}
               onClose={e.cancelRegenerate}

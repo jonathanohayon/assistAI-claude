@@ -400,7 +400,7 @@ async function main() {
     // Documentation apart, at the bottom: its own list after the destinations' list, before the account block.
     assert.match(html, /<\/ul><ul class="vx-app__list vx-app__list--end"><li data-docs="true"><a class="vx-app__item" href="\/[a-z]+\/aide">/, `${l}: Documentation apart, never current`);
     assert.ok(html.indexOf("vx-app__list--end") < html.indexOf('class="vx-app__account"'), `${l}: Documentation above the account block`);
-    assert.match(html, /<form class="vx-app__out-form" action="[^"]+"><button type="submit" class="vx-app__out">/, `${l}: the sign-out form`);
+    assert.match(html, /<form class="vx-app__out-form" action="[^"]+"><button type="submit" class="vx-app__out" data-leaves-page="">/, `${l}: the sign-out form`);
     assert.match(html, /<button type="button" class="vx-app__menu" aria-haspopup="dialog" aria-expanded="false">/, `${l}: the menu button`);
     assert.match(html, /<dialog class="vx-app__drawer" aria-labelledby="[^"]+">/, `${l}: the drawer is a labelled native <dialog>`);
     assert.deepEqual(shellProblems(shellHtml(l, p, { section: null, agentId: null, icons: false }), false), [], `${l}: no place → no aria-current`);

@@ -69,7 +69,7 @@ async function main() {
     lastTestAt: null,
     lastTestOk: null,
   };
-  const save = async () => {};
+  const save = async () => true;
   const voice = (o: Partial<VoiceSaveHandle>): VoiceSaveHandle => ({ dirty: false, canSave: false, busy: false, save, ...o });
   // The section as the editor sees it: only its report (the module itself is the module agents').
   const Section = ({ handle }: { handle: VoiceSaveHandle }) => {
