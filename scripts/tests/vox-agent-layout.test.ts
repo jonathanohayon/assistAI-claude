@@ -313,9 +313,12 @@ const attr = (html: string, name: string) => new RegExp(`${name}="([^"]*)"`).exe
   }
   for (const l of VOX_LOCALES) {
     const own = at(M(l), "account.agent.way.unreachable");
-    const demo = at(M(l), "account.agent.way.unreachableDemo");
+    const demo = at(M(l), "account.agent.way.unreachableDemo").replace(/<[^>]+>/g, "");
     const says = (savedUrl: string) => ((h2) => [h2.includes(own), h2.includes(demo)])(text(head(editor(l, SEEDS.unreachable, { savedUrl }))));
     assert.deepEqual(says(SAMPLE_AGENT_URL), [false, true], `${l}: the demo unreachable: nothing of the customer's to check`);
+    const line = head(editor(l, SEEDS.unreachable, { savedUrl: SAMPLE_AGENT_URL }));
+    assert.equal(line.split("data-agent-run-test").length - 1, 1, `${l}: one way to the test`);
+    assert.ok(!text(line).includes(at(M(l), "account.agent.rerunTest") + " " + at(M(l), "account.agent.rerunTest")), `${l}: said once`);
     assert.deepEqual(says("https://agent.example.test/tamara"), [true, false], `${l}: an own agent: its address and secret`);
   }
   // The demo's sentence: its address or its answer only, never a refusal of ours.

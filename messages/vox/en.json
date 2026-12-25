@@ -1055,7 +1055,7 @@
         "way": {
           "off": "This agent is off: turn it back on in its settings so it can answer.",
           "unreachable": "Your agent did not answer the last test or the last call. Check its address and its secret, then run the test again.",
-          "unreachableDemo": "The demo agent didn't answer the last test or call. Run the test again."
+          "unreachableDemo": "The demo agent didn't answer the last test or call. <run>Run the test again.</run>"
         },
         "callsPaused": {
           "trial": "Your trial is over: this agent no longer takes calls.",

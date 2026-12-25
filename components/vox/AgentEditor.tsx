@@ -407,8 +407,16 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
           </p>
         ) : line?.kind === "way" ? (
           <p className="vx-agent-head__line" data-agent-way={look}>
-            {/* The demo's address and secret are not the customer's to check. */}
-            {t(look === "unreachable" && sample ? "account.agent.way.unreachableDemo" : line.key)}
+            {/* The demo's address and secret are not the customer's to check: its line only sends to the test, and is that link. */}
+            {look === "unreachable" && sample
+              ? t.rich("account.agent.way.unreachableDemo", {
+                  run: (words) => (
+                    <a className="vx-lnk vx-agent-head__run" href={`#${AGENT_TEST_ANCHOR}`} data-agent-run-test="">
+                      {words}
+                    </a>
+                  ),
+                })
+              : t(line.key)}
             {agent.setupLine === "no_number" && numberChoice?.ok ? (
               <>
                 {" "}
@@ -418,7 +426,7 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
               </>
             ) : null}
             {/* VP 14/12: unreachable ends « puis relancez le test. », then the same jump as untested, to the test card. */}
-            {look === "unreachable" ? (
+            {look === "unreachable" && !sample ? (
               <>
                 {" "}
                 <a className="vx-lnk vx-agent-head__run" href={`#${AGENT_TEST_ANCHOR}`} data-agent-run-test="">
