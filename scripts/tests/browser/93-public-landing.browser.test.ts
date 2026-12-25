@@ -1788,9 +1788,7 @@ void runSuite(async () => {
     const inNote = await page.evaluate(() => performance.now());
     await waitUntil("300 ms with the pointer in the role note", () => page.evaluate((t) => performance.now() - t >= 300, inNote));
     assert.ok((await tipState(page, ROLE)).noteShown, "the pointer moved from the role « i » into its note: still open 300 ms later");
-    // Out of both: it closes by itself, timed in-page from the root's pointerleave. The delay itself (InfoTip HOVER_OUT_MS,
-    // 200 ms) is checked in scripts/tests/vox-infotip.test.ts. Here: seen closed, not at once (100 ms at least), and within
-    // HOVER_CLOSE_LIMIT_MS: a busy machine closes it a little late (measured up to 286 ms), a note that stays open fails.
+    // Out of both: closed within HOVER_OUT_MS (InfoTip, 200) + 2 frames, timed in-page from the root's pointerleave.
     await page.evaluate(() => {
       const w = window as unknown as { __roleLeftAt: number | null; __roleClosedAt: number | null };
       w.__roleLeftAt = null;
@@ -1802,18 +1800,19 @@ void runSuite(async () => {
       }).observe(b, { attributes: true, attributeFilter: ["aria-expanded"] });
     });
     await page.mouse.move(2, 2);
-    const HOVER_CLOSE_LIMIT_MS = 1500;
-    const hoverOut = await page.evaluate(async (limit) => {
+    const hoverOut = await page.evaluate(async () => {
       const w = window as unknown as { __roleLeftAt: number | null; __roleClosedAt: number | null };
       const frame = () => new Promise((r) => requestAnimationFrame(r));
       const t0 = performance.now();
       while (w.__roleLeftAt === null && performance.now() - t0 < 1000) await frame();
       if (w.__roleLeftAt === null) return { left: false, closed: false, ms: -1 };
-      while (w.__roleClosedAt === null && performance.now() - w.__roleLeftAt < limit) await frame();
+      await new Promise((r) => setTimeout(r, Math.max(0, 200 - (performance.now() - w.__roleLeftAt!))));
+      await frame();
+      await frame();
       const b = document.querySelector('[data-infotip-button="role"]')!;
       return { left: true, closed: b.getAttribute("aria-expanded") === "false", ms: w.__roleClosedAt === null ? -1 : w.__roleClosedAt - w.__roleLeftAt };
-    }, HOVER_CLOSE_LIMIT_MS);
-    assert.ok(hoverOut.left && hoverOut.closed && hoverOut.ms >= 100 && hoverOut.ms <= HOVER_CLOSE_LIMIT_MS, `the pointer leaving the role « i » AND its note closes it, not at once and within ${HOVER_CLOSE_LIMIT_MS} ms (${JSON.stringify(hoverOut)})`);
+    });
+    assert.ok(hoverOut.left && hoverOut.closed, `the pointer leaving the role « i » AND its note closes it within 200 ms + 2 frames (${JSON.stringify(hoverOut)})`);
     ok(`vox wizard 390: hover note: « i » → note keeps it open; leaving both closes it (${hoverOut.ms.toFixed(0)} ms after the leave)`);
 
     // VP 14/12: NO hover-open when the page moves UNDER a resting pointer. The pointer rests 100 px above

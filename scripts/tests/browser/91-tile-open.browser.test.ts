@@ -1467,22 +1467,13 @@ async function testCardBesideStep(page: Page, l: Locale): Promise<void> {
       if (!room) return null;
       const was = room.style.getPropertyValue("margin-inline-end");
       room.style.setProperty("margin-inline-end", "0px", "important");
-      (window as unknown as { __spanRoom?: Element }).__spanRoom = room;
       return was;
     });
     assert.ok(before !== null, "sensor: the open panel's room");
     try {
       await page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
       const planted = besideProblem(await moduleBoxes(page), rtl);
-      // Read « beside » once in CI (25/12), never reproduced in 750 plants: if it comes back, say what became of the plant.
-      const facts = planted
-        ? ""
-        : await page.evaluate(() => {
-            const was = (window as unknown as { __spanRoom?: HTMLElement }).__spanRoom;
-            const now = document.querySelector("[data-voice-module]")?.closest("[data-tile-panel]")?.parentElement;
-            return ` | same room ${was === now}, still in the page ${was?.isConnected}, its style "${was?.getAttribute("style")}", now ${now ? `${Math.round(now.getBoundingClientRect().width)} px wide, margin ${getComputedStyle(now).marginInlineEnd}` : "none"}, modules ${document.querySelectorAll("[data-voice-module]").length}`;
-          });
-      assert.ok(planted && !planted.startsWith("sensor"), `PRESENCE: without the span the card must stack (RED); read: ${planted ?? "beside"}${facts}`);
+      assert.ok(planted && !planted.startsWith("sensor"), `PRESENCE: without the span the card must stack (RED); read: ${planted ?? "beside"}`);
       ok(`${l} 1280: presence: the open panel without its span → the test card stacks (${planted})`);
     } finally {
       await page.evaluate((was) => {
