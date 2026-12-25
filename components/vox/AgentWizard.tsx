@@ -57,7 +57,7 @@ import { SAMPLE_AGENT_URL } from "./sample-agent";
 import { NumberList, NumberSummary, numberListLook } from "./NumberList";
 import { Card, LabelTip, Panel, PanelRow } from "./Panel";
 import { useVoxRailRefresh } from "./rail-refresh";
-import { voxAgentHref, voxHref } from "./routes";
+import { voxAgentHref, voxHref, voxResumeHref } from "./routes";
 import { SecretField } from "./SecretField";
 import { testStateMessage } from "./test-result";
 import { useToast } from "./Toast";
@@ -72,6 +72,8 @@ export type AgentWizardProps = {
   allowedPorts: readonly number[];
   /** An agent left before its number: straight to step 3. */
   resume: WizardResume | null;
+  /** An agent already created and left before its number (wizard-source.ts unfinishedAgent): step 1 offers to go on with it. null / absent = none. */
+  unfinished?: { id: string; name: string } | null;
   /** The vox support e-mail link (components/vox/support.ts), null while no address is set: no link. */
   /** The vox support address (VOX_SUPPORT_EMAIL, read by the server page: lib/vox-support-email.ts); null = none yet. */
   supportEmail: string | null;
@@ -135,7 +137,7 @@ function problemKey(p: DetailsProblem | null, field: DetailsProblem["field"]): s
   return p && p.field === field ? `account.wizard.details.problem.${p.field}.${p.reason}` : null;
 }
 
-export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, supportEmail, supportUrl, voiceChoice, engineChoice = false, tips, sampleAgent, contract, numberCost = null, numberRefusal = null, numberCountries = null, agentMax = DEFAULT_CONNECTOR_LIMITS.trial }: AgentWizardProps) {
+export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, unfinished = null, supportEmail, supportUrl, voiceChoice, engineChoice = false, tips, sampleAgent, contract, numberCost = null, numberRefusal = null, numberCountries = null, agentMax = DEFAULT_CONNECTOR_LIMITS.trial }: AgentWizardProps) {
   const t = useTranslations("Vox");
   const ids = useId();
   // The voices offered: the server's voiceChoice, through ONE function (components/vox/voices.ts).
@@ -155,6 +157,8 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, support
   };
   const heading = useRef<HTMLHeadingElement>(null);
   const first = useRef(true);
+  const root = useRef<HTMLDivElement>(null);
+  const created = useRef<HTMLParagraphElement>(null);
   // A resumed agent: the first proposal on arrival.
   const { propose } = w;
   useEffect(() => {
@@ -179,6 +183,21 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, support
     }
     heading.current?.focus();
   }, [w.step]);
+  // A refused step 1: to the field that is wrong (its error is its description, so it is read out), wherever the button
+  // is on the page; a refusal about no field: back to the button, under the sentence. Each refusal is a new object, so a
+  // second press goes there again.
+  const { problem } = w;
+  useEffect(() => {
+    if (!problem) return;
+    const wrong = root.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
+    const at = wrong?.getAttribute("role") === "radiogroup" ? wrong.querySelector<HTMLElement>("input") : wrong;
+    (at ?? root.current?.querySelector<HTMLElement>("[data-next]"))?.focus();
+  }, [problem]);
+  // The secret, shown once: the focus goes to its sentence, before « Copier » (the button it was on moved down).
+  const { secret } = w;
+  useEffect(() => {
+    if (secret) created.current?.focus();
+  }, [secret]);
   // Direction C: a check that appears AFTER the first paint draws itself
   // (DrawnCheck); the ones in the server HTML stay still. Child effects run
   // first, so on the first commit the checks see `settled` still off.
@@ -205,6 +224,12 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, support
     const locked = w.busy;
     return (
       <>
+        {unfinished && !w.connector ? (
+          <p className="vx-note vx-account__readonly" data-unfinished>
+            {t("account.wizard.details.unfinished", { name: unfinished.name })}{" "}
+            <TextLink href={voxResumeHref(locale, unfinished.id)}>{t("account.wizard.details.unfinishedLink")}</TextLink>
+          </p>
+        ) : null}
         {demo ? null : <p className="vx-wizard__intro">{t("account.wizard.details.intro")}</p>}
         {/* Discoverability: the no-code start page, right under the intro. The demo needs no address, so no help to create one. */}
         {demo ? null : (
@@ -320,7 +345,7 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, support
                 <LabelTip label={t("account.wizard.details.secret")} tip={tips ? <InfoTip content={tips.secret} topic="secret" /> : null} />
               }
             >
-              <p className="vx-wizard__note" data-created>
+              <p className="vx-wizard__note" data-created ref={created} tabIndex={-1}>
                 {t("account.wizard.details.created")}
               </p>
               <SecretField state="revealed" label={t("account.wizard.details.secret")} value={w.secret} labelHidden />
@@ -438,6 +463,12 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, support
     return (
       <>
         {resume ? <p className="vx-note vx-account__readonly">{t("account.wizard.number.resumed")}</p> : null}
+        {resume && resume.url && resume.url !== SAMPLE_AGENT_URL ? (
+          // The secret was shown once, at the create: never again, only a new one from the agent's page.
+          <p className="vx-note" data-secret-once>
+            {t("account.wizard.number.secretOnce")} <TextLink href={voxAgentHref(locale, resume.id)}>{t("account.wizard.number.secretOnceLink")}</TextLink>
+          </p>
+        ) : null}
         <p className="vx-wizard__intro">{t("account.wizard.number.intro")}</p>
         {!numbersOpen ? (
           <p className="vx-note vx-account__readonly" data-numbers="off">
@@ -528,7 +559,7 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, support
   };
 
   return (
-    <div className="vx-editor vx-wizard" data-step={w.step}>
+    <div className="vx-editor vx-wizard" data-step={w.step} ref={root}>
       {numberRefusal && w.step !== "number" ? (
         // Said up front on steps 1 and 2 only (VP 14/12: the early warning); step 3 says it once, inside its card.
         <p className="vx-note vx-account__readonly" data-number-refusal-intro={numberRefusal}>
