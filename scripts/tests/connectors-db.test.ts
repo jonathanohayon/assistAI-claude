@@ -323,7 +323,7 @@ async function main() {
     const own = await getOne(K(1));
     assert.equal(own.status, 200, "the owner → 200");
     const { voiceChoice: ownChoice, ...ownRest } = own.body as Record<string, unknown> & { voiceChoice?: { options?: unknown[] } };
-    assert.deepEqual(ownRest, { ...byId.get(K(1))!, url: HOOK, voiceConfig: { voiceId: "mock-voice" } }, "the list's card + url + voiceConfig as stored");
+    assert.deepEqual(ownRest, { ...byId.get(K(1))!, url: HOOK, voiceConfig: { voiceId: "mock-voice" }, secretNeverShown: false }, "the list's card + url + voiceConfig as stored (+ secretNeverShown: no event → false)");
     assert.equal(ownChoice, null, "plus voiceChoice: null for an account without an agent config");
     assert.ok(!own.text.includes(SECRET) && !/"secret"/.test(own.text) && own.body!.secretSet === true, "never the secret (secretSet only)");
     assert.ok(!own.text.includes("numberLabel"), "tenant: no numberLabel");
