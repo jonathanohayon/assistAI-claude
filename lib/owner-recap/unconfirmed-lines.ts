@@ -203,8 +203,8 @@ const LINES: Record<UnconfirmedLocale, Record<UnconfirmedLineKey, Sentences>> = 
       short: "À vérifier : une commande a été enregistrée pendant cet appel, mais nous n'avons pas pu le confirmer à la personne. Rappelez-la pour confirmer.",
     },
     ORDER_NOT_KNOWN: {
-      full: "À vérifier : une commande n'a pas pu être confirmée pendant cet appel. Vérifiez votre feuille de commandes et rappelez la personne.",
-      short: "À vérifier : une commande n'a pas pu être confirmée pendant cet appel. Vérifiez votre feuille de commandes et rappelez la personne.",
+      full: "À vérifier : une commande n'a pas pu être confirmée pendant cet appel. Vérifiez votre tableau de commandes et rappelez la personne.",
+      short: "À vérifier : une commande n'a pas pu être confirmée pendant cet appel. Vérifiez votre tableau de commandes et rappelez la personne.",
     },
     ORDER_NOT_RECORDED: {
       full: "À vérifier : une commande n'a pas pu être enregistrée pendant cet appel. Rappelez la personne.",
@@ -241,8 +241,8 @@ const LINES: Record<UnconfirmedLocale, Record<UnconfirmedLineKey, Sentences>> = 
       short: "To check: an order was recorded during this call, but we couldn't confirm it to the caller. Call them back to confirm.",
     },
     ORDER_NOT_KNOWN: {
-      full: "To check: an order could not be confirmed during this call. Check your orders sheet and call the person back.",
-      short: "To check: an order could not be confirmed during this call. Check your orders sheet and call the person back.",
+      full: "To check: an order could not be confirmed during this call. Check your orders spreadsheet and call the person back.",
+      short: "To check: an order could not be confirmed during this call. Check your orders spreadsheet and call the person back.",
     },
     ORDER_NOT_RECORDED: {
       full: "To check: an order could not be recorded during this call. Call the person back.",

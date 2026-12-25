@@ -3218,6 +3218,14 @@
   .vx-editor__status:empty {
     min-height: 0;
   }
+  /* the on / off switch's answer: under it, in the panel's head (empty: no row, no gap) */
+  .vx-panel__head > .vx-editor__status {
+    flex-basis: 100%;
+    font-family: var(--vx-font-text);
+  }
+  .vx-panel__head > .vx-editor__status:empty {
+    position: absolute;
+  }
   /* a plan limit (VP 14/12): a fact about the plan, in ink, never error red */
   .vx-editor__status--plan {
     color: var(--vx-on-surface);

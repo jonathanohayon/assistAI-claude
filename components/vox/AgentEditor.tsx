@@ -33,7 +33,7 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 
 import { deleteNumberLine } from "@/lib/connectors/delete-number-line";
-import { useConnectorEditor, type EditorStatus } from "@/lib/connectors/client/use-connector-editor";
+import { useConnectorEditor, type EditorAction, type EditorStatus } from "@/lib/connectors/client/use-connector-editor";
 import { connectorSuccessSeen } from "@/lib/connectors/state";
 import type { ConnectorMode } from "@/lib/connectors/types";
 import { CONNECTOR_NAME_MAX } from "@/lib/connectors/validate";
@@ -210,7 +210,6 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
   const c = e.connector;
   // The browser's own leave warning while THIS panel has unsaved changes (the voice section registers its own).
   useLeaveWarning(canWrite && (e.dirty || e.busy));
-  const st = statusKey(e.status);
   // Task C: the marker follows the STORED address (the page's savedUrl, then each save's), never the draft.
   const sample = isSampleAgentUrl(e.base.url);
   // Still true once their own address is saved over the demo's: that is when the secret is needed.
@@ -271,6 +270,20 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
   // The success check draws itself once, as it appears (none under reduced motion: DrawnCheck → drawCheck).
   const drawCheck = useRef(true);
   const passed = !!lastTestShown && c.lastTestOk === true;
+
+  // What a button answered, beside THAT button: on a phone the page's end is far below the switch and the secret. The
+  // line is always there, empty: a screen reader announces what appears in it. The next press empties it (the store).
+  const answer = (at: EditorAction) => {
+    const here = e.statusAt === at ? e.status : null;
+    const key = statusKey(here);
+    return (
+      <p className={here?.kind === "refused" ? "vx-editor__status vx-editor__status--error" : "vx-editor__status"} role="status" {...(at === "save" ? { "data-status": key ?? "" } : { "data-answer": at })}>
+        {addressReason && at === "save" ? t(`account.wizard.details.problem.url.${addressReason}`, { ports }) : key ? t(`account.agent.${key}`) : null}
+        <AddressHelp locale={locale} reason={at === "save" ? addressReason : null} />
+        <SignInAgain locale={locale} refused={here?.kind === "refused" ? here.refused : null} />
+      </p>
+    );
+  };
 
   const secretRow = () => {
     if (e.revealed) return <SecretField state="revealed" label={t("account.agent.secret")} value={e.revealed} labelHidden />;
@@ -410,6 +423,7 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
               />
             ) : undefined
           }
+          note={canWrite ? answer("switch") : undefined}
         >
           <PanelRow label={canWrite ? <label htmlFor={`${ids}-name`}>{t("account.agent.name")}</label> : t("account.agent.name")}>
             {canWrite ? (
@@ -477,6 +491,7 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
             label={<LabelTip label={t("account.agent.secret")} tip={tip ? <InfoTip content={tip.secret} topic="secret" /> : null} />}
           >
             {secretRow()}
+            {canWrite ? answer("secret") : null}
             {fromDemo && canWrite && c.secretSet && !e.revealed ? (
               // The demo's secret was never shown: « Défini » alone would suggest the customer holds it.
               <p className="vx-editor__sample" data-demo-secret>
@@ -566,11 +581,7 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
             ) : null}
           </div>
         ) : null}
-        <p className={e.status?.kind === "refused" ? "vx-editor__status vx-editor__status--error" : "vx-editor__status"} role="status" data-status={st ?? ""}>
-          {addressReason ? t(`account.wizard.details.problem.url.${addressReason}`, { ports }) : st ? t(`account.agent.${st}`) : ""}
-          <AddressHelp locale={locale} reason={addressReason} />
-          <SignInAgain locale={locale} refused={e.status?.kind === "refused" ? e.status.refused : null} />
-        </p>
+        {answer("save")}
 
         {/* The last test: « Dernier test réussi » only with a stored pass (its check draws itself once). */}
         <Card title={t("account.agent.lastTest")} className="vx-agent-test" id={AGENT_TEST_ANCHOR} data-agent-test="">
@@ -633,6 +644,7 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
             <button type="button" className="vx-acct-textaction vx-acct-textaction--danger" onClick={e.askDelete} disabled={e.busy} data-delete>
               {t("account.agent.delete")}
             </button>
+            {answer("delete")}
           </div>
         ) : null}
 

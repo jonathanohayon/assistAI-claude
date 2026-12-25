@@ -75,6 +75,9 @@ export function patchBodyOf(base: ConnectorDraft, d: ConnectorDraft, derived: bo
 
 export type EditorStatus = { kind: "saved" } | { kind: "refused"; refused: ConnectorRefusal | DraftProblem } | null;
 
+/** The button pressed last: its answer (`status`) shows beside it, not at the other end of the page. */
+export type EditorAction = "save" | "switch" | "secret" | "delete";
+
 export type ConnectorEditorState = {
   connector: EditableConnector;
   base: ConnectorDraft;
@@ -82,6 +85,7 @@ export type ConnectorEditorState = {
   dirty: boolean;
   busy: boolean;
   status: EditorStatus;
+  statusAt: EditorAction;
   confirmingRegenerate: boolean;
   confirmingDelete: boolean;
   /** The new secret, shown ONCE (the caller's SecretField "revealed"). Memory only. */
@@ -122,6 +126,7 @@ export function createConnectorEditor({ connector, writable, fetchImpl, saved, .
     dirty: false,
     busy: false,
     status: null,
+    statusAt: "save",
     confirmingRegenerate: false,
     confirmingDelete: false,
     revealed: null,
@@ -163,7 +168,7 @@ export function createConnectorEditor({ connector, writable, fetchImpl, saved, .
   const confirmRegenerate = async () => {
     set({ confirmingRegenerate: false });
     if (!writable || state.busy) return;
-    set({ busy: true, status: null });
+    set({ busy: true, status: null, statusAt: "secret" });
     const r = await send(ack({ rotateSecret: true }));
     if (!r.ok) return set({ busy: false, status: { kind: "refused", refused: r.refused } });
     set({ busy: false, revealed: r.generatedSecret });
@@ -189,11 +194,11 @@ export function createConnectorEditor({ connector, writable, fetchImpl, saved, .
     async save() {
       if (!writable || state.busy) return;
       const problem = draftProblem(state.draft, state.connector.derived);
-      if (problem) return set({ status: { kind: "refused", refused: problem } });
+      if (problem) return set({ status: { kind: "refused", refused: problem }, statusAt: "save" });
       const body = patchBodyOf(state.base, state.draft, state.connector.derived);
       if (!body) return;
       const sent = state.draft;
-      set({ busy: true, status: null });
+      set({ busy: true, status: null, statusAt: "save" });
       const r = await send(body);
       if (!r.ok) return set({ busy: false, status: { kind: "refused", refused: r.refused } });
       // What was SENT becomes the base (the address stays shown); a field changed while the save ran keeps its new
@@ -207,7 +212,7 @@ export function createConnectorEditor({ connector, writable, fetchImpl, saved, .
     },
     async setEnabled(enabled: boolean) {
       if (!writable || state.busy) return;
-      set({ busy: true, status: null });
+      set({ busy: true, status: null, statusAt: "switch" });
       const r = await send(ack({ enabled }));
       set({ busy: false, status: r.ok ? null : { kind: "refused", refused: r.refused } });
     },
@@ -230,7 +235,7 @@ export function createConnectorEditor({ connector, writable, fetchImpl, saved, .
     async confirmDelete() {
       set({ confirmingDelete: false });
       if (!writable || state.busy || state.connector.derived) return;
-      set({ busy: true, status: null });
+      set({ busy: true, status: null, statusAt: "delete" });
       const r = await req.remove(state.connector.id);
       if (!r.ok) return set({ busy: false, status: { kind: "refused", refused: r.refused } });
       set({ busy: false, deleted: true });
