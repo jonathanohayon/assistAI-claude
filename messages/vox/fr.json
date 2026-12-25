@@ -484,8 +484,8 @@
       "voice": "Tamara prête seulement sa voix"
     },
     "roleOption": {
-      "lead": "Tamara mène la conversation",
-      "voice": "Tamara prête sa voix"
+      "lead": "Mène la conversation",
+      "voice": "Prête sa voix"
     },
     "settings": {
       "rail": "Réglages par agent",
@@ -825,7 +825,7 @@
           "secretValue": "Défini",
           "secretAction": "Régénérer",
           "role": "Rôle de Tamara",
-          "roleValue": "Tamara mène la conversation",
+          "roleValue": "Mène la conversation",
           "test": "Vérifier l'adresse",
           "testValue": "Tester"
         },
@@ -1064,6 +1064,7 @@
         "leave": {
           "title": "Quitter sans enregistrer ?",
           "body": "Les modifications de cet agent seront perdues.",
+          "bodyNew": "Cet agent n'est pas encore créé. Ce que vous avez saisi sera perdu.",
           "stay": "Rester",
           "go": "Quitter"
         },
@@ -1491,6 +1492,7 @@
         "closestEngineVoice": "Voix équivalente pour ce moteur. Écoutez-la, ou choisissez-en une autre.",
         "closestEngineVoiceNoSample": "Voix équivalente pour ce moteur. Vous pouvez en choisir une autre.",
         "chooseVoice": "Choisissez une voix pour cette langue.",
+        "chooseVoiceEngine": "Choisissez une voix pour ce moteur.",
         "voiceHintMic": "« Écouter » fait entendre la voix seule ; le style s'entend au micro.",
         "listenStop": "Arrêter",
         "speed": "Débit",

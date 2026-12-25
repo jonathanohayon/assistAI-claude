@@ -212,7 +212,7 @@ export interface VoxModuleProps {
   /** The mic test runs on another engine than the selected option (the server's engineChoice.storedMismatch). */
   testEngine?: { name: string | null };
   languageNote?: "chooseLanguage";
-  voiceNote?: "closestLanguage" | "closestEngine" | "chooseVoice";
+  voiceNote?: "closestLanguage" | "closestEngine" | "chooseVoice" | "chooseVoiceEngine";
   currentVoiceOutsideList?: { name: string; gender: "female" | "male"; sampleUrl?: string };
   listenHint?: boolean;
   testingScales?: FineScaleKey[];
@@ -380,7 +380,7 @@ export function voxModuleProps(state: VoiceStyleState, voiceChoice: VoxVoiceChoi
   }
   if (capabilities.engineRow) Object.assign(out, engineNotes(state));
   if (draft.languageNote === "choose") out.languageNote = "chooseLanguage";
-  if (draft.voiceNote) out.voiceNote = draft.voiceNote === "choose" ? "chooseVoice" : draft.voiceNote === "closestEngine" ? "closestEngine" : "closestLanguage";
+  if (draft.voiceNote) out.voiceNote = draft.voiceNote === "choose" ? "chooseVoice" : draft.voiceNote === "chooseEngine" ? "chooseVoiceEngine" : draft.voiceNote === "closestEngine" ? "closestEngine" : "closestLanguage";
   if (x.outside) {
     const o = x.outside;
     out.currentVoiceOutsideList = { name: o.voice.label, gender: o.voice.gender === "m" ? "male" : "female", ...(o.sampleUrl ? { sampleUrl: o.sampleUrl } : {}) };
@@ -413,6 +413,7 @@ export function voxNoteKeys(state: VoiceStyleState, samples: VoiceSampleUrls): {
   const d = state.draft;
   let voice: string | null = null;
   if (d.voiceNote === "choose") voice = "account.voiceStyle.chooseVoice";
+  else if (d.voiceNote === "chooseEngine") voice = "account.voiceStyle.chooseVoiceEngine";
   else if (d.voiceNote) voice = `account.voiceStyle.${d.voiceNote === "closestEngine" ? "closestEngineVoice" : "closestVoice"}${listenUrl(samples, d.pick, d.language) ? "" : "NoSample"}`;
   return { voice, language: d.languageNote === "choose" ? "account.engineSelect.chooseLanguage" : null };
 }

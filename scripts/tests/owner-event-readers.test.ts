@@ -194,7 +194,7 @@ const pinAction = (label: string, a: unknown) => {
   assert.ok(typeof kind === "string" && kind in ACTION, `${label}: action kind ${JSON.stringify(kind)} is pinned`);
   pinSchema(`${label} (${kind})`, a, ACTION[kind as string]);
 };
-const LINE_KEYS = ["BOOK_DONE", "BOOK_NOT_KNOWN", "CANCEL_DONE", "CANCEL_NOT_KNOWN", "MOVE_DONE", "MOVE_NOT_KNOWN", "ORDER_NOT_RECORDED"];
+const LINE_KEYS = ["BOOK_DONE", "BOOK_NOT_KNOWN", "CANCEL_DONE", "CANCEL_NOT_KNOWN", "MOVE_DONE", "MOVE_NOT_KNOWN", "ORDER_DONE", "ORDER_NOT_KNOWN"];
 const UNCONFIRMED_LINE: Schema = { key: oneOf(...LINE_KEYS), date: opt(DATE), time: opt(TIME) };
 const CALL_TYPES = ["Annulation", "Modification", "Message", "RDV", "Transfert", "Info"];
 const throwsSchema = (fn: () => void) => assert.throws(fn, assert.AssertionError);
@@ -353,7 +353,7 @@ async function main() {
       [{ event: "book_success", metadata: { date: "2026-11-15", time: "10:00", ...PLANT } }],
     );
     assert.deepEqual(lines, [{ key: "BOOK_DONE", date: "2026-11-15", time: "10:00" }], "presence: the event proved the write");
-    for (const line of [...lines, ...resolveUnconfirmedLines([{ tool: "order", outcome: "not_known" }, { tool: "move", outcome: "not_known" }], [])]) {
+    for (const line of [...lines, ...resolveUnconfirmedLines([{ tool: "order", outcome: "not_known" }, { tool: "order", outcome: "done" }, { tool: "move", outcome: "not_known" }], [])]) {
       pinSchema("unconfirmed line", line, UNCONFIRMED_LINE);
     }
     throwsSchema(() => pinSchema("planted", { ...lines[0], provider: "twilio" }, UNCONFIRMED_LINE));
