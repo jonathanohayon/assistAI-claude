@@ -36,6 +36,8 @@ assert.match(rule("    .vx-pricing__r .vx-spec thead"), /position: static;[\s\S]
 // An agent's name is the customer's own: it wraps, and no dash is ever added to it.
 assert.match(rule("  .vx-agent-head__name"), /overflow-wrap: anywhere;/);
 assert.doesNotMatch(rule("  .vx-agent-head__name"), /hyphens/);
+// On a phone it has the whole width, under the picture, and a size that follows it: « Montparnasse » is not cut (25/12).
+assert.match(css, /@container \(max-width: 24rem\) \{\s*\.vx-agent-head__who \{\s*flex-direction: column;[\s\S]{0,120}\.vx-agent-head__name \{\s*font-size: var\(--vx-agent-name-size\);/);
 
 // 6. A fine scale: its two words above it when five 44 px stops and the words don't fit on one line.
 const h = createElement as unknown as (type: unknown, props: object) => ReactElement;
