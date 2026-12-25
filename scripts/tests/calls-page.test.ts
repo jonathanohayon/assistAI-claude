@@ -404,7 +404,7 @@ test("empty state with a filter names it and offers all calls", () => {
   assert.deepEqual(emptyState("all"), { kind: "plain" });
   assert.deepEqual(emptyState("booked"), { kind: "filtered", outcomeKey: "outcome_booked" });
   const fr = render("fr", (t) => createElement(CallsEmpty, { outcome: "booked", onShowAll: () => {}, t }));
-  assert.match(fr, /Aucun appel «\u00a0Rendez-vous pris\u00a0» sur cette période/);
+  assert.match(fr, /Aucun appel « Rendez-vous pris » sur cette période/);
   assert.match(fr, /data-show-all="true"[^>]*>Voir tous les appels</);
   const plain = render("fr", (t) => createElement(CallsEmpty, { outcome: "all", onShowAll: () => {}, t }));
   assert.match(plain, /Aucun appel sur cette période/);

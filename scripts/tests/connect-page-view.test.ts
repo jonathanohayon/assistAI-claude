@@ -240,7 +240,7 @@ console.log("ok: both Connect pages decide through connectPageView");
 
 // ── 4. The admin line ───────────────────────────────────────────────────────
 {
-  assert.equal(messages("fr").DashboardNav.connectAdminClosed, "Admin : la carte «\u00a0Votre agent IA\u00a0» s'affiche quand le produit est ouvert pour ce compte.");
+  assert.equal(messages("fr").DashboardNav.connectAdminClosed, "Admin : la carte « Votre agent IA » s'affiche quand le produit est ouvert pour ce compte.");
   for (const l of LOCALES) {
     const s: string = messages(l).DashboardNav.connectAdminClosed;
     assert.ok(s && s.includes(messages(l).ClientAgentBrick.title), `${l}: names the card by its own title`);

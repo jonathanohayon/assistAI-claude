@@ -308,7 +308,7 @@ async function main() {
       assert.doesNotMatch(`${sig} ${method}`, /si un secret|when a .*secret is set|if you generated|אם יצרתם|אם הוגדר סוד/i, `${l}: no conditional signature`);
     }
     assert.match(messages("fr").AgentHelp.contract.signature, /^Chaque requête porte l'en-tête <c>\{header\}<\/c> :/);
-    assert.match(messages("fr").AgentHelp.contract.signature, /créé à la première activation et affiché une seule fois dans la carte «\u00a0\{card\}\u00a0»/);
+    assert.match(messages("fr").AgentHelp.contract.signature, /créé à la première activation et affiché une seule fois dans la carte « \{card\} »/);
   });
 
   // (a) Who the page is for + "Copier le lien": the PUBLIC URL, in both views.

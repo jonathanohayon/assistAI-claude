@@ -226,7 +226,7 @@
       "callerName": "Sarah Cohen",
       "status": "Tamara répond...",
       "transcriptLabel": "Transcription en direct",
-      "transcriptText": "« Bonjour, je voudrais réserver un brushing pour vendredi 16h… »"
+      "transcriptText": "« Bonjour, je voudrais réserver un brushing pour vendredi 16h… »"
     }
   },
   "VoiceStudio": {
@@ -769,7 +769,7 @@
     "previewBadge": "Aperçu",
     "previewNote": "Données d'exemple : rien n'est enregistré ni envoyé.",
     "previewSoon": "Bientôt disponible.",
-    "connectAdminClosed": "Admin : la carte « Votre agent IA » s'affiche quand le produit est ouvert pour ce compte.",
+    "connectAdminClosed": "Admin : la carte « Votre agent IA » s'affiche quand le produit est ouvert pour ce compte.",
     "previewNotify": "Prévenez-moi",
     "previewNotified": "C'est noté, nous vous préviendrons.",
     "previewNotifyError": "Votre demande n'a pas pu être enregistrée. Réessayez.",
@@ -778,9 +778,9 @@
     "previewTrialUsed": "Votre essai est terminé.",
     "previewOffer": "Voir l'offre",
     "connectMovedToVox": "Cette fonction est maintenant sur <link>Vox Tamara</link>.",
-    "previewTrialErrorUsed": "Vous avez déjà utilisé votre essai de « {product} ». Voir l'offre pour continuer.",
-    "previewTrialErrorUnavailable": "L'essai de « {product} » n'est pas disponible pour le moment. Réessayez plus tard.",
-    "previewTrialError": "L'essai de « {product} » n'a pas pu démarrer. Réessayez."
+    "previewTrialErrorUsed": "Vous avez déjà utilisé votre essai de « {product} ». Voir l'offre pour continuer.",
+    "previewTrialErrorUnavailable": "L'essai de « {product} » n'est pas disponible pour le moment. Réessayez plus tard.",
+    "previewTrialError": "L'essai de « {product} » n'a pas pu démarrer. Réessayez."
   },
   "DashboardCrm": {
     "header": "Espace clients",
@@ -1080,7 +1080,7 @@
     "businessDrawerHoursHint": "Désactivé = fermé toute la journée",
     "businessDrawerDone": "Terminer",
     "businessDrawerDelete": "Supprimer cet établissement",
-    "businessDrawerDeleteConfirm": "Supprimer l'établissement « {name} » ?",
+    "businessDrawerDeleteConfirm": "Supprimer l'établissement « {name} » ?",
     "businessDrawerDeleteFallback": "sans nom",
     "businessServicesTitle": "Soins & Tarifs",
     "businessServicesEmptyLabel": "Aucun soin défini",
@@ -1125,7 +1125,7 @@
     "businessModalDelete": "Supprimer",
     "businessModalCancel": "Annuler",
     "businessModalSave": "Sauvegarder",
-    "businessModalDeleteConfirm": "Supprimer la prestation « {name} » ?",
+    "businessModalDeleteConfirm": "Supprimer la prestation « {name} » ?",
     "businessModalDeleteFallback": "sans nom",
     "businessDaySunShort": "Dim",
     "businessDayMonShort": "Lun",
@@ -1186,7 +1186,7 @@
     "aiDisclosureLabel": "Annoncer aux appelants qu'ils parlent à une IA",
     "aiDisclosureHint": "Recommandé, et obligatoire dans l'UE. Tamara le dit dans son accueil.",
     "aiDisclosureTextLabel": "Votre propre phrase",
-    "aiDisclosureMustMentionAi": "Votre phrase doit dire qu'il s'agit d'une IA (ex. « IA », « intelligence artificielle », « assistant·e virtuel·le »).",
+    "aiDisclosureMustMentionAi": "Votre phrase doit dire qu'il s'agit d'une IA (ex. « IA », « intelligence artificielle », « assistant·e virtuel·le »).",
     "aiDisclosureTooLong": "{max} caractères maximum.",
     "aiDisclosureOffNote": "Désactivé : les appelants entendent votre accueil tel quel, sans mention de l'IA. Déconseillé : c'est obligatoire pour des appelants dans l'UE.",
     "aiDisclosurePreview": "Les appelants entendront",
@@ -1295,7 +1295,7 @@
     "back": "← Retour",
     "listTitle": "Vos campagnes",
     "deleteCampaign": "Supprimer",
-    "deleteCampaignConfirm": "Supprimer la campagne « {name} » ? Cette action est irréversible.",
+    "deleteCampaignConfirm": "Supprimer la campagne « {name} » ? Cette action est irréversible.",
     "analytics": "Analytics",
     "analyticsKicker": "Analyse de campagne",
     "analyticsLoading": "Analyse des discussions…",
@@ -2363,13 +2363,13 @@
       },
       "languageHint": {
         "label": "Indice de langue",
-        "what": "Langue attendue au début de l'appel. « Automatique » = la langue de l'entreprise. L'appelant peut changer de langue, sauf si la langue est verrouillée.",
-        "tip": "Gardez « Automatique » sauf si vos appelants commencent presque tous dans une autre langue que celle de l'entreprise."
+        "what": "Langue attendue au début de l'appel. « Automatique » = la langue de l'entreprise. L'appelant peut changer de langue, sauf si la langue est verrouillée.",
+        "tip": "Gardez « Automatique » sauf si vos appelants commencent presque tous dans une autre langue que celle de l'entreprise."
       },
       "minInterruptionMs": {
         "label": "Durée minimale d'interruption",
         "what": "Durée de parole de l'appelant avant que Tamara accepte d'être coupée.",
-        "tip": "Augmentez-la si une toux ou un « hmm » coupe Tamara ; baissez-la si l'appelant a du mal à l'interrompre."
+        "tip": "Augmentez-la si une toux ou un « hmm » coupe Tamara ; baissez-la si l'appelant a du mal à l'interrompre."
       },
       "idleHangupSec": {
         "label": "Raccrocher après un silence",
@@ -2384,22 +2384,22 @@
       "pace": {
         "label": "Débit de parole",
         "what": "Débit de parole de Tamara. Appliqué sur tous les moteurs : comme réglage de vitesse quand le moteur en a un, comme consigne de parole sinon.",
-        "tip": "« Lent » pour un public âgé ou des lignes de mauvaise qualité ; « Rapide » pour des échanges très courts."
+        "tip": "« Lent » pour un public âgé ou des lignes de mauvaise qualité ; « Rapide » pour des échanges très courts."
       },
       "pronunciations": {
         "label": "Prononciations",
         "what": "Comment Tamara doit dire certains mots (noms propres, sigles, marques).",
-        "tip": "Écrivez la prononciation comme elle se lit : « SPA » → « spa », « Dr Lévy » → « docteur Lévy »."
+        "tip": "Écrivez la prononciation comme elle se lit : « SPA » → « spa », « Dr Lévy » → « docteur Lévy »."
       },
       "fillers": {
         "label": "Mots de remplissage",
-        "what": "Autorise de courtes phrases comme « je regarde » pendant que Tamara cherche une information.",
+        "what": "Autorise de courtes phrases comme « je regarde » pendant que Tamara cherche une information.",
         "tip": "Laissez activé pour éviter les silences pendant une recherche d'agenda ; désactivé, elle reste silencieuse jusqu'à avoir la réponse."
       },
       "speakingStyle": {
         "label": "Style de parole",
         "what": "Consigne libre sur le ton : chaleureux, sobre, enjoué…",
-        "tip": "Une ou deux phrases suffisent, ex. « Chaleureuse et souriante, phrases courtes ».",
+        "tip": "Une ou deux phrases suffisent, ex. « Chaleureuse et souriante, phrases courtes ».",
         "placeholder": "ex. Chaleureuse et souriante, phrases courtes."
       },
       "languageLock": {
@@ -2410,22 +2410,22 @@
       "openaiTurnMode": {
         "label": "Détection de fin de tour",
         "what": "Comment OpenAI décide que l'appelant a fini : par le silence ou par le sens de la phrase.",
-        "tip": "« Sémantique » coupe moins les phrases hésitantes ; « Silence » réagit plus vite."
+        "tip": "« Sémantique » coupe moins les phrases hésitantes ; « Silence » réagit plus vite."
       },
       "openaiEagerness": {
         "label": "Empressement",
         "what": "En mode sémantique, à quel point Tamara prend la parole tôt.",
-        "tip": "« Bas » laisse finir les gens qui réfléchissent à voix haute ; « Haut » pour des échanges rapides."
+        "tip": "« Bas » laisse finir les gens qui réfléchissent à voix haute ; « Haut » pour des échanges rapides."
       },
       "openaiNoiseReduction": {
         "label": "Réduction de bruit OpenAI",
         "what": "Filtre de bruit côté OpenAI, en plus de notre réduction de bruit.",
-        "tip": "Laissez « Désactivé » (notre filtre suffit) ; « Champ lointain » aide pour les haut-parleurs et voitures."
+        "tip": "Laissez « Désactivé » (notre filtre suffit) ; « Champ lointain » aide pour les haut-parleurs et voitures."
       },
       "openaiReasoning": {
         "label": "Raisonnement",
-        "what": "Effort de réflexion d'OpenAI avant chaque réponse. « Selon le modèle » et « Défaut du fournisseur » = bas, sur tous les modèles.",
-        "tip": "Plus haut = meilleur sur les demandes complexes mais réponses plus lentes ; gardez « Selon le modèle » pour la prise de rendez-vous."
+        "what": "Effort de réflexion d'OpenAI avant chaque réponse. « Selon le modèle » et « Défaut du fournisseur » = bas, sur tous les modèles.",
+        "tip": "Plus haut = meilleur sur les demandes complexes mais réponses plus lentes ; gardez « Selon le modèle » pour la prise de rendez-vous."
       },
       "noiseReduction": {
         "label": "Réduction de bruit",
@@ -2440,8 +2440,8 @@
       },
       "grokReasoning": {
         "label": "Raisonnement Grok",
-        "what": "Grok uniquement. « Haut » (défaut xAI) réfléchit avant de répondre ; « Aucun » répond directement.",
-        "tip": "Essayez « Aucun » si les réponses de Grok semblent lentes ; l'effet sur la latence est encore en mesure."
+        "what": "Grok uniquement. « Haut » (défaut xAI) réfléchit avant de répondre ; « Aucun » répond directement.",
+        "tip": "Essayez « Aucun » si les réponses de Grok semblent lentes ; l'effet sur la latence est encore en mesure."
       }
     },
     "options": {
@@ -2488,7 +2488,7 @@
     "unsaved": "Modifications non enregistrées : elles ne s'appliquent aux appels qu'après l'enregistrement.",
     "saveNow": "Enregistrer",
     "saving": "Enregistrement…",
-    "samplesTitle": "Extraits « Écouter »",
+    "samplesTitle": "Extraits « Écouter »",
     "samplesMissingKey": "Clé manquante : définissez <k>{env}</k> sur le service web.",
     "samplesCount": "{done} sur {total} prêts",
     "samplesStale": "{count} rendus sur un autre modèle",
@@ -2611,7 +2611,7 @@
     "disclosureTextLabel": "Votre propre phrase",
     "disclosureTextHint": "Facultatif. Vide : la phrase par défaut.",
     "disclosureTextPlaceholder": "Vous parlez à une intelligence artificielle.",
-    "disclosureMustMentionAi": "Votre phrase doit dire que c'est une IA (par ex. « IA », « intelligence artificielle », « assistante virtuelle »).",
+    "disclosureMustMentionAi": "Votre phrase doit dire que c'est une IA (par ex. « IA », « intelligence artificielle », « assistante virtuelle »).",
     "disclosureTooLong": "Restez sous {max} caractères.",
     "variablesTitle": "Variables de la première phrase",
     "variablesHint": "Cliquez pour l'ajouter à votre phrase ; il est remplacé pour chaque personne appelée.",
@@ -2637,13 +2637,13 @@
     "learnCta": "Apprendre",
     "sheetTitle": "La fiche de l'entreprise",
     "sheetShared": "Partagée par tous vos agents : un horaire ou un prix se corrige ici, une seule fois.",
-    "sheetOutboundNote": "Utilisée par votre réceptionniste. Vos agents sortants l'utiliseront une fois activée ; d'ici là, cet agent s'appuie sur « Ce que cet agent a appris », dans Plus de réglages.",
+    "sheetOutboundNote": "Utilisée par votre réceptionniste. Vos agents sortants l'utiliseront une fois activée ; d'ici là, cet agent s'appuie sur « Ce que cet agent a appris », dans Plus de réglages.",
     "issuesTitle": "La fiche n'a pas été enregistrée :",
     "sheetEmailInvalid": "Saisissez une adresse e-mail valide, par exemple contact@exemple.com.",
     "issue": {
       "duplicateLocation": "deux établissements ont le même identifiant ({id}).",
       "duplicateService": "deux prestations ont le même identifiant ({id}).",
-      "unknownLocation": "« {service} » est rattachée à un établissement qui n'existe plus.",
+      "unknownLocation": "« {service} » est rattachée à un établissement qui n'existe plus.",
       "invalidEmail": "l'adresse e-mail n'est pas valide.",
       "notesTooLong": "les notes dépassent 6000 caractères.",
       "invalid": "une valeur n'est pas valide.",
@@ -2958,7 +2958,7 @@
     "listHeadingAll": "Tous les appels",
     "listHeadingCount": "{label} · {count, plural, one {# appel} other {# appels}}",
     "listShown": "{count, plural, =0 {Aucun appel affiché} one {# appel affiché} other {# appels affichés}}",
-    "emptyFiltered": "Aucun appel « {outcome} » sur cette période",
+    "emptyFiltered": "Aucun appel « {outcome} » sur cette période",
     "showAllCalls": "Voir tous les appels"
   },
   "MissionBrick": {
@@ -3011,7 +3011,7 @@
       "not_available_outbound": "{cap} n'est pas encore disponible pour les appels sortants.",
       "google_not_connected": "{cap} attend la connexion de Google Agenda.",
       "no_transfer_number": "{cap} attend un numéro de transfert.",
-      "off": "il faut activer {cap} dans « {tools} »."
+      "off": "il faut activer {cap} dans « {tools} »."
     }
   },
   "ClientConfirm": {
@@ -3048,7 +3048,7 @@
       "secret_unreadable": "Régénérez le secret de votre agent : l'ancien n'est plus utilisable.",
       "unsafe_url": "Corrigez l'adresse de votre agent : elle ne peut pas être utilisée.",
       "no_number": "Attribuez un numéro à cet agent pour qu'il réponde.",
-      "generic": "Ouvrez « Modifier » pour finir le réglage."
+      "generic": "Ouvrez « Modifier » pour finir le réglage."
     },
     "mode": {
       "lead": "Tamara mène la conversation et interroge votre agent quand elle a besoin d'une réponse.",
@@ -3096,7 +3096,7 @@
     "forTech": "Cette page s'adresse à la personne technique qui gère votre agent. Transmettez-lui ce lien.",
     "copyLink": "Copier le lien",
     "linkCopied": "Lien copié.",
-    "back": "Retour à « {page} »",
+    "back": "Retour à « {page} »",
     "copy": "Copier",
     "copied": "Copié.",
     "what": {
@@ -3126,7 +3126,7 @@
       "timeTitle": "Le délai",
       "time": "Votre agent a {seconds} s pour répondre, réseau compris ; en mode voix seule, {voiceSeconds} s. S'il n'a pas encore répondu après {stall} s, Tamara dit une courte phrase d'attente. Au-delà du délai, Tamara n'attend plus et la demande compte comme un échec.",
       "signatureTitle": "La signature",
-      "signature": "Chaque requête porte l'en-tête <c>{header}</c> : le HMAC-SHA256 du corps brut (les octets tels que reçus), calculé avec votre secret de signature, en hexadécimal. Ce secret est créé à la première activation et affiché une seule fois dans la carte « {card} » : copiez-le à ce moment-là, nous ne le renvoyons jamais. Recalculez la signature de votre côté et refusez la requête si elle ne correspond pas.",
+      "signature": "Chaque requête porte l'en-tête <c>{header}</c> : le HMAC-SHA256 du corps brut (les octets tels que reçus), calculé avec votre secret de signature, en hexadécimal. Ce secret est créé à la première activation et affiché une seule fois dans la carte « {card} » : copiez-le à ce moment-là, nous ne le renvoyons jamais. Recalculez la signature de votre côté et refusez la requête si elle ne correspond pas.",
       "errorsTitle": "En cas d'erreur",
       "errors": "Un dépassement du délai, un statut hors 2xx, une redirection (jamais suivie), une réponse de plus de {kb} Ko, un corps qui n'est pas du JSON ou un <c>answer</c> vide comptent comme un échec. Pendant un appel, Tamara dit alors qu'elle ne peut pas vérifier pour le moment : quand elle mène la conversation, elle propose de prendre un message ; en mode voix seule, elle demande à l'appelant de répéter, et si c'est la phrase d'accueil qui échoue, elle dit son accueil habituel."
     },
@@ -3148,12 +3148,12 @@
       "button": "Tester mon adresse",
       "loading": "Chargement…",
       "closed": "Le test s'ouvre quand le branchement de vos agents est ouvert pour votre compte.",
-      "noUrl": "Enregistrez d'abord l'adresse de votre agent dans la carte « {card} ».",
-      "toCard": "Aller à la carte « {card} »"
+      "noUrl": "Enregistrez d'abord l'adresse de votre agent dans la carte « {card} ».",
+      "toCard": "Aller à la carte « {card} »"
     },
     "none": {
       "title": "Je n'ai pas d'agent",
-      "body": "Sans agent, laissez « {card} » désactivé : Tamara répond seule à vos appels. Pour en brancher un, il vous faut un service en ligne, sur une adresse publique qui commence par <c>https://</c>, qui répond à ce contrat : l'exemple ci-dessus en est le point de départ."
+      "body": "Sans agent, laissez « {card} » désactivé : Tamara répond seule à vos appels. Pour en brancher un, il vous faut un service en ligne, sur une adresse publique qui commence par <c>https://</c>, qui répond à ce contrat : l'exemple ci-dessus en est le point de départ."
     },
     "public": {
       "account": "Vous avez un compte ? Testez votre adresse dans votre espace."
