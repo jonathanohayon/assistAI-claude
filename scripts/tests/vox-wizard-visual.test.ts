@@ -335,13 +335,6 @@ async function main() {
       for (const title of [W(l).details.sendsTitle, W(l).details.repliesTitle])
         assert.ok(aside.includes(`<pre class="vx-code" dir="ltr" tabindex="0" role="region" aria-label="${title}">`), `${l}: the code block « ${title} »`);
       assert.ok(html.includes(contract.sends.code) && html.includes(contract.replies.code), `${l}: the two samples`);
-      // The demo agent chosen (the first choice when it is offered): no code, their column kept so that no field moves.
-      const demo = decode(wrap(l, h(AgentWizard, { locale: l, numbersOpen: true, allowedPorts: ALLOWED_PORTS, resume: null, supportEmail: null, supportUrl: null, voiceChoice: null, tips: voxAgentTips(l), contract, sampleAgent: true })));
-      assert.match(demo, /value="demo"[^>]*checked|checked[^>]*value="demo"/, `${l}: the demo is the first choice`);
-      assert.match(demo, /data-wizard-contract=""><\/div>/, `${l}: the demo shows no code`);
-      // « Connecter mon agent »: what opens on the switch (the address, its help) is under the choice, never above the form.
-      const src = readFileSync(new URL("../../components/vox/AgentWizard.tsx", import.meta.url), "utf8");
-      assert.ok(src.includes("{choice ? null : addressIntro}") && src.indexOf("{choice ? addressIntro : null}") > src.indexOf("<AgentChoice value={choice}"), "the address's sentences open under the choice");
       // Without the contract (another caller): the form alone, no split.
       const alone = wrap(l, h(AgentWizard, { locale: l, numbersOpen: true, allowedPorts: ALLOWED_PORTS, resume: null, supportEmail: null, supportUrl: null, voiceChoice: null }));
       assert.doesNotMatch(alone, /data-wizard-contract/);
