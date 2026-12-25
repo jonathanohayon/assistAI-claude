@@ -160,14 +160,15 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, unfinis
     };
   }, [refreshRail]);
   useEffect(() => () => close.current(), []);
+  const onChanged = () => {
+    wrote.current = true;
+    refreshRail();
+  };
   // Demo or own (AgentChoice). The own address typed so far is kept while the demo is chosen.
   const [choice, setChoice] = useState<AgentChoiceValue | null>(() => initialAgentChoice({ sampleAgent, resume }));
   const [ownUrl, setOwnUrl] = useState("");
   const demo = choice === "demo";
-  const w = useWizard({ writable: true, numbersOpen, allowedPorts, voiceIds, initialVoiceId: voiceChoice?.current ?? null, resume: resume ?? undefined, initialUrl: demo ? SAMPLE_AGENT_URL : undefined, demoUrl: SAMPLE_AGENT_URL, numberRefusal, country: numberCountries?.defaultCountry, onChanged: () => {
-      wrote.current = true;
-      refreshRail();
-    }, accountId });
+  const w = useWizard({ writable: true, numbersOpen, allowedPorts, voiceIds, initialVoiceId: voiceChoice?.current ?? null, resume: resume ?? undefined, initialUrl: demo ? SAMPLE_AGENT_URL : undefined, demoUrl: SAMPLE_AGENT_URL, numberRefusal, country: numberCountries?.defaultCountry, onChanged, accountId });
   const choose = (next: AgentChoiceValue) => {
     if (next === choice) return;
     if (next === "demo") setOwnUrl(w.draft.url);
