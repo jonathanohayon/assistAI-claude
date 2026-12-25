@@ -1048,11 +1048,14 @@
         "kept": "The number {number} stays on your account.",
         "released": "The number {number} will be released: it can't be recovered.",
         "deleteConfirm": "Delete",
+        "firstKept": "This is your first agent, so it can't be deleted.",
+        "firstKeptOff": "You can turn it off at the top of this page.",
         "unsaved": "Unsaved changes",
         "runTest": "Run the test",
         "way": {
           "off": "This agent is off: turn it back on in its settings so it can answer.",
-          "unreachable": "Your agent did not answer the last test or the last call. Check its address and its secret, then run the test again."
+          "unreachable": "Your agent did not answer the last test or the last call. Check its address and its secret, then run the test again.",
+          "unreachableDemo": "The demo agent didn't answer the last test or call. <run>Run the test again.</run>"
         },
         "callsPaused": {
           "trial": "Your trial is over: this agent no longer takes calls.",
@@ -1132,7 +1135,8 @@
               "userinfo": "The address must not contain a username or a password.",
               "port": "This port is not accepted. Use port {ports}.",
               "local": "This address can't be reached from the internet. Give a public one.",
-              "not_found": "We can't find a public address under this name. Check it."
+              "not_found": "We can't find a public address under this name. Check it.",
+              "demo": "The demo agent isn't answering right now. Try again in a moment."
             },
             "voice": {
               "invalid": "Pick one of the voices offered."

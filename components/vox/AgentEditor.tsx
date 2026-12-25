@@ -60,7 +60,7 @@ import { useVoxRailRefresh } from "./rail-refresh";
 import { voxAgentHref, voxHref, voxResumeHref } from "./routes";
 import { SecretField } from "./SecretField";
 import { Switch } from "./Switch";
-import { testStateMessage } from "./test-result";
+import { agentItselfFailed, testStateMessage } from "./test-result";
 import { ListenButton } from "./ListenButton";
 import { fillSampleAgent, isSampleAgentUrl } from "./sample-agent";
 import { VoicePicker } from "./VoicePicker";
@@ -361,6 +361,8 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
 
   const testFailed = e.test !== null && typeof e.test === "object" && e.test.kind !== "ok";
   const testLine = () => {
+    // The saved address is the demo's, and no other one is being typed: its failure is ours, as in the set-up.
+    if (sample && isSampleAgentUrl(e.draft.url) && agentItselfFailed(e.test)) return t("account.wizard.details.problem.url.demo");
     const m = testStateMessage(e.test, locale);
     return m === null ? null : t(m.key, m.values);
   };
@@ -410,7 +412,16 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
           </p>
         ) : line?.kind === "way" ? (
           <p className="vx-agent-head__line" data-agent-way={look}>
-            {t(line.key)}
+            {/* The demo's address and secret are not the customer's to check: its line only sends to the test, and is that link. */}
+            {look === "unreachable" && sample
+              ? t.rich("account.agent.way.unreachableDemo", {
+                  run: (words) => (
+                    <a className="vx-lnk vx-agent-head__run" href={`#${AGENT_TEST_ANCHOR}`} data-agent-run-test="">
+                      {words}
+                    </a>
+                  ),
+                })
+              : t(line.key)}
             {agent.setupLine === "no_number" && numberChoice?.ok ? (
               <>
                 {" "}
@@ -420,7 +431,7 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
               </>
             ) : null}
             {/* VP 14/12: unreachable ends « puis relancez le test. », then the same jump as untested, to the test card. */}
-            {look === "unreachable" ? (
+            {look === "unreachable" && !sample ? (
               <>
                 {" "}
                 <a className="vx-lnk vx-agent-head__run" href={`#${AGENT_TEST_ANCHOR}`} data-agent-run-test="">
@@ -700,6 +711,15 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
               {t("account.agent.delete")}
             </button>
             {answer("delete")}
+          </div>
+        ) : !agent.derived && !agent.deletable ? (
+          // The server's one rule (lib/connectors/deletable.ts): the oldest agent stays while the product is active. Said, not
+          // left as a missing button; switching it off is offered only where the switch is there and still on.
+          <div className="vx-editor__danger">
+            <p className="vx-note" data-first-kept="">
+              {t("account.agent.firstKept")}
+              {canWrite && c.enabled ? ` ${t("account.agent.firstKeptOff")}` : null}
+            </p>
           </div>
         ) : null}
 
