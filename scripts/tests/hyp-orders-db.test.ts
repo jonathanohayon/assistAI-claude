@@ -767,12 +767,10 @@ async function main() {
         assert.equal(got.length, 1, `${kind}: one alert for ${reason}`);
         assert.ok(got[0].text.includes(`(${reason})`) && got[0].text.includes(`Order amount: ${o.amount} EUR. Confirmed amount: ${confirmed}.`), got[0].text);
       }
-      // The order id and amounts only. The alert's own order id is taken out first, exactly: a random id can hold any
-      // four digits.
-      for (const [o, m] of [a, late, wrong].flatMap((o) => alertsFor(o.id).map((m) => [o, m] as const))) {
-        const said = `${m.subject}\n${m.text}\n${m.html}`.replaceAll(o.id, "");
+      // The order id and amounts only.
+      for (const m of [...second, ...alertsFor(late.id), ...alertsFor(wrong.id)]) {
         for (const personal of ["4242", "Exemple", `${uid.slice(-4)}@example.test`, uid, "mock-"]) {
-          assert.ok(!said.includes(personal), `${kind}: an alert carries ${personal}`);
+          assert.ok(!`${m.subject}\n${m.text}\n${m.html}`.includes(personal), `${kind}: an alert carries ${personal}`);
         }
       }
     }
