@@ -26,6 +26,8 @@ if (!(globalThis as { __voiceTryHooks?: boolean }).__voiceTryHooks) throw new Er
 Object.assign(process.env, { DATABASE_URL: url, AUTH_SECRET: "demo-db-mock-auth", INTERNAL_SECRET: "mock-internal", OPENAI_API_KEY: "mock-key", CLIENT_AGENT: "all" });
 delete process.env.REALTIME_API_KEY;
 
+/** What every request of the fake supplier bills. */
+const USAGE = { input: 100, output: 10 };
 /** The fake supplier: every request is counted; what it says is set by each test. */
 const model: { requests: number; wait: () => Promise<unknown>; says: (name: string) => unknown } = {
   requests: 0,
@@ -38,7 +40,7 @@ globalThis.fetch = (async (input: unknown, init?: RequestInit) => {
   model.requests++;
   await model.wait();
   const name = JSON.parse(String(init?.body)).response_format.json_schema.name as string;
-  return Response.json({ choices: [{ finish_reason: "stop", message: { content: JSON.stringify(model.says(name)) } }], usage: { prompt_tokens: 100, completion_tokens: 10 } });
+  return Response.json({ choices: [{ finish_reason: "stop", message: { content: JSON.stringify(model.says(name)) } }], usage: { prompt_tokens: USAGE.input, completion_tokens: USAGE.output } });
 }) as typeof fetch;
 
 const g = globalThis as { __campgateSession?: { user: { id: string } } | null };
@@ -62,7 +64,7 @@ async function main() {
   const { publishedDemo } = await import("../../lib/demo-agent/published");
   const { DEMO_SPEND_KEY } = await import("../../lib/demo-agent/spend");
   const { answerRequest } = await import("../../lib/demo-agent/answer");
-  const { worstCaseMicro } = await import("../../lib/demo-agent/model");
+  const { costMicro, demoModelName, worstCaseMicro } = await import("../../lib/demo-agent/model");
   const { SAMPLE_AGENT_URL, sampleAnswer, sampleMachineNames } = await import("../../lib/sample-agent");
   const { signedSampleConnector } = await import("../../lib/sample-agent-token");
   const { ensureTryAccount, TRY_ACCOUNT_ID, TRY_AGENT_CONFIG_ID, TRY_CONNECTOR_ID } = await import("../../lib/voice-try/account");
@@ -103,6 +105,18 @@ async function main() {
     return (await r.json()).answer;
   };
   const demoRows = () => rows(sql`SELECT key, value FROM app_settings WHERE key LIKE 'demo_agent_%' ORDER BY key`);
+  /** Waits until the ceiling's row counts every request so far at its real cost: an answer never waits for that correction. */
+  const spendSettled = async () => {
+    const expected = model.requests * costMicro(demoModelName(), USAGE.input, USAGE.output);
+    const until = Date.now() + 10_000;
+    for (;;) {
+      const [row] = await rows(sql`SELECT value FROM app_settings WHERE key = ${DEMO_SPEND_KEY}`);
+      const used = row ? JSON.parse(String(row.value)).usedMicro : null;
+      if (used === expected) return;
+      if (Date.now() > until) assert.fail(`the spend row did not settle in 10 s: ${used}, expected ${expected}`);
+      await new Promise((r) => setTimeout(r, 20));
+    }
+  };
   const clearLimits = () => db.execute(sql`DELETE FROM app_settings WHERE key LIKE 'rate_limit:%'`);
   /** Saves, prepares and publishes `text`; the published time. */
   const putOnline = async (text: string): Promise<string> => {
@@ -217,6 +231,7 @@ async function main() {
     await clearLimits();
     const [s, p] = await call("prepare", { rev: 5 });
     assert.equal(s, 200, "presence: a valid prepared version");
+    await spendSettled();
     const before = await demoRows();
     const events = async () => (await rows(sql`SELECT 1 FROM events WHERE event = 'admin_settings_updated'`)).length;
     const said = await events();
@@ -372,6 +387,7 @@ async function main() {
     const setSpend = (v: string) => db.execute(sql`INSERT INTO app_settings (key, value) VALUES (${DEMO_SPEND_KEY}, ${v}) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`);
     const text = (await readPublished())!.text;
     const q = (i: number) => `Question ${String(i).padStart(2, "0")} ?`;
+    await spendSettled(); // a late correction of an earlier request would lower the new day's count
     await setSpend("{}"); // PROVOKED DB STATE (declared): the day starts again
     process.env.DEMO_AGENT_DAILY_USD = String((worstCaseMicro(answerRequest(text, q(0), "fr")) * 3.5) / 1_000_000);
     try {
