@@ -14,7 +14,7 @@
 // Every number is read from lib/voice-try/policy.ts (client-safe), never typed.
 import type { MicState } from "tamara-voice/ui-core";
 
-import { VOICE_TRY_MAX_SECONDS, VOICE_TRY_SCOPES, VOICE_TRY_START_WAIT_MS, type VoiceTryLocale, type VoiceTryScope } from "@/lib/voice-try/policy";
+import { VOICE_TRY_ACTIVE_MARGIN_SECONDS, VOICE_TRY_MAX_SECONDS, VOICE_TRY_PLACE_SECONDS, VOICE_TRY_SCOPES, VOICE_TRY_START_WAIT_MS, type VoiceTryLocale, type VoiceTryScope } from "@/lib/voice-try/policy";
 
 import { MicTransportError, type LiveMicDeps, type MicSession, type MicSessionToken, type MicTransport } from "./mic-transport";
 import type { MicStartFailure } from "./use-mic-test";
@@ -54,6 +54,13 @@ export function voiceTryRefusal(status: number, body: unknown, retryAfter: strin
   const scope = (VOICE_TRY_SCOPES as readonly unknown[]).includes(b.scope) ? (b.scope as VoiceTryScope) : "global";
   const sec = Number(retryAfter);
   return { kind: "capped", scope, retryAfterS: retryAfter !== null && Number.isFinite(sec) && sec > 0 ? Math.ceil(sec) : null };
+}
+
+/** When the button comes back by itself (seconds), or null: a running try of this visitor, or a short « full » (a place frees within VOICE_TRY_PLACE_SECONDS). */
+export function voiceTryRearmAfter(r: VoiceTryRefusal | null): number | null {
+  if (r?.kind !== "capped") return null;
+  if (r.scope === "active") return r.retryAfterS ?? VOICE_TRY_MAX_SECONDS + VOICE_TRY_ACTIVE_MARGIN_SECONDS;
+  return r.scope === "global" && r.retryAfterS !== null && r.retryAfterS <= VOICE_TRY_PLACE_SECONDS ? r.retryAfterS : null;
 }
 
 /** The 200, checked: { url, token, roomName, identity, maxSeconds, remaining, start }. Malformed → null (the card says « off »). */

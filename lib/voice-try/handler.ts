@@ -23,7 +23,7 @@
 //                                          no hash key (AUTH_SECRET) or no relayed client IP
 //   429 { error: "try_rate_limited", scope: "visitor", remaining: 0 } + Retry-After
 //   429 { error: "try_rate_limited", scope: "active" } + Retry-After   a try of this visitor is running
-//   429 { error: "try_rate_limited", scope: "global" } + Retry-After   the daily cap of all tries
+//   429 { error: "try_rate_limited", scope: "global" } + Retry-After   the daily cap of all tries, or every place taken
 //   503 { error: "unavailable" }           FAIL CLOSED: the limiter or the database failed, the
 //                                          try account drifted, the signer is not configured or
 //                                          the mint failed. No token.
@@ -44,6 +44,9 @@
 //         per (maxSeconds + 15 s) window per keyed IP hash: the entry IS the
 //         "active until" (it leaves the window at now + 75 s)      → 429 active
 //      c. per visitor: 2 per rolling 24 h, bucket voice_try_ip      → 429 visitor
+//      d. places: VOICE_TRY_PLACES tries at once, all visitors together,
+//         bucket voice_try_places. A place frees itself after
+//         VOICE_TRY_PLACE_SECONDS, an early end included            → 429 global
 //      A TRY IS SPENT ONLY WHEN A SESSION IS MINTED. Each step is an atomic
 //      consume (no check-then-write race: the caps can't be overshot) that
 //      records its timestamp; a refusal at a later step, a limiter error, an
@@ -94,6 +97,8 @@ import {
   VOICE_TRY_DAILY_CAP_MAX,
   VOICE_TRY_LOCALES,
   VOICE_TRY_MAX_SECONDS,
+  VOICE_TRY_PLACE_SECONDS,
+  VOICE_TRY_PLACES,
   VOICE_TRY_VISITOR_LIMIT,
   VOICE_TRY_VISITOR_WINDOW_HOURS,
   type VoiceTryError,
@@ -119,7 +124,7 @@ export const VOICE_TRY_MAX_BODY_BYTES = 1024;
 const HOUR_MS = 60 * 60 * 1000;
 /** Bounds a per-visitor ledger's size only (entries of the window); the money ceiling is the global bucket. */
 const LEDGER_BOUND = 10_000;
-/** The global bucket's one account id. */
+/** The global and places buckets' one account id. */
 export const VOICE_TRY_GLOBAL_KEY = "all";
 
 /** The limits, in the order they are consumed. The global one reads the env (VOICE_TRY_DAILY_CAP). */
@@ -129,6 +134,7 @@ export function voiceTryLimits(env: SiteEnv) {
   return {
     active: { bucket: VOICE_TRY_BUCKETS.active, windowMs: (VOICE_TRY_MAX_SECONDS + VOICE_TRY_ACTIVE_MARGIN_SECONDS) * 1000, perAccount: 1, global: LEDGER_BOUND },
     visitor: { bucket: VOICE_TRY_BUCKETS.visitor, windowMs: day, perAccount: VOICE_TRY_VISITOR_LIMIT, global: LEDGER_BOUND },
+    places: { bucket: VOICE_TRY_BUCKETS.places, windowMs: VOICE_TRY_PLACE_SECONDS * 1000, perAccount: VOICE_TRY_PLACES, global: VOICE_TRY_PLACES },
     global: { bucket: VOICE_TRY_BUCKETS.global, windowMs: day, perAccount: cap, global: cap },
   } as const;
 }
@@ -152,7 +158,7 @@ export interface VoiceTryRefundArgs {
 
 export type VoiceTryEvent =
   | { event: "voice_try_off_requested"; metadata: Record<string, never> }
-  | { event: "voice_try_cap_hit"; metadata: { scope: VoiceTryScope } }
+  | { event: "voice_try_cap_hit"; metadata: { scope: VoiceTryScope | "places" } }
   | { event: "voice_try_unavailable"; metadata: { reason: "limiter" | "account" | "signer" | "mint" | "send" } }
   | { event: "voice_try_account_drift"; metadata: { tables: string[] } };
 
@@ -313,6 +319,13 @@ export async function handleVoiceTry(req: Request, deps: VoiceTryDeps): Promise<
     // `used` is asked for (withCount): its absence would be a limiter bug → fail closed.
     if (typeof perVisitor.used !== "number") throw new Error("voice-try: no visitor count");
     remaining = Math.max(0, VOICE_TRY_VISITOR_LIMIT - perVisitor.used);
+    // 4. places: all taken → every count given back; "global" is the page's « full for now ».
+    const place = await take(limits.places, VOICE_TRY_GLOBAL_KEY);
+    if (!place.ok) {
+      await refundAll();
+      report(deps, { event: "voice_try_cap_hit", metadata: { scope: "places" } });
+      return fail("try_rate_limited", 429, { scope: "global" }, place.retryAfterSec);
+    }
   } catch {
     await refundAll();
     report(deps, { event: "voice_try_unavailable", metadata: { reason: "limiter" } });

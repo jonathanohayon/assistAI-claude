@@ -48,6 +48,9 @@ import {
   VOICE_TRY_IP_HASH_MAX_HOURS,
   VOICE_TRY_JOIN_MARGIN_SECONDS,
   VOICE_TRY_MAX_SECONDS,
+  VOICE_TRY_PLACE_SECONDS,
+  VOICE_TRY_PLACES,
+  VOICE_TRY_START_TTL_SEC,
   VOICE_TRY_TOKEN_TTL_SEC,
   VOICE_TRY_VISITOR_LIMIT,
   VOICE_TRY_VISITOR_WINDOW_HOURS,
@@ -301,13 +304,48 @@ async function main() {
     assert.ok(Number(third.headers.get("retry-after")) > 0);
     assert.ok(w.reports.some((e) => e.event === "voice_try_cap_hit" && e.metadata.scope === "global"));
     const d = world();
-    for (const ip of ["198.51.100.1", "198.51.100.2", "198.51.100.3"]) assert.equal((await d.call(relayed({ locale: "fr" }, { clientIp: ip }))).status, 200, ip);
+    for (const ip of ["198.51.100.1", "198.51.100.2", "198.51.100.3"]) {
+      assert.equal((await d.call(relayed({ locale: "fr" }, { clientIp: ip }))).status, 200, ip);
+      d.advance(VOICE_TRY_PLACE_SECONDS * 1000);
+    }
   });
 
-  await test("the caps are consumed in order global → active → visitor, keyed by the HMAC of the relayed IP (never the raw IP)", async () => {
+  await test("places: 2 tries at once, all visitors together → the 3rd is 429 global, spends nothing and gets its 2 tries once a place frees itself", async () => {
+    assert.equal(VOICE_TRY_PLACES, 2);
+    assert.equal(VOICE_TRY_PLACE_SECONDS, VOICE_TRY_START_TTL_SEC + VOICE_TRY_MAX_SECONDS + VOICE_TRY_ACTIVE_MARGIN_SECONDS, "covers the latest start and the whole session");
+    const w = world();
+    const go = (n: number) => w.call(relayed({ locale: "fr" }, { clientIp: `198.51.100.${n}` }));
+    assert.equal((await go(1)).status, 200);
+    w.advance(10_000);
+    assert.equal((await go(2)).status, 200);
+    const before = structuredClone(w.ledgers);
+    const full = await go(3);
+    assert.deepEqual([full.status, full.json], [429, { error: "try_rate_limited", scope: "global" }]);
+    assert.equal(full.headers.get("retry-after"), String(VOICE_TRY_PLACE_SECONDS - 10), "when the first place frees");
+    assert.deepEqual(w.ledgers, before, "nothing spent: the visitor's, the day's and the places' counts are as before");
+    assert.equal(w.minted.length, 2);
+    assert.deepEqual(w.reports, [{ event: "voice_try_cap_hit", metadata: { scope: "places" } }]);
+    w.advance((VOICE_TRY_PLACE_SECONDS - 10) * 1000 - 1);
+    assert.equal((await go(3)).status, 429, "still held just before");
+    w.advance(1);
+    const ok = await go(3);
+    assert.deepEqual([ok.status, ok.json!.remaining], [200, 1], "its first try, not its second");
+    assert.equal((await go(4)).status, 429, "one place freed, one taken: full again");
+  });
+
+  await test("places: a failure after the place was taken gives it back; the visitor's own limits answer first", async () => {
+    const w = world({ mint: async () => { throw new Error("mock mint"); } });
+    for (let i = 0; i < 3; i++) assert.equal((await w.call(relayed({ locale: "fr" }))).status, 503);
+    assert.equal(w.count(VOICE_TRY_BUCKETS.places), 0);
+    const v = world();
+    for (const ip of [IP_A, IP_B]) assert.equal((await v.call(relayed({ locale: "fr" }, { clientIp: ip }))).status, 200);
+    assert.equal((await v.call(relayed({ locale: "fr" }))).json!.scope, "active", "a visitor whose own try runs reads that sentence");
+  });
+
+  await test("the caps are consumed in order global → active → visitor → places, keyed by the HMAC of the relayed IP (never the raw IP)", async () => {
     const w = world();
     await w.call(relayed({ locale: "fr" }));
-    assert.deepEqual(w.consumed.map((c) => c.bucket), [VOICE_TRY_BUCKETS.global, VOICE_TRY_BUCKETS.active, VOICE_TRY_BUCKETS.visitor]);
+    assert.deepEqual(w.consumed.map((c) => c.bucket), [VOICE_TRY_BUCKETS.global, VOICE_TRY_BUCKETS.active, VOICE_TRY_BUCKETS.visitor, VOICE_TRY_BUCKETS.places]);
     const expected = createHmac("sha256", Buffer.from(hkdfSync("sha256", AUTH_SECRET, Buffer.alloc(0), "tamara-voice-try-v1", 32)))
       .update(`ip:${IP_A}`, "utf8")
       .digest("base64url");
@@ -315,12 +353,13 @@ async function main() {
     assert.equal(w.consumed[0].accountId, "all");
     assert.equal(w.consumed[1].accountId, expected);
     assert.equal(w.consumed[2].accountId, expected);
+    assert.equal(w.consumed[3].accountId, "all", "no visitor in the places");
     assert.ok(!JSON.stringify(w.ledgers).includes(IP_A), "the raw IP is stored nowhere");
   });
 
   // ── Fail closed ─────────────────────────────────────────────────────────
   await test("FAIL CLOSED: a limiter throw at any step → 503 unavailable, no token; presence control: no throw → 200", async () => {
-    for (const failing of [VOICE_TRY_BUCKETS.active, VOICE_TRY_BUCKETS.visitor, VOICE_TRY_BUCKETS.global]) {
+    for (const failing of [VOICE_TRY_BUCKETS.active, VOICE_TRY_BUCKETS.visitor, VOICE_TRY_BUCKETS.places, VOICE_TRY_BUCKETS.global]) {
       const base = world();
       const w = world({
         consume: async (a) => {
@@ -401,8 +440,8 @@ async function main() {
       const w = world(over as never);
       const r = await w.call(relayed({ locale: "fr" }));
       assert.equal(r.status, 503);
-      assert.deepEqual([w.count(B.global), w.count(B.active), w.count(B.visitor)], [0, 0, 0]);
-      assert.equal(w.refunds.length, 3);
+      assert.deepEqual([w.count(B.global), w.count(B.active), w.count(B.visitor), w.count(B.places)], [0, 0, 0, 0]);
+      assert.equal(w.refunds.length, 4);
     });
   }
 
