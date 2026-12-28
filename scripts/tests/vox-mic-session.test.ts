@@ -25,8 +25,7 @@ import { resolveVoiceChoice } from "../../lib/voice/choice";
 import { DEFAULT_VOICE } from "../../lib/voice/contract";
 import { planVoiceWrite } from "../../lib/voice/store";
 import { applyConnectorVoiceEdit } from "../../lib/voice/voice-edit";
-import { mintVoiceTestToken } from "../../lib/live-test/mint";
-import { readStartPermit, TEST_ROOM, testPermitKey } from "../../lib/voice-try/start-permit";
+import { WORKER_AGENT_NAME, mintVoiceTestToken } from "../../lib/live-test/mint";
 import { voiceSlug } from "../../lib/voice/voice-label";
 import {
   VOICE_TEST_ERRORS,
@@ -188,7 +187,7 @@ async function main() {
     const w = makeWorld();
     const r = await w.post({ connectorId: VOICE_CONN, profile: VALID });
     assert.equal(r.status, 200, r.text);
-    assert.deepEqual(Object.keys(r.json).sort(), ["identity", "maxSeconds", "roomName", "start", "token", "url"]);
+    assert.deepEqual(Object.keys(r.json).sort(), ["identity", "maxSeconds", "roomName", "token", "url"]);
     assert.equal(r.json.maxSeconds, VOICE_TEST_MAX_SECONDS);
     // The engines' names: only when the server has some (the engine choice on), never on a refusal, never in the token.
     const names = { a: "Mock A", b: "Mock B" };
@@ -204,8 +203,9 @@ async function main() {
     const meta = JSON.parse(String(claims.metadata));
     assert.deepEqual(meta, { source: "voice_test", userId: TENANT, connectorId: VOICE_CONN, profile: VALID });
     assert.equal(VOICE_TEST_SOURCE, "voice_test");
-    assert.equal(claims.roomConfig, undefined, "the token only joins the room: the agent is sent by the second step");
-    assert.equal(readStartPermit(testPermitKey(DUMMY.apiSecret), String(r.json.start), Date.now(), TEST_ROOM), r.json.roomName, "the permit names this room");
+    // The dispatch carries the same metadata to the worker.
+    const agents = (claims.roomConfig as unknown as { agents: { agentName: string; metadata: string }[] }).agents;
+    assert.deepEqual(agents.map((a) => [a.agentName, JSON.parse(a.metadata)]), [[WORKER_AGENT_NAME, meta]]);
     // The grants: audio in and out only; no data channel, no metadata rewrite.
     assert.deepEqual(claims.video, {
       roomJoin: true,
@@ -217,6 +217,7 @@ async function main() {
     });
     assert.match(String(claims.video?.room), /^voicetest-/);
     assert.ok(!("attributes" in claims), "no attributes in the token");
+    assert.equal(agents[0].metadata, claims.metadata, "dispatch metadata = participant metadata");
     // The call config re-applies the profile through the SAME core over the SAME saved voice: same voice.
     const [mintCall] = w.core.calls;
     assert.ok(mintCall.result.ok);
@@ -342,10 +343,12 @@ async function main() {
   const signedVoiceProblem = async (token: string, want: string) => {
     const claims = await verify(token);
     const meta = JSON.parse(String(claims.metadata)) as { profile: { voiceId?: unknown } };
+    const dispatch = (claims.roomConfig as unknown as { agents: { metadata: string }[] }).agents.map((x) => (JSON.parse(x.metadata) as { profile: { voiceId?: unknown } }).profile.voiceId);
     if (meta.profile.voiceId !== want) return `token profile.voiceId ${String(meta.profile.voiceId)} ≠ ${want}`;
+    if (dispatch.some((v) => v !== want)) return `dispatch profile.voiceId ${dispatch.join(",")} ≠ ${want}`;
     return null;
   };
-  await test("#666: a SLUG from the browser → the DECODED token carries OUR id, never the slug; mutant RED", async () => {
+  await test("#666: a SLUG from the browser → the DECODED token (participant + dispatch) carries OUR id, never the slug; mutant RED", async () => {
     for (const [engine, id] of [
       ["openai", "voice-112"],
       ["gemini", "voice-206"],

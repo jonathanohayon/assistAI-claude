@@ -12,7 +12,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { joinMicRoom, parseMicAgentCount, type MicRoomSdk } from "../../components/vox/mic-room-core";
 import type { LiveMicDeps } from "../../components/vox/mic-transport";
-import { TEST_START_PATH } from "../../lib/live-test/ask-agent";
 import { createVoxStartTest } from "../../components/voice-module-adapters/vox-test";
 import { testAgentText } from "../../components/voice-module/notes";
 import { TestCardView } from "../../components/voice-module/TestCard";
@@ -44,7 +43,7 @@ async function run() {
     Track: { Kind: { Audio: "audio" } },
   } as unknown as MicRoomSdk;
   const deps: LiveMicDeps = {
-    fetch: (async (url: unknown) => (url === TEST_START_PATH ? new Response(null, { status: 204 }) : Response.json({ url: "wss://mock", token: "mock", roomName: "r", identity: "i", start: "mock-permit", maxSeconds: 120 }))) as typeof fetch,
+    fetch: (async () => Response.json({ url: "wss://mock", token: "mock", roomName: "r", identity: "i", maxSeconds: 120 })) as typeof fetch,
     getUserMedia: async () => ({ getTracks: () => [] }) as unknown as MediaStream,
     loadRoom: async () => (t, l) => joinMicRoom(sdk, t, l, { meter: () => ({ level: () => 0, stop: () => {} }), setInterval: () => 1, clearInterval: () => {} }),
   };

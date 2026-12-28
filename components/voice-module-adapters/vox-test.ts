@@ -22,7 +22,7 @@
 //   - failures: MicTransportError kinds → the module's reason keys. The 429 says which limit was reached
 //     and when a new test can start (./test-wait.ts), a day's limit in the ACCOUNT's zone (opts.timeZone).
 
-import { browserDeps, createLiveMicTransport, isMicAccountFailure, micFailureKind, MIC_SESSION_PATH, MicTransportError, type LiveMicDeps, type MicSession } from "../vox/mic-transport";
+import { browserDeps, createLiveMicTransport, isMicAccountFailure, micFailureKind, MicTransportError, type LiveMicDeps, type MicSession } from "../vox/mic-transport";
 import { VoiceTestError } from "../voice-module/test-messages";
 import type { VoiceModuleDraft, VoiceTestSession, VoiceTestStartOptions } from "../voice-module/types";
 import { createSessionHub, limitMsFromBody } from "./session-hub";
@@ -53,8 +53,7 @@ export function withLimitRead(base: LiveMicDeps, onLimit: (limitMs: number | nul
     ...base,
     fetch: async (input, init) => {
       const res = await base.fetch(input, init);
-      // The token's answer only: the second step's has no body.
-      if (res.ok && input === MIC_SESSION_PATH) {
+      if (res.ok) {
         try {
           const body: unknown = await res.clone().json();
           onLimit(limitMsFromBody(body));

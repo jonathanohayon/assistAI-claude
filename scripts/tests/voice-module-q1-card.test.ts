@@ -19,7 +19,6 @@ import { join } from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { TEST_START_PATH } from "../../lib/live-test/ask-agent";
 import { testRoomEnd, testRoomSpeaker, type connectTestRoom } from "../../components/live-test/connect-test-room";
 import { createReceptionStartTest, type ReceptionTestDeps } from "../../components/voice-module-adapters/reception-test";
 import { createVoxStartTest } from "../../components/voice-module-adapters/vox-test";
@@ -479,9 +478,7 @@ test("browser help: detected from the UA / UA-CH; one sentence per browser × pl
 
 // ── the adapters ─────────────────────────────────────────────────────────────
 
-const TOKEN = { url: "wss://rooms.example.com", token: "tok-example", roomName: "room-example", identity: "id-example", maxSeconds: 120, start: "mock-permit" };
-/** The token route, then the second step. */
-const answerOf = (url: unknown) => (String(url) === TEST_START_PATH ? new Response(null, { status: 204 }) : new Response(JSON.stringify(TOKEN), { status: 200 }));
+const TOKEN = { url: "wss://rooms.example.com", token: "tok-example", roomName: "room-example", identity: "id-example", maxSeconds: 120 };
 
 test("reception adapter: onPhase connecting → mic (around the microphone publish); a refused mic → mic_refused; none → no_microphone", async () => {
   const phases: string[] = [];
@@ -589,12 +586,12 @@ test("vox adapter: onPhase mic (before the prompt) → connecting; refused → m
   const room = voxRoom();
   const order: string[] = [];
   const deps: LiveMicDeps = {
-    fetch: (async (url: unknown) => (order.push(String(url) === TEST_START_PATH ? "start" : "fetch"), answerOf(url))) as typeof fetch,
+    fetch: (async () => (order.push("fetch"), new Response(JSON.stringify(TOKEN), { status: 200 }))) as typeof fetch,
     getUserMedia: async () => (order.push("getUserMedia"), { getTracks: () => [] } as unknown as MediaStream),
     loadRoom: async () => (token, listeners) => joinMicRoom(room.sdk, token, listeners, room.env),
   };
   const session = await createVoxStartTest({ connectorId: "conn-example", profile: {} }, deps)(undefined, { onPhase: (p) => order.push(`phase:${p}`) });
-  assert.deepEqual(order, ["phase:mic", "getUserMedia", "phase:connecting", "fetch", "start"]);
+  assert.deepEqual(order, ["phase:mic", "getUserMedia", "phase:connecting", "fetch"]);
   const who: VoiceTestSpeaker[] = [];
   session.onSpeaking!((w) => who.push(w));
   const fire = room.handlers.get("activeSpeakersChanged");
@@ -616,7 +613,7 @@ test("vox adapter: a drop at the limit → ended { reason: limit }", async () =>
   const room = voxRoom();
   let t = 0;
   const deps: LiveMicDeps = {
-    fetch: (async (url: unknown) => answerOf(url)) as typeof fetch,
+    fetch: (async () => new Response(JSON.stringify(TOKEN), { status: 200 })) as typeof fetch,
     getUserMedia: async () => ({ getTracks: () => [] }) as unknown as MediaStream,
     loadRoom: async () => (token, listeners) => joinMicRoom(room.sdk, token, listeners, room.env),
   };

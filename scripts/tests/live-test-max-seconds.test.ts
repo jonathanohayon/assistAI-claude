@@ -56,7 +56,7 @@ async function main() {
     const r = await post({ stored: null });
     assert.equal(r.status, 200);
     assert.equal(r.json.maxSeconds, 1800);
-    assert.deepEqual(Object.keys(r.json).sort(), ["identity", "maxSeconds", "roomName", "start", "token", "url"]);
+    assert.deepEqual(Object.keys(r.json).sort(), ["identity", "maxSeconds", "roomName", "token", "url"]);
   }
   // A stored maxDurationMin 5 -> 300 (and the other stored fields do not matter).
   assert.equal((await post({ stored: { maxDurationMin: 5 } })).json.maxSeconds, 300);
@@ -83,7 +83,7 @@ async function main() {
   for (const o of [{ throws: true }, { noDep: true }]) {
     const r = await post(o);
     assert.equal(r.status, 200);
-    assert.deepEqual(Object.keys(r.json).sort(), ["identity", "roomName", "start", "token", "url"]);
+    assert.deepEqual(Object.keys(r.json).sort(), ["identity", "roomName", "token", "url"]);
     assert.ok(!("maxSeconds" in r.json));
   }
 

@@ -7,7 +7,6 @@
 //   4. the line's words, its wrapper, and its absence.
 import assert from "node:assert/strict";
 
-import { TEST_START_PATH } from "../../lib/live-test/ask-agent";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
@@ -46,7 +45,7 @@ async function run(body: object) {
     Track: { Kind: { Audio: "audio" } },
   } as unknown as MicRoomSdk;
   const deps: LiveMicDeps = {
-    fetch: (async (url: unknown) => (url === TEST_START_PATH ? new Response(null, { status: 204 }) : Response.json({ url: "wss://mock", token: "mock", roomName: "r", identity: "i", start: "mock-permit", maxSeconds: 120, ...body }))) as typeof fetch,
+    fetch: (async () => Response.json({ url: "wss://mock", token: "mock", roomName: "r", identity: "i", maxSeconds: 120, ...body })) as typeof fetch,
     getUserMedia: async () => ({ getTracks: () => [] }) as unknown as MediaStream,
     loadRoom: async () => (t, l) => joinMicRoom(sdk, t, l, { meter: () => ({ level: () => 0, stop: () => {} }), setInterval: () => 1, clearInterval: () => {} }),
   };

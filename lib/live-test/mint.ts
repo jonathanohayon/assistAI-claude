@@ -1,25 +1,21 @@
 // Signs the live-test room token — SERVER-ONLY. Moved verbatim from the route
-// (same identity, room name, metadata, grants and TTL); the
+// (same identity, room name, metadata, grants, TTL and agent dispatch); the
 // credentials are passed in, so tests sign with dummy keys.
 import { randomBytes } from "node:crypto";
 
-import { AccessToken } from "livekit-server-sdk";
+import { AccessToken, RoomAgentDispatch, RoomConfiguration } from "livekit-server-sdk";
 
 import type { LiveTestTokenResponse } from "@/lib/live-test/handler";
 import { RECEPTION_DRAFT_SCOPE, VOICE_TEST_SOURCE, VOICE_TEST_TOKEN_TTL_SEC } from "@/lib/live-test/policy";
 import { TRY_ACCOUNT_ID, TRY_CONNECTOR_ID } from "@/lib/voice-try/ids";
 import { VOICE_TRY_MAX_SECONDS, VOICE_TRY_TOKEN_TTL_SEC, type VoiceTryLocale } from "@/lib/voice-try/policy";
-import { signStartPermit, testPermitKey } from "@/lib/voice-try/start-permit";
 
 /**
  * Name of the agent registered by the worker (`config.ts:AGENT_NAME` in the
- * worker repo). A browser test's token only joins its room: the agent is sent
- * by the test's second step (lib/live-test/start-room.ts).
+ * worker repo). Web rooms have no SIP dispatch rule, so the token forces the
+ * dispatch through roomConfig.agents.
  */
 export const WORKER_AGENT_NAME = "appointment-agent";
-
-/** The permit for the second step of a signed-in test (lib/live-test/start.ts). */
-const testPermit = (creds: { apiSecret: string }, roomName: string) => signStartPermit(testPermitKey(creds.apiSecret), roomName, Date.now());
 
 export async function mintLiveTestToken(
   creds: { url: string; apiKey: string; apiSecret: string },
@@ -56,8 +52,12 @@ export async function mintLiveTestToken(
     canPublishData: false,
     canUpdateOwnMetadata: false,
   });
+  at.roomConfig = new RoomConfiguration({
+    agents: [new RoomAgentDispatch({ agentName: WORKER_AGENT_NAME, metadata: sessionMeta })],
+  });
+
   const token = await at.toJwt();
-  return { url: creds.url, token, roomName, identity, start: testPermit(creds, roomName) };
+  return { url: creds.url, token, roomName, identity };
 }
 
 /**
@@ -98,7 +98,10 @@ export async function mintVoiceTestToken(
     canPublishData: false,
     canUpdateOwnMetadata: false,
   });
-  return { url: creds.url, token: await at.toJwt(), roomName, identity, start: testPermit(creds, roomName) };
+  at.roomConfig = new RoomConfiguration({
+    agents: [new RoomAgentDispatch({ agentName: WORKER_AGENT_NAME, metadata: sessionMeta })],
+  });
+  return { url: creds.url, token: await at.toJwt(), roomName, identity };
 }
 
 /**
@@ -130,7 +133,10 @@ export async function mintReceptionDraftToken(
     canPublishData: false,
     canUpdateOwnMetadata: false,
   });
-  return { url: creds.url, token: await at.toJwt(), roomName, identity, start: testPermit(creds, roomName) };
+  at.roomConfig = new RoomConfiguration({
+    agents: [new RoomAgentDispatch({ agentName: WORKER_AGENT_NAME, metadata: sessionMeta })],
+  });
+  return { url: creds.url, token: await at.toJwt(), roomName, identity };
 }
 
 /**

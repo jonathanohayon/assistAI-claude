@@ -13,18 +13,31 @@
 //   410 { error: "expired" }     the permit is not ours, altered or past its expiry
 //   503 { error: "unavailable" } the storage or the send failed: no agent
 //
-// ONE AGENT PER ROOM: lib/live-test/start-room.ts. The record outlives the
-// permit (VOICE_TRY_STARTED_KEEP_MS); the hourly cleanup drops it afterwards
-// (lib/voice-try/purge.ts).
+// ONE AGENT PER ROOM: the room is recorded (atomic consume, bucket
+// voice_try_started) BEFORE the agent is sent. A repeat finds the record and
+// sends nothing. The record outlives the permit (VOICE_TRY_STARTED_KEEP_MS),
+// and the hourly cleanup drops it afterwards (lib/voice-try/purge.ts).
+// A send that failed is recorded too, so a repeat answers 503, not 204.
 
-import { startRoom, type StartRoomDeps } from "@/lib/live-test/start-room";
+import { callIdOfRoom } from "@/lib/call-id";
 import type { SiteEnv } from "@/lib/site-resolve";
 import { empty, fail, readTryBody, report, voxTryGate, type VoiceTryDeps } from "@/lib/voice-try/handler";
+import { VOICE_TRY_BUCKETS, VOICE_TRY_STARTED_KEEP_MS } from "@/lib/voice-try/policy";
 import { readStartPermit } from "@/lib/voice-try/start-permit";
 
-export interface VoiceTryStartDeps extends StartRoomDeps {
+/** The record's key when sending the agent failed. */
+export const failedKey = (callId: string) => `${callId}:failed`;
+
+const startedLimit = { bucket: VOICE_TRY_BUCKETS.started, windowMs: VOICE_TRY_STARTED_KEEP_MS, perAccount: 1, global: 10_000 } as const;
+
+export interface VoiceTryStartDeps {
   env: SiteEnv;
   now(): number;
+  consume: VoiceTryDeps["consume"];
+  /** Whether the started bucket holds this key (lib/voice-try/started.ts). */
+  started(key: string): Promise<boolean>;
+  /** Sends the agent to the room (createDispatch). */
+  send(roomName: string): Promise<unknown>;
   report: VoiceTryDeps["report"];
 }
 
@@ -38,8 +51,26 @@ export async function handleVoiceTryStart(req: Request, deps: VoiceTryStartDeps)
   const room = readStartPermit(gate.key, permit, deps.now());
   if (!room) return fail("expired", 410);
 
-  const r = await startRoom(room, deps);
-  if (r.ok) return empty(204);
-  if (!r.repeat) report(deps, { event: "voice_try_unavailable", metadata: { reason: r.reason } });
-  return fail("unavailable", 503);
+  const callId = callIdOfRoom(room);
+  const unavailable = (reason: "limiter" | "send") => {
+    report(deps, { event: "voice_try_unavailable", metadata: { reason } });
+    return fail("unavailable", 503);
+  };
+  try {
+    const first = await deps.consume({ ...startedLimit, accountId: callId });
+    if (!first.ok) {
+      if (first.scope !== "account") return unavailable("limiter");
+      // Already asked for: nothing is sent again.
+      return (await deps.started(failedKey(callId))) ? fail("unavailable", 503) : empty(204);
+    }
+  } catch {
+    return unavailable("limiter");
+  }
+  try {
+    await deps.send(room);
+  } catch {
+    await deps.consume({ ...startedLimit, accountId: failedKey(callId) }).catch(() => undefined);
+    return unavailable("send");
+  }
+  return empty(204);
 }

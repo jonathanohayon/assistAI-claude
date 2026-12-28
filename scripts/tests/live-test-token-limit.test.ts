@@ -127,7 +127,7 @@ async function main() {
     // Freeze Date for this one mint so both claims come from one timestamp.
     const r = await withFrozenDate(Date.UTC(2026, 10, 15, 12, 0, 0, 500), () => w.post());
     assert.equal(r.status, 200);
-    assert.deepEqual(Object.keys(r.json).sort(), ["identity", "roomName", "start", "token", "url"]);
+    assert.deepEqual(Object.keys(r.json).sort(), ["identity", "roomName", "token", "url"]);
     assert.equal(r.json.url, DUMMY.url);
     assert.match(String(r.json.roomName), new RegExp(`^livetest-${TENANT}-[0-9a-z]+$`));
     assert.match(String(r.json.identity), new RegExp(`^web-${TENANT}-[0-9a-z]{1,6}$`));
@@ -154,7 +154,11 @@ async function main() {
     const verified = await new TokenVerifier(DUMMY.apiKey, DUMMY.apiSecret).verify(String(r.json.token), 10 * 365 * 86_400);
     assert.equal(verified.video?.canUpdateOwnMetadata, false, "signed with the dummy key: canUpdateOwnMetadata false");
     assert.equal(verified.metadata, meta);
-    assert.deepEqual(Object.keys(c).sort(), ["exp", "iss", "metadata", "name", "nbf", "sub", "video"]);
+    const agents = (c.roomConfig as { agents: { agentName: string; metadata: string }[] }).agents;
+    assert.equal(agents.length, 1);
+    assert.equal(agents[0].agentName, WORKER_AGENT_NAME);
+    assert.equal(agents[0].metadata, meta);
+    assert.deepEqual(Object.keys(c).sort(), ["exp", "iss", "metadata", "name", "nbf", "roomConfig", "sub", "video"]);
     assert.equal(WORKER_AGENT_NAME, "appointment-agent");
 
     // Outbound agent of the tenant → outbound_test metadata; someone else's → inbound.
@@ -163,7 +167,7 @@ async function main() {
     assert.equal(oc.metadata, JSON.stringify({ source: "outbound_test", agentId: AGENT, userId: TENANT }));
     assert.equal((oc.video as { canUpdateOwnMetadata?: boolean }).canUpdateOwnMetadata, false, "outbound test: no metadata rewrite");
     assert.equal((oc.video as { canPublishData?: boolean }).canPublishData, false, "outbound test: no data publish");
-    assert.equal(oc.roomConfig, undefined, "the token only joins the room");
+    assert.equal((oc.roomConfig as { agents: { metadata: string }[] }).agents[0].metadata, oc.metadata, "dispatch metadata = participant metadata");
     w.as(OTHER);
     const x = await w.post({ agentId: AGENT });
     assert.equal(decode(String(x.json.token)).metadata, JSON.stringify({ source: "web", userId: OTHER }));
