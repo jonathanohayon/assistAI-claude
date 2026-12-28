@@ -53,7 +53,6 @@ import {
   VOICE_TRY_END_TOLERANCE_S,
   VOICE_TRY_LIMIT_MS,
   VOICE_TRY_PATH,
-  VOICE_TRY_START_PATH,
   VOICE_TRY_WARN_SECONDS,
   voiceTryBusy,
   voiceTryButtonOff,
@@ -176,9 +175,9 @@ type Rig = {
   timeouts: { fn: () => void; ms: number }[];
   answer: (a: Answer) => void;
 };
-const OK_BODY = (remaining: number) => ({ url: "wss://room.example.test", token: "mock-token", roomName: "mock-room", identity: "mock-visitor", maxSeconds: VOICE_TRY_MAX_SECONDS, start: "mock-permit", remaining });
+const OK_BODY = (remaining: number) => ({ url: "wss://room.example.test", token: "mock-token", roomName: "mock-room", identity: "mock-visitor", maxSeconds: VOICE_TRY_MAX_SECONDS, remaining });
 
-async function rig(locale: VoxLocale, opts: { connectFails?: boolean; start?: Answer | (() => Promise<Response>) } = {}): Promise<Rig> {
+async function rig(locale: VoxLocale, opts: { connectFails?: boolean } = {}): Promise<Rig> {
   const calls: string[] = [];
   const posts: unknown[] = [];
   const rooms: FakeRoom[] = [];
@@ -189,14 +188,6 @@ async function rig(locale: VoxLocale, opts: { connectFails?: boolean; start?: An
     fetch: (async (url: string, init?: RequestInit) => {
       calls.push(`fetch ${url}`);
       posts.push(JSON.parse(String(init?.body)));
-      if (url === VOICE_TRY_START_PATH) {
-        assert.ok(init?.signal, "the page's wait is bounded");
-        assert.equal(rooms.length > 0, true, "the agent is asked for once in the room");
-        if (typeof opts.start === "function") return opts.start();
-        if (opts.start === "throw") throw new Error("mock network");
-        const a = opts.start ?? { status: 204 };
-        return new Response(a.body === undefined ? null : JSON.stringify(a.body), { status: a.status });
-      }
       if (next === "throw") throw new Error("mock network");
       return new Response(next.body === undefined ? null : JSON.stringify(next.body), { status: next.status, headers: next.headers });
     }) as typeof fetch,
@@ -266,11 +257,10 @@ async function main() {
     for (const [status, body] of [[400, { error: "invalid_body" }], [403, null], [404, null], [503, { error: "unavailable" }], [500, null], [502, null], [418, null], [201, null]] as const) {
       assert.deepEqual(voiceTryRefusal(status, body, null), { kind: "off" }, `${status} → off (the written demo)`);
     }
-    assert.deepEqual(readVoiceTryToken(OK_BODY(1)), { token: { url: "wss://room.example.test", token: "mock-token", roomName: "mock-room", identity: "mock-visitor", maxSeconds: VOICE_TRY_MAX_SECONDS }, remaining: 1, start: "mock-permit" });
+    assert.deepEqual(readVoiceTryToken(OK_BODY(1)), { token: { url: "wss://room.example.test", token: "mock-token", roomName: "mock-room", identity: "mock-visitor", maxSeconds: VOICE_TRY_MAX_SECONDS }, remaining: 1 });
     assert.equal(readVoiceTryToken({ ...OK_BODY(1), remaining: undefined })!.remaining, null, "no `remaining` → unknown");
     assert.equal(readVoiceTryToken({ ...OK_BODY(1), remaining: -1 })!.remaining, null);
     assert.equal(readVoiceTryToken({ ...OK_BODY(1), token: "" }), null, "malformed → null");
-    assert.equal(readVoiceTryToken({ ...OK_BODY(1), start: undefined }), null, "no permit → null");
     assert.equal(readVoiceTryToken("x"), null);
   });
 
@@ -290,8 +280,7 @@ async function main() {
       const i = r.calls.indexOf(`getUserMedia ${JSON.stringify({ audio: true })}`);
       assert.ok(i >= 0 && r.calls.indexOf(`fetch ${VOICE_TRY_PATH}`) > i, `the prompt (audio only) before the POST: ${r.calls.join(" | ")}`);
       assert.ok(r.calls.indexOf("track stopped") < r.calls.indexOf(`fetch ${VOICE_TRY_PATH}`), "the prompt's stream released at once");
-      assert.deepEqual(r.posts, [{ locale: l }, { start: "mock-permit" }], "{ locale } exactly, then { start } exactly");
-      assert.equal(r.calls.filter((c) => c === `fetch ${VOICE_TRY_START_PATH}`).length, 1, "asked once");
+      assert.deepEqual(r.posts, [{ locale: l }], "the body is { locale } exactly, the page's language");
       r.unmount();
     });
   }
@@ -324,29 +313,6 @@ async function main() {
     await startTry(r);
     assert.deepEqual(faceOf(r), { face: "error", code: "start_failed" });
     r.unmount();
-  });
-
-  await check("3. in the room, the second step refused / failed / unanswered → the room left at once, « off »; a room lost meanwhile too; presence: 204 → live", async () => {
-    const timedOut = async () => Promise.reject(new DOMException("mock", "TimeoutError"));
-    for (const start of [{ status: 503, body: { error: "unavailable" } }, { status: 410 }, { status: 404 }, { status: 200 }, "throw", timedOut] as const) {
-      const r = await rig("fr", { start });
-      await startTry(r);
-      assert.deepEqual(faceOf(r), { face: "off" }, String(JSON.stringify(start)));
-      assert.equal(r.rooms[0].disconnects, 1, "the room is left");
-      r.unmount();
-    }
-    const held = deferred<Response>();
-    const r = await rig("fr", { start: () => held.promise });
-    await startTry(r);
-    assert.equal(faceOf(r).face, "connecting", "never « live » before the answer");
-    await workerCloses(r, DisconnectReason.ROOM_DELETED);
-    await step(() => held.resolve(new Response(null, { status: 204 })));
-    assert.equal(faceOf(r).face === "live", false, "a lost room never goes live");
-    r.unmount();
-    const ok = await rig("fr");
-    await startTry(ok);
-    assert.equal(faceOf(ok).face, "live");
-    ok.unmount();
   });
 
   await check("3. « active » re-arms at Retry-After (silently, back to idle); visitor / global stay for the page view", async () => {

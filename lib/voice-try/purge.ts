@@ -12,8 +12,7 @@
 //      so this step runs in ONE hour of the day only (VOICE_TRY_HISTORY_HOUR_UTC):
 //      one bounded pass a day, not 24; a 30-day retention does not need more.
 //   2. the try's limiter ledgers (app_settings "rate_limit:voice_try_ip",
-//      "rate_limit:voice_try_active", "rate_limit:voice_try_global",
-//      "rate_limit:voice_try_started"): every
+//      "rate_limit:voice_try_active", "rate_limit:voice_try_global"): every
 //      entry older than its bucket's window is dropped, as the limiter itself
 //      does at its next write (lib/rate-limit-db-core.ts decideRateLimit). So
 //      a visitor's keyed hash never outlives the window + one cron period
@@ -28,7 +27,7 @@ import { logEvent } from "@/lib/logger";
 import { parseRateLimitLedger, type RateLimitLedger } from "@/lib/rate-limit-db-core";
 import { TRY_ACCOUNT_ID } from "@/lib/voice-try/ids";
 import { voiceTryLimits } from "@/lib/voice-try/handler";
-import { VOICE_TRY_BUCKETS, VOICE_TRY_HISTORY_DAYS, VOICE_TRY_STARTED_KEEP_MS } from "@/lib/voice-try/policy";
+import { VOICE_TRY_HISTORY_DAYS } from "@/lib/voice-try/policy";
 
 /** At most this many rows per table per run (a backlog drains over the next days). */
 export const VOICE_TRY_PURGE_BATCH = 5000;
@@ -87,8 +86,7 @@ export async function purgeTryHistory(now: Date): Promise<{ calls: number; event
 export async function pruneTryLedgers(now: Date, env: Record<string, string | undefined> = process.env): Promise<number> {
   const limits = voiceTryLimits(env);
   let dropped = 0;
-  const started = { bucket: VOICE_TRY_BUCKETS.started, windowMs: VOICE_TRY_STARTED_KEEP_MS };
-  for (const limit of [limits.visitor, limits.active, limits.global, started]) {
+  for (const limit of [limits.visitor, limits.active, limits.global]) {
     const key = `rate_limit:${limit.bucket}`;
     dropped += await db.transaction(async (tx) => {
       const [row] = rowsOf((await tx.execute(sql`SELECT value FROM app_settings WHERE key = ${key} FOR UPDATE`)) as Rows) as { value: string }[];

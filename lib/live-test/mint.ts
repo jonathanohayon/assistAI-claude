@@ -153,8 +153,7 @@ export async function mintReceptionDraftToken(
  * and speak the page's language (the shared tenant voice edit, as the mic
  * test). The worker hard-stops the session at maxSeconds.
  * Room "votry-<random>", identity random; TTL = the session + a join margin;
- * the mic test's grants (no data, no metadata update). The token only joins the
- * room: the agent is sent by the second step (lib/voice-try/start.ts).
+ * the mic test's grants (no data, no metadata update) and agent dispatch.
  */
 export async function mintVoiceTryToken(
   creds: { url: string; apiKey: string; apiSecret: string },
@@ -183,6 +182,9 @@ export async function mintVoiceTryToken(
     canSubscribe: true,
     canPublishData: false,
     canUpdateOwnMetadata: false,
+  });
+  at.roomConfig = new RoomConfiguration({
+    agents: [new RoomAgentDispatch({ agentName: WORKER_AGENT_NAME, metadata: sessionMeta })],
   });
   return { url: creds.url, token: await at.toJwt(), roomName, identity };
 }

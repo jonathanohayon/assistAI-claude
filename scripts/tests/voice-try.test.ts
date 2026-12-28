@@ -15,7 +15,7 @@ import { DEFAULT_VOICE_V2 } from "tamara-voice";
 import { PgDialect } from "drizzle-orm/pg-core";
 
 import { credentialsAuthorize, type CredentialsAuthorizeDeps } from "../../lib/auth/credentials-authorize";
-import { mintVoiceTryToken } from "../../lib/live-test/mint";
+import { mintVoiceTryToken, WORKER_AGENT_NAME } from "../../lib/live-test/mint";
 import { voiceTestVoiceSafely, type VoiceTestCallDeps } from "../../lib/live-test/voice-test-call";
 import { testVoiceEdit } from "../../lib/live-test/voice-test-profile";
 import { decideRateLimit, refundRateLimitEntry, type RateLimitLedger } from "../../lib/rate-limit-db-core";
@@ -185,7 +185,7 @@ async function main() {
     const w = world();
     const r = await w.call(relayed({ locale: "fr" }));
     assert.equal(r.status, 200, r.text);
-    assert.deepEqual(Object.keys(r.json!).sort(), ["identity", "maxSeconds", "remaining", "roomName", "start", "token", "url"]);
+    assert.deepEqual(Object.keys(r.json!).sort(), ["identity", "maxSeconds", "remaining", "roomName", "token", "url"]);
     assert.equal(r.json!.maxSeconds, VOICE_TRY_MAX_SECONDS);
     assert.equal(r.json!.remaining, 1);
     assert.equal(r.headers.get("cache-control"), "no-store");
@@ -467,7 +467,7 @@ async function main() {
   });
 
   // ── The token ──────────────────────────────────────────────────────────
-  await test("the token's metadata is EXACTLY { source, userId, connectorId, profile.language, maxSeconds }, no agent in it, the grants are the mic test's", async () => {
+  await test("the token's metadata is EXACTLY { source, userId, connectorId, profile.language, maxSeconds } (participant + dispatch), the grants are the mic test's", async () => {
     const w = world();
     const r = await w.call(relayed({ locale: "en" }));
     assert.equal(r.status, 200);
@@ -482,7 +482,9 @@ async function main() {
     });
     assert.deepEqual(Object.keys(meta), ["source", "userId", "connectorId", "profile", "maxSeconds"]);
     assert.equal(meta.maxSeconds, VOICE_TRY_MAX_SECONDS, "the mint reads the policy constant");
-    assert.equal(claims.roomConfig, undefined, "the token only joins the room: the agent is sent by the second step");
+    const agents = (claims.roomConfig as unknown as { agents: { agentName: string; metadata: string }[] }).agents;
+    assert.deepEqual(agents.map((a) => a.agentName), [WORKER_AGENT_NAME]);
+    assert.equal(agents[0].metadata, claims.metadata, "dispatch metadata = participant metadata");
     assert.deepEqual(claims.video, {
       roomJoin: true,
       room: r.json!.roomName,

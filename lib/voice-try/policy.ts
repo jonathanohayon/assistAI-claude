@@ -9,15 +9,6 @@ export const VOICE_TRY_JOIN_MARGIN_SECONDS = 30;
 /** The room token's life. */
 export const VOICE_TRY_TOKEN_TTL_SEC = VOICE_TRY_MAX_SECONDS + VOICE_TRY_JOIN_MARGIN_SECONDS;
 
-/** How long after the token the page may ask for the agent (seconds): the token's own life. */
-export const VOICE_TRY_START_TTL_SEC = VOICE_TRY_TOKEN_TTL_SEC;
-/** How long a started room stays recorded (ms): well past the permit's life and the session. */
-export const VOICE_TRY_STARTED_KEEP_MS = 60 * 60 * 1000;
-/** How long the page waits for the start's answer (ms) before it leaves the room. */
-export const VOICE_TRY_START_WAIT_MS = 8000;
-/** The server's own limit on sending the agent (seconds): under the page's wait. */
-export const VOICE_TRY_SEND_TIMEOUT_SEC = 5;
-
 /** The per-visitor rolling window (hours). */
 export const VOICE_TRY_VISITOR_WINDOW_HOURS = 24;
 /** Tries per visitor (the keyed IP hash) per rolling window. */
@@ -53,8 +44,6 @@ export const VOICE_TRY_BUCKETS = {
   visitor: "voice_try_ip",
   active: "voice_try_active",
   global: "voice_try_global",
-  /** The rooms whose agent was asked for (a hash of the room name, never a visitor's). */
-  started: "voice_try_started",
   /** The admin events' once-a-day dedup (ids only: the event name and scope). */
   eventDedup: "voice_try_event_day",
 } as const;
@@ -64,5 +53,5 @@ export const VOICE_TRY_SCOPES = ["visitor", "active", "global"] as const;
 export type VoiceTryScope = (typeof VOICE_TRY_SCOPES)[number];
 
 /** Every error code the route may return (fixed words only). */
-export const VOICE_TRY_ERRORS = ["invalid_body", "try_rate_limited", "unavailable", "expired"] as const;
+export const VOICE_TRY_ERRORS = ["invalid_body", "try_rate_limited", "unavailable"] as const;
 export type VoiceTryError = (typeof VOICE_TRY_ERRORS)[number];
