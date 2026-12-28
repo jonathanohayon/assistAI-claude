@@ -119,10 +119,14 @@ async function main() {
 
   await test("the dashboard's room step: the agent asked for in the room, before the microphone; refused, failed or unanswered → the room left", async () => {
     const order: string[] = [];
-    let room: Room | null = null;
-    const saved = { mic: LocalParticipant.prototype.setMicrophoneEnabled, fetch: globalThis.fetch };
+    let drop: () => void = () => {};
+    const saved = { on: Room.prototype.on, mic: LocalParticipant.prototype.setMicrophoneEnabled, fetch: globalThis.fetch };
     // The SDK sets these two on each room: an accessor on the prototype keeps the fakes in place.
-    for (const k of ["connect", "disconnect"]) Object.defineProperty(Room.prototype, k, { configurable: true, get(this: Room) { return async () => { room = this; order.push(k); }; }, set() {} });
+    for (const k of ["connect", "disconnect"]) Object.defineProperty(Room.prototype, k, { configurable: true, get: () => async () => void order.push(k), set() {} });
+    Room.prototype.on = function (this: Room, event, listener) {
+      if (event === RoomEvent.Disconnected) drop = listener as () => void;
+      return saved.on.call(this, event, listener) as Room;
+    } as Room["on"];
     LocalParticipant.prototype.setMicrophoneEnabled = async () => (order.push("microphone"), undefined);
     const run = async (start: () => Response) => {
       order.length = 0;
@@ -142,7 +146,7 @@ async function main() {
         throw new Error("mock network");
       };
       const roomLost = () => {
-        room!.emit(RoomEvent.Disconnected);
+        drop();
         return new Response(null, { status: 204 });
       };
       for (const bad of [() => new Response(null, { status: 503 }), () => new Response(null, { status: 410 }), throws, roomLost]) {
@@ -151,6 +155,7 @@ async function main() {
       }
     } finally {
       for (const k of ["connect", "disconnect"] as const) delete (Room.prototype as Partial<Room>)[k];
+      Room.prototype.on = saved.on;
       LocalParticipant.prototype.setMicrophoneEnabled = saved.mic;
       globalThis.fetch = saved.fetch;
     }
