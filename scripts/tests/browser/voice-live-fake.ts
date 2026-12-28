@@ -42,7 +42,7 @@ export const voiceFakeSkipLine = (suite: string) =>
   `skipped: ${suite} · live states (fake transport): no fake app in this run (npm run test:browser -- --port <web> --pg-port <pg> --voice-fake --voice-fake-port <port>)`;
 
 /** The real transports' routes: the fake app must never be asked for them. */
-export const REAL_TEST_ROUTES = ["/api/vox/mic-session", "/api/live-test/token"];
+export const REAL_TEST_ROUTES = ["/api/vox/mic-session", "/api/live-test/token", "/api/live-test/start"];
 
 export const LIVE_STATES = ["asking", "speaking", "ended-stopped", "ended-limit", "ended-remote", "ended-lost", "other-engine", "agent-not-asked", "agent-answered", "agent-partial", "mic-blocked"] as const;
 

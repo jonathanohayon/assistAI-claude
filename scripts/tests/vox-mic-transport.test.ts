@@ -20,7 +20,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
-import { TEST_START_PATH } from "../../components/live-test/ask-agent";
+import { TEST_START_PATH } from "../../lib/live-test/ask-agent";
 
 import { joinMicRoom, MIC_LEVEL_MS, type MicRemoteTrack, type MicRoomEnv, type MicRoomLike, type MicRoomSdk } from "../../components/vox/mic-room-core";
 import {

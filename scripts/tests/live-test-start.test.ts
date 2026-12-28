@@ -5,7 +5,7 @@
 // Run with:  npx tsx scripts/tests/live-test-start.test.ts
 import assert from "node:assert/strict";
 
-import { LocalParticipant, Room } from "livekit-client";
+import { LocalParticipant, Room, RoomEvent } from "livekit-client";
 
 import { connectTestRoom } from "../../components/live-test/connect-test-room";
 import { LiveTestError } from "../../components/live-test/live-test-error";
@@ -119,9 +119,10 @@ async function main() {
 
   await test("the dashboard's room step: the agent asked for in the room, before the microphone; refused, failed or unanswered → the room left", async () => {
     const order: string[] = [];
+    let room: Room | null = null;
     const saved = { mic: LocalParticipant.prototype.setMicrophoneEnabled, fetch: globalThis.fetch };
     // The SDK sets these two on each room: an accessor on the prototype keeps the fakes in place.
-    for (const k of ["connect", "disconnect"]) Object.defineProperty(Room.prototype, k, { configurable: true, get: () => async () => void order.push(k), set() {} });
+    for (const k of ["connect", "disconnect"]) Object.defineProperty(Room.prototype, k, { configurable: true, get(this: Room) { return async () => { room = this; order.push(k); }; }, set() {} });
     LocalParticipant.prototype.setMicrophoneEnabled = async () => (order.push("microphone"), undefined);
     const run = async (start: () => Response) => {
       order.length = 0;
@@ -140,7 +141,11 @@ async function main() {
       const throws = () => {
         throw new Error("mock network");
       };
-      for (const bad of [() => new Response(null, { status: 503 }), () => new Response(null, { status: 410 }), throws]) {
+      const roomLost = () => {
+        room!.emit(RoomEvent.Disconnected);
+        return new Response(null, { status: 204 });
+      };
+      for (const bad of [() => new Response(null, { status: 503 }), () => new Response(null, { status: 410 }), throws, roomLost]) {
         await assert.rejects(run(bad), (e: unknown) => e instanceof LiveTestError && e.code === "connect_failed");
         assert.deepEqual(order, ["connect", "start", "disconnect"], "the microphone never opens");
       }

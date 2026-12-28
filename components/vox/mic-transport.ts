@@ -16,7 +16,7 @@
 // with a dynamic import() at the click: the room SDK (and its vendor's
 // names) never sits in the page's chunks.
 
-import { askForAgent, TEST_START_PATH } from "../live-test/ask-agent";
+import { askForAgent, TEST_START_PATH } from "@/lib/live-test/ask-agent";
 
 /** The route's 403 codes for the account's state (lib/live-test/policy.ts TEST_ACCOUNT_ERRORS), as is. */
 export const MIC_ACCOUNT_FAILURES = ["trial_ended", "trial_not_started", "subscription_expired"] as const;

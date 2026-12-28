@@ -19,7 +19,7 @@ import { join } from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { TEST_START_PATH } from "../../components/live-test/ask-agent";
+import { TEST_START_PATH } from "../../lib/live-test/ask-agent";
 import { testRoomEnd, testRoomSpeaker, type connectTestRoom } from "../../components/live-test/connect-test-room";
 import { createReceptionStartTest, type ReceptionTestDeps } from "../../components/voice-module-adapters/reception-test";
 import { createVoxStartTest } from "../../components/voice-module-adapters/vox-test";

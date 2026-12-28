@@ -16,7 +16,7 @@ import type { MicState } from "tamara-voice/ui-core";
 
 import { VOICE_TRY_MAX_SECONDS, VOICE_TRY_SCOPES, type VoiceTryLocale, type VoiceTryScope } from "@/lib/voice-try/policy";
 
-import { askForAgent } from "../live-test/ask-agent";
+import { askForAgent } from "@/lib/live-test/ask-agent";
 import { MicTransportError, type LiveMicDeps, type MicSession, type MicSessionToken, type MicTransport } from "./mic-transport";
 import type { MicStartFailure } from "./use-mic-test";
 

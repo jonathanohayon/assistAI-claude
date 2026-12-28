@@ -4,7 +4,7 @@
 
 import { DisconnectReason, Room, RoomEvent, Track, type Participant, type RemoteAudioTrack, type RemoteTrack } from "livekit-client";
 
-import { askForAgent, TEST_START_PATH } from "./ask-agent";
+import { askForAgent, TEST_START_PATH } from "@/lib/live-test/ask-agent";
 import { LiveTestError, liveTestErrorFromResponse } from "./live-test-error";
 
 type WebTokenResponse = {
@@ -159,11 +159,15 @@ async function joinRoom(
     room.on(RoomEvent.ActiveSpeakersChanged, (speakers: Participant[]) => onSpeaker(testRoomSpeaker(speakers)));
   }
 
-  room.on(RoomEvent.Disconnected, (reason?: DisconnectReason) => opts.onDisconnected(testRoomEnd(reason)));
+  let lost = false;
+  room.on(RoomEvent.Disconnected, (reason?: DisconnectReason) => {
+    lost = true;
+    opts.onDisconnected(testRoomEnd(reason));
+  });
 
   await room.connect(url, token);
-  // In the room: ask for the agent. Refused, failed or unanswered → leave at once.
-  if (!(await askForAgent((...a) => fetch(...a), TEST_START_PATH, start))) {
+  // In the room: ask for the agent. Refused, failed, unanswered, or the room lost meanwhile → leave at once.
+  if (!(await askForAgent((...a) => fetch(...a), TEST_START_PATH, start)) || lost) {
     void room.disconnect().catch(() => {});
     throw new LiveTestError("connect_failed");
   }
