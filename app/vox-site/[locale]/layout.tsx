@@ -10,6 +10,7 @@ import { ToastProvider } from "@/components/vox/Toast";
 import { VoxHover } from "@/components/vox/VoxHover";
 import { VoxIntlProvider } from "@/components/vox/VoxIntlProvider";
 import { VOX_APP_SHELL_SERVED } from "@/lib/vox-app-shell-switch";
+import { VOX_ICONS } from "@/lib/vox-icon";
 
 import { voxSignOutAction } from "./auth-actions";
 import { requireVox } from "./guard";
@@ -46,7 +47,8 @@ const monoFace = IBM_Plex_Mono({
 // noindex by default (T1). Task G: when SITE_INDEXABLE names vox, only the PUBLIC pages
 // override it (page-metadata.ts voxPublicPageMetadata); account, auth, 404
 // and error pages keep this.
-export const metadata: Metadata = VOX_NOINDEX;
+// icons: vox's own (lib/vox-icon.ts); no page names any, so every vox page links these and not app/icon.svg.
+export const metadata: Metadata = { ...VOX_NOINDEX, icons: VOX_ICONS };
 
 export default async function VoxRootLayout({
   children,

@@ -17,6 +17,7 @@ import LocaleLayout from "../../app/[locale]/layout";
 import VoxRootLayout, { metadata as voxLayoutMetadata } from "../../app/vox-site/[locale]/layout";
 import VoxHome, { generateMetadata as voxPageMetadata } from "../../app/vox-site/[locale]/page";
 import { currentSite, SITE_HEADER, siteFromHeaderValue } from "../../lib/site-from-headers";
+import { VOX_ICONS } from "../../lib/vox-icon";
 import { voxImportOffenders, voxSources } from "./lib/vox-import-guard";
 
 const ROOT = path.resolve(__dirname, "..", "..");
@@ -145,8 +146,9 @@ async function isNotFound(run: () => Promise<unknown>): Promise<boolean> {
   }
   setRequestHeaders({ [SITE_HEADER]: "vox" });
   assert.ok(await isNotFound(() => voxPageMetadata({ params: params("he") })), "page metadata 404 for he");
-  // The layout's own static metadata carries nothing but noindex.
-  assert.deepEqual(Object.keys(voxLayoutMetadata), ["robots"]);
+  // The layout's own static metadata carries nothing but noindex and vox's own icon files (no title, no text).
+  assert.deepEqual(Object.keys(voxLayoutMetadata), ["robots", "icons"]);
+  assert.deepEqual(voxLayoutMetadata.icons, VOX_ICONS);
 
   // ── Import guard: the vox tree (app/vox-site + components/vox since V0)
   // shares nothing with today's site. Rules: scripts/tests/lib/vox-import-guard.ts.
