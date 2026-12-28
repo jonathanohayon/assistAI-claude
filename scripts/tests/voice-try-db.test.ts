@@ -714,6 +714,50 @@ async function main() {
     assert.deepEqual(ev.map((e) => e.message), ["customer-old", "recent"]);
   });
 
+  await test("the second step on the REAL storage: 20 requests at once → one agent; the REAL config route then serves that room, twice, and no other; every other call gets the resolver's own answer; the record is dropped an hour later", async () => {
+    await clearLedgers();
+    const { voiceTryStartDeps } = await import("../../lib/voice-try/deps");
+    const { handleVoiceTryStart } = await import("../../lib/voice-try/start");
+    const { callIdOfRoom } = await import("../../lib/call-id");
+    const { handleInboundConfig, buildInboundConfig, LIVE_INBOUND_EFFECTS } = await import("../../lib/agent/session-config/inbound");
+    const minted = await post("198.51.100.90");
+    assert.equal(minted.status, 200);
+    const permit = String(minted.json!.start);
+    const callId = callIdOfRoom(String(minted.json!.roomName));
+    const sent: string[] = [];
+    const deps = { ...voiceTryStartDeps(), send: async (room: string) => void sent.push(room) };
+    const start = () => handleVoiceTryStart(voxReq("198.51.100.90", { start: permit }), deps);
+    const config = (query: string, id: string | null) =>
+      handleInboundConfig(new NextRequest(`https://aitamara.example.com/api/agent/config?${query}`, { headers: { "x-internal-secret": "mock-internal-secret", ...(id ? { "x-call-id": id } : {}) } }));
+    const refusedAs = async (res: Response) => [res.status, await res.json()];
+    const TRY = `userId=${TRY_ACCOUNT_ID}`;
+    assert.deepEqual(await refusedAs(await config(TRY, callId)), [404, { error: "unknown_number" }], "not started yet");
+    const answers = await Promise.all(Array.from({ length: 20 }, start));
+    assert.ok(answers.every((r) => r.status === 204));
+    assert.deepEqual(sent, [minted.json!.roomName]);
+    for (let i = 0; i < 2; i++) assert.equal((await config(TRY, callId)).status, 200);
+    assert.deepEqual(await refusedAs(await config(TRY, "0123456789abcdef")), [404, { error: "unknown_number" }]);
+    assert.deepEqual(await refusedAs(await config("", callId)), [404, { error: "unknown_number" }]);
+    // Every other call: the route's answer = the resolver's, byte for byte, with the started room's id or another.
+    for (const q of [`userId=${NORMAL_VOX}`, `userId=${NORMAL_REC}`, `userId=${NORMAL_TRIAL}`, "phone=%2B15550199", "userId=00000000-0000-4000-8000-00000000ffff"]) {
+      const want = await buildInboundConfig(new URLSearchParams(q), LIVE_INBOUND_EFFECTS);
+      const wantText = await want.text();
+      for (const callHeader of [callId, "0123456789abcdef", null]) {
+        const got = await config(q, callHeader);
+        assert.deepEqual([got.status, await got.text()], [want.status, wantText], q);
+      }
+    }
+    const bare = await buildInboundConfig(new URLSearchParams(""), LIVE_INBOUND_EFFECTS);
+    assert.deepEqual(await refusedAs(await config("", "0123456789abcdef")), await refusedAs(bare), "no account, no number, another room");
+    const { value } = await one(sql`SELECT value FROM app_settings WHERE key = 'rate_limit:voice_try_started'`);
+    assert.deepEqual(Object.keys(JSON.parse(String(value))), [callId]);
+    await pruneTryLedgers(new Date(Date.now() + 59 * 60_000));
+    assert.equal((await config(TRY, callId)).status, 200, "kept within the hour");
+    await pruneTryLedgers(new Date(Date.now() + HOUR + 1000));
+    assert.equal((await one(sql`SELECT value FROM app_settings WHERE key = 'rate_limit:voice_try_started'`)).value, "{}");
+    await clearLedgers();
+  });
+
   await test("ledger prune at a FIXED instant: before it the 47-h and 49-h entries exist; after the run they are gone, the 1-h one kept; public_agent_test_ip untouched", async () => {
     const NOW = Date.UTC(2027, 0, 15, 12, 0, 0);
     const planted = { old49: [NOW - 49 * HOUR], old47: [NOW - 47 * HOUR], fresh: [NOW - HOUR] };

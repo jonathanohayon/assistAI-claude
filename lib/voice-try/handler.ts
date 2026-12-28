@@ -13,7 +13,9 @@
 // mintVoiceTryToken).
 //
 // Responses (no-store):
-//   200 { url, token, roomName, identity, maxSeconds: 60, remaining }
+//   200 { url, token, roomName, identity, maxSeconds: 60, remaining, start }
+//        start = the signed permit for the second step (lib/voice-try/start.ts):
+//        the page joins the room, then asks for the agent there
 //        remaining = the visitor's tries left in the 24-h window (0..2)
 //   400 { error: "invalid_body" }          not { locale: "fr" | "en" } exactly ("he" included)
 //   403 (empty body)                       the Origin header missing or not the vox site's own
@@ -74,7 +76,7 @@
 // name (+ scope), no user id, NO IP, hash, user agent or body:
 //   voice_try_off_requested  {}                         a relayed vox request while the switch is off
 //   voice_try_cap_hit        { scope }                  a cap refused a try
-//   voice_try_unavailable    { reason }                 reason: "limiter" | "account" | "signer" | "mint"
+//   voice_try_unavailable    { reason }                 reason: "limiter" | "account" | "signer" | "mint" | "send"
 //   voice_try_account_drift  { tables }                 table names only ("users" | "agent_configs" | "connectors"),
 //                                                       or ["try_rows_old_mode"]: the rows are the OLD seed's (« voice » mode)
 
@@ -98,6 +100,7 @@ import {
   type VoiceTryLocale,
   type VoiceTryScope,
 } from "@/lib/voice-try/policy";
+import { signStartPermit } from "@/lib/voice-try/start-permit";
 
 /** The switch: ONE reader. "on" (any case) turns the route on; anything else = off. */
 export function voiceTryEnabled(env: SiteEnv = process.env): boolean {
@@ -150,7 +153,7 @@ export interface VoiceTryRefundArgs {
 export type VoiceTryEvent =
   | { event: "voice_try_off_requested"; metadata: Record<string, never> }
   | { event: "voice_try_cap_hit"; metadata: { scope: VoiceTryScope } }
-  | { event: "voice_try_unavailable"; metadata: { reason: "limiter" | "account" | "signer" | "mint" } }
+  | { event: "voice_try_unavailable"; metadata: { reason: "limiter" | "account" | "signer" | "mint" | "send" } }
   | { event: "voice_try_account_drift"; metadata: { tables: string[] } };
 
 export interface VoiceTryDeps {
@@ -188,15 +191,15 @@ export function voiceTryVisitorKey(key: Buffer, ip: string): string {
 }
 
 const NO_STORE = { "cache-control": "no-store" };
-const empty = (status: number) => new Response(null, { status, headers: NO_STORE });
-const fail = (error: VoiceTryError, status: number, extra: Record<string, unknown> = {}, retryAfterSec?: number) =>
+export const empty = (status: number) => new Response(null, { status, headers: NO_STORE });
+export const fail = (error: VoiceTryError, status: number, extra: Record<string, unknown> = {}, retryAfterSec?: number) =>
   Response.json(
     { error, ...extra },
     { status, headers: { ...NO_STORE, ...(retryAfterSec !== undefined ? { "Retry-After": String(Math.max(1, retryAfterSec)) } : {}) } },
   );
 
-/** { locale: "fr" | "en" } exactly, else null. */
-async function readBody(req: Request): Promise<{ locale: VoiceTryLocale } | null> {
+/** The body when it is a JSON object with exactly `key`, read by `parse`; else null. */
+export async function readTryBody<T>(req: Request, key: string, parse: (v: Record<string, unknown>) => T | null): Promise<T | null> {
   const declared = Number(req.headers.get("content-length") ?? "0");
   if (Number.isFinite(declared) && declared > VOICE_TRY_MAX_BODY_BYTES) return null;
   let text: string;
@@ -214,18 +217,34 @@ async function readBody(req: Request): Promise<{ locale: VoiceTryLocale } | null
   }
   if (!v || typeof v !== "object" || Array.isArray(v)) return null;
   const keys = Object.keys(v);
-  if (keys.length !== 1 || keys[0] !== "locale") return null;
-  const locale = (v as { locale: unknown }).locale;
-  if (typeof locale !== "string" || !(VOICE_TRY_LOCALES as readonly string[]).includes(locale)) return null;
-  return { locale: locale as VoiceTryLocale };
+  if (keys.length !== 1 || keys[0] !== key) return null;
+  return parse(v as Record<string, unknown>);
 }
 
+const readLocale = ({ locale }: Record<string, unknown>) =>
+  typeof locale === "string" && (VOICE_TRY_LOCALES as readonly string[]).includes(locale) ? { locale: locale as VoiceTryLocale } : null;
+
 /** Fire and forget: a report never changes the response. */
-const report = (deps: VoiceTryDeps, e: VoiceTryEvent) => {
+export const report = (deps: Pick<VoiceTryDeps, "report">, e: VoiceTryEvent) => {
   void Promise.resolve()
     .then(() => deps.report(e))
     .catch(() => undefined);
 };
+
+/** Gates 1 to 4, shared by both steps: the hash key and the visitor's relayed IP, or the refusal. */
+export function voxTryGate(req: Request, env: SiteEnv): { ok: true; key: Buffer; ip: string } | { ok: false; response: Response } {
+  const no = (status: number) => ({ ok: false, response: empty(status) }) as const;
+  // The switch, then RELAY ONLY, vox only.
+  if (!voiceTryEnabled(env) || !isRelayed(req.headers, env) || resolveSite(req.headers, env).site !== "vox") return no(404);
+  // Same origin: the vox site's own, exactly.
+  const voxOrigin = siteOrigin("vox", siteHostMap(env));
+  const origin = req.headers.get("origin");
+  if (!voxOrigin || !origin || origin !== voxOrigin) return no(403);
+  // A keyed hash of the RELAYED client IP; never a visitor header.
+  const key = voiceTryKey(env);
+  const ip = relayedClientIp(req.headers, env);
+  return key && ip ? { ok: true, key, ip } : no(404);
+}
 
 export async function handleVoiceTry(req: Request, deps: VoiceTryDeps): Promise<Response> {
   const { env } = deps;
@@ -235,21 +254,11 @@ export async function handleVoiceTry(req: Request, deps: VoiceTryDeps): Promise<
     return empty(404);
   }
 
-  // RELAY ONLY, vox only.
-  if (!isRelayed(req.headers, env)) return empty(404);
-  if (resolveSite(req.headers, env).site !== "vox") return empty(404);
+  const gate = voxTryGate(req, env);
+  if (!gate.ok) return gate.response;
+  const { key, ip } = gate;
 
-  // Same origin: the vox site's own, exactly.
-  const voxOrigin = siteOrigin("vox", siteHostMap(env));
-  const origin = req.headers.get("origin");
-  if (!voxOrigin || !origin || origin !== voxOrigin) return empty(403);
-
-  // A keyed hash of the RELAYED client IP; never a visitor header.
-  const key = voiceTryKey(env);
-  const ip = relayedClientIp(req.headers, env);
-  if (!key || !ip) return empty(404);
-
-  const body = await readBody(req);
+  const body = await readTryBody(req, "locale", readLocale);
   if (!body) return fail("invalid_body", 400);
 
   if (!deps.configured()) {
@@ -334,7 +343,7 @@ export async function handleVoiceTry(req: Request, deps: VoiceTryDeps): Promise<
   }
   // Rebuilt field by field: nothing else reaches the response.
   return Response.json(
-    { url: minted.url, token: minted.token, roomName: minted.roomName, identity: minted.identity, maxSeconds: VOICE_TRY_MAX_SECONDS, remaining },
+    { url: minted.url, token: minted.token, roomName: minted.roomName, identity: minted.identity, maxSeconds: VOICE_TRY_MAX_SECONDS, remaining, start: signStartPermit(key, minted.roomName, Date.now()) },
     { headers: NO_STORE },
   );
 }
