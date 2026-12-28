@@ -14,12 +14,14 @@
 // Every number is read from lib/voice-try/policy.ts (client-safe), never typed.
 import type { MicState } from "tamara-voice/ui-core";
 
-import { VOICE_TRY_MAX_SECONDS, VOICE_TRY_SCOPES, type VoiceTryLocale, type VoiceTryScope } from "@/lib/voice-try/policy";
+import { VOICE_TRY_MAX_SECONDS, VOICE_TRY_SCOPES, VOICE_TRY_START_WAIT_MS, type VoiceTryLocale, type VoiceTryScope } from "@/lib/voice-try/policy";
 
-import { MicTransportError, type LiveMicDeps, type MicSessionToken, type MicTransport } from "./mic-transport";
+import { MicTransportError, type LiveMicDeps, type MicSession, type MicSessionToken, type MicTransport } from "./mic-transport";
 import type { MicStartFailure } from "./use-mic-test";
 
 export const VOICE_TRY_PATH = "/api/public/voice-try";
+/** The second step, once in the room: the agent is asked for (lib/voice-try/start.ts). */
+export const VOICE_TRY_START_PATH = "/api/public/voice-try/start";
 
 /** The session's length on the card's countdown (ms): the route's own constant. */
 export const VOICE_TRY_LIMIT_MS = VOICE_TRY_MAX_SECONDS * 1000;
@@ -54,11 +56,12 @@ export function voiceTryRefusal(status: number, body: unknown, retryAfter: strin
   return { kind: "capped", scope, retryAfterS: retryAfter !== null && Number.isFinite(sec) && sec > 0 ? Math.ceil(sec) : null };
 }
 
-/** The 200, checked: { url, token, roomName, identity, maxSeconds, remaining }. Malformed → null (the card says « off »). */
-export function readVoiceTryToken(body: unknown): { token: MicSessionToken; remaining: number | null } | null {
+/** The 200, checked: { url, token, roomName, identity, maxSeconds, remaining, start }. Malformed → null (the card says « off »). */
+export function readVoiceTryToken(body: unknown): { token: MicSessionToken; remaining: number | null; start: string } | null {
   if (!body || typeof body !== "object") return null;
   const b = body as Record<string, unknown>;
   if (typeof b.url !== "string" || typeof b.token !== "string" || !b.url || !b.token) return null;
+  if (typeof b.start !== "string" || !b.start) return null;
   const remaining = typeof b.remaining === "number" && Number.isInteger(b.remaining) && b.remaining >= 0 ? b.remaining : null;
   return {
     token: {
@@ -69,6 +72,7 @@ export function readVoiceTryToken(body: unknown): { token: MicSessionToken; rema
       maxSeconds: typeof b.maxSeconds === "number" ? b.maxSeconds : 0,
     },
     remaining,
+    start: b.start,
   };
 }
 
@@ -117,12 +121,45 @@ export function createVoiceTryTransport(locale: VoiceTryLocale, report: VoiceTry
       }
       // The try is spent (the route counted it at the mint): `remaining` is now known.
       report.minted(read.remaining);
+      let session: MicSession;
+      let lost = false;
       try {
         const join = await deps.loadRoom();
-        return await join(read.token, listeners);
+        session = await join(read.token, {
+          ...listeners,
+          dropped: () => {
+            lost = true;
+            listeners.dropped();
+          },
+        });
       } catch {
         throw new MicTransportError("start_failed");
       }
+      // In the room: ask for the agent. Anything but the route's 204 → leave at once, the card says « off ».
+      // (A timer, not AbortSignal.timeout: older browsers don't have it.)
+      let started = false;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        const wait = new AbortController();
+        timer = setTimeout(() => wait.abort(), VOICE_TRY_START_WAIT_MS);
+        const answer = await deps.fetch(VOICE_TRY_START_PATH, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ start: read.start }),
+          signal: wait.signal,
+        });
+        started = answer.status === 204;
+      } catch {
+        started = false;
+      } finally {
+        clearTimeout(timer);
+      }
+      if (!started || lost) {
+        session.stop();
+        report.refused({ kind: "off" });
+        throw new MicTransportError("start_failed");
+      }
+      return session;
     },
   };
 }
