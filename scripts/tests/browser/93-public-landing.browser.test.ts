@@ -998,6 +998,41 @@ void runSuite(async () => {
     return;
   }
 
+  // ── Each site's own browser icon, as served: the links in the page and what their addresses answer ──
+  {
+    const { context, page } = await newSession("fr", 390);
+    const icons = async (url: string) => {
+      const res = await page.goto(url, { waitUntil: "load" });
+      await page.waitForFunction(() => document.querySelector('link[rel="icon"]'));
+      // Asked with the context's request, not a fetch in the page: Playwright aborts a page's own /favicon.ico requests.
+      const get = (u: string) => context.request.get(u, { maxRedirects: 0 });
+      const found = await page.evaluate(() =>
+        [...document.querySelectorAll<HTMLLinkElement>('link[rel~="icon"], link[rel^="apple-touch-icon"]')].map((l) => ({ rel: l.rel, href: l.href })),
+      );
+      const links = await Promise.all(
+        found.map(async ({ rel, href }) => {
+          const r = await get(href);
+          return `${rel} ${new URL(href).pathname} ${r.status()} ${r.headers()["content-type"]}`;
+        }),
+      );
+      const ico = await get(new URL("/favicon.ico", url).href);
+      const direct = { status: ico.status(), head: [...(await ico.body()).subarray(0, 6)].join() };
+      return { status: res?.status(), links: links.sort(), direct };
+    };
+    const V = ["apple-touch-icon /vox/icon/apple-touch-icon.png 200 image/png", "icon /vox/icon/favicon.ico 200 image/x-icon", "icon /vox/icon/icon.svg 200 image/svg+xml"];
+    for (const [path, status] of [["/fr", 200], ["/en", 200], ["/fr/connexion", 200], ["/fr/icon-mock-missing", 404], ["/en/icon-mock-missing", 404]] as const) {
+      const got = await icons(`${VOX}${path}`);
+      assert.deepEqual(got, { status, links: V, direct: { status: 200, head: "0,0,1,0,3,0" } }, `vox ${path}: the V, and only the V`);
+    }
+    for (const [path, status] of [["/fr", 200], ["/he", 200], ["/fr/login", 200], ["/fr/icon-mock-missing", 404]] as const) {
+      const got = await icons(`${BASE()}${path}`);
+      assert.deepEqual([got.status, got.links, got.direct.status], [status, ["icon /icon.svg 200 image/svg+xml"], 404], `reception ${path}: its own icon only, no /favicon.ico`);
+    }
+    ok("browser icons: vox (fr, en, sign-in, 404s) links and serves its V; reception (fr, he, sign-in, 404) keeps /icon.svg");
+    await context.close();
+    timing("browser icons");
+  }
+
   // ── (a) Settle under reduced motion ─────────────────────────────────────
   {
     const { context, page } = await newSession("fr", 390);
