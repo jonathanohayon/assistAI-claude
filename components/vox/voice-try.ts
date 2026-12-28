@@ -14,8 +14,9 @@
 // Every number is read from lib/voice-try/policy.ts (client-safe), never typed.
 import type { MicState } from "tamara-voice/ui-core";
 
-import { VOICE_TRY_MAX_SECONDS, VOICE_TRY_SCOPES, VOICE_TRY_START_WAIT_MS, type VoiceTryLocale, type VoiceTryScope } from "@/lib/voice-try/policy";
+import { VOICE_TRY_MAX_SECONDS, VOICE_TRY_SCOPES, type VoiceTryLocale, type VoiceTryScope } from "@/lib/voice-try/policy";
 
+import { askForAgent } from "@/lib/live-test/ask-agent";
 import { MicTransportError, type LiveMicDeps, type MicSession, type MicSessionToken, type MicTransport } from "./mic-transport";
 import type { MicStartFailure } from "./use-mic-test";
 
@@ -136,24 +137,7 @@ export function createVoiceTryTransport(locale: VoiceTryLocale, report: VoiceTry
         throw new MicTransportError("start_failed");
       }
       // In the room: ask for the agent. Anything but the route's 204 → leave at once, the card says « off ».
-      // (A timer, not AbortSignal.timeout: older browsers don't have it.)
-      let started = false;
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      try {
-        const wait = new AbortController();
-        timer = setTimeout(() => wait.abort(), VOICE_TRY_START_WAIT_MS);
-        const answer = await deps.fetch(VOICE_TRY_START_PATH, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ start: read.start }),
-          signal: wait.signal,
-        });
-        started = answer.status === 204;
-      } catch {
-        started = false;
-      } finally {
-        clearTimeout(timer);
-      }
+      const started = await askForAgent(deps.fetch, VOICE_TRY_START_PATH, read.start);
       if (!started || lost) {
         session.stop();
         report.refused({ kind: "off" });

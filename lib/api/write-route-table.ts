@@ -95,6 +95,7 @@ export const GATED: readonly GatedRoute[] = [
   { path: "/api/dashboard/call-me", methods: ["POST"], gate: "resolveTargetUserId", writes: "places a call to the owner (billed)" },
   { path: "/api/dashboard/forwarding-test", methods: ["POST", "DELETE"], gate: "resolveTargetUserId", writes: "places / ends a forwarding test call (billed)" },
   { path: "/api/live-test/token", methods: ["POST"], gate: "verifiedWriteGate", writes: "signs a live test call token (billed call)" },
+  { path: "/api/live-test/start", methods: ["POST"], gate: "verifiedWriteGate", writes: "sends the agent to a signed-in test's room (billed call)" },
   { path: "/api/livekit/web-token", methods: ["POST"], gate: "verifiedWriteGate", writes: "the deprecated alias of /api/live-test/token" },
   { path: "/api/vox/connectors/[id]/voice", methods: ["PATCH"], gate: "verifiedWriteGate", writes: "saves an agent's voice (vox « Voix et style »)" },
   { path: "/api/vox/connectors/[id]/save", methods: ["PATCH"], gate: "resolveTargetUserId", writes: "saves a vox agent and its voice in one transaction" },

@@ -16,6 +16,8 @@
 // with a dynamic import() at the click: the room SDK (and its vendor's
 // names) never sits in the page's chunks.
 
+import { askForAgent, TEST_START_PATH } from "@/lib/live-test/ask-agent";
+
 /** The route's 403 codes for the account's state (lib/live-test/policy.ts TEST_ACCOUNT_ERRORS), as is. */
 export const MIC_ACCOUNT_FAILURES = ["trial_ended", "trial_not_started", "subscription_expired"] as const;
 export type MicAccountFailure = (typeof MIC_ACCOUNT_FAILURES)[number];
@@ -89,6 +91,8 @@ export function micFailureKind(error: unknown, step: "permission" | "connect"): 
 
 /** The server's 200 (#581: lib/live-test/voice-test.ts). */
 export type MicSessionToken = { url: string; token: string; roomName: string; identity: string; maxSeconds: number };
+/** The 200's permit for the second step, beside the token. */
+export type MicSessionGrant = { token: MicSessionToken; start: string };
 
 export const MIC_SESSION_PATH = "/api/vox/mic-session";
 
@@ -108,16 +112,20 @@ export function micSessionFailure(status: number, body: unknown, retryAfter: str
 }
 
 /** The 200's shape, checked (a malformed answer is a failed start). */
-export function readMicSessionToken(body: unknown): MicSessionToken | null {
+export function readMicSessionToken(body: unknown): MicSessionGrant | null {
   if (!body || typeof body !== "object") return null;
   const b = body as Record<string, unknown>;
   if (typeof b.url !== "string" || typeof b.token !== "string" || !b.url || !b.token) return null;
+  if (typeof b.start !== "string" || !b.start) return null;
   return {
-    url: b.url,
-    token: b.token,
-    roomName: typeof b.roomName === "string" ? b.roomName : "",
-    identity: typeof b.identity === "string" ? b.identity : "",
-    maxSeconds: typeof b.maxSeconds === "number" ? b.maxSeconds : 0,
+    token: {
+      url: b.url,
+      token: b.token,
+      roomName: typeof b.roomName === "string" ? b.roomName : "",
+      identity: typeof b.identity === "string" ? b.identity : "",
+      maxSeconds: typeof b.maxSeconds === "number" ? b.maxSeconds : 0,
+    },
+    start: b.start,
   };
 }
 
@@ -163,19 +171,33 @@ export function createLiveMicTransport<P extends object>(connectorId: string, de
       }
       const body: unknown = await res.json().catch(() => null);
       if (!res.ok) throw micSessionFailure(res.status, body, res.headers.get("Retry-After"));
-      const token = readMicSessionToken(body);
-      if (!token) throw new MicTransportError("start_failed");
+      const grant = readMicSessionToken(body);
+      if (!grant) throw new MicTransportError("start_failed");
       let join: MicRoomJoin;
       try {
         join = await deps.loadRoom();
       } catch {
         throw new MicTransportError("start_failed");
       }
+      let session: MicSession;
+      let lost = false;
       try {
-        return await join(token, listeners);
+        session = await join(grant.token, {
+          ...listeners,
+          dropped: () => {
+            lost = true;
+            listeners.dropped();
+          },
+        });
       } catch {
         throw new MicTransportError("start_failed");
       }
+      // In the room: ask for the agent. Refused, failed or unanswered → leave at once.
+      if (!(await askForAgent(deps.fetch, TEST_START_PATH, grant.start)) || lost) {
+        session.stop();
+        throw new MicTransportError("start_failed");
+      }
+      return session;
     },
   };
 }
