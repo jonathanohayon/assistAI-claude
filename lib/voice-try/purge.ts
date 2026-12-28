@@ -13,7 +13,7 @@
 //      one bounded pass a day, not 24; a 30-day retention does not need more.
 //   2. the try's limiter ledgers (app_settings "rate_limit:voice_try_ip",
 //      "rate_limit:voice_try_active", "rate_limit:voice_try_global",
-//      "rate_limit:voice_try_places", "rate_limit:voice_try_started"): every
+//      "rate_limit:voice_try_started"): every
 //      entry older than its bucket's window is dropped, as the limiter itself
 //      does at its next write (lib/rate-limit-db-core.ts decideRateLimit). So
 //      a visitor's keyed hash never outlives the window + one cron period
@@ -88,7 +88,7 @@ export async function pruneTryLedgers(now: Date, env: Record<string, string | un
   const limits = voiceTryLimits(env);
   let dropped = 0;
   const started = { bucket: VOICE_TRY_BUCKETS.started, windowMs: VOICE_TRY_STARTED_KEEP_MS };
-  for (const limit of [limits.visitor, limits.active, limits.places, limits.global, started]) {
+  for (const limit of [limits.visitor, limits.active, limits.global, started]) {
     const key = `rate_limit:${limit.bucket}`;
     dropped += await db.transaction(async (tx) => {
       const [row] = rowsOf((await tx.execute(sql`SELECT value FROM app_settings WHERE key = ${key} FOR UPDATE`)) as Rows) as { value: string }[];

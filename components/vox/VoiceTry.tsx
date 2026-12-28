@@ -25,7 +25,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { micClock } from "tamara-voice/ui-core";
 
-import { VOICE_TRY_IP_HASH_MAX_HOURS, VOICE_TRY_MAX_SECONDS, VOICE_TRY_RECORD_MAX_DAYS, type VoiceTryLocale } from "@/lib/voice-try/policy";
+import { VOICE_TRY_ACTIVE_MARGIN_SECONDS, VOICE_TRY_IP_HASH_MAX_HOURS, VOICE_TRY_MAX_SECONDS, VOICE_TRY_RECORD_MAX_DAYS, type VoiceTryLocale } from "@/lib/voice-try/policy";
 
 import { buttonClass } from "./Button";
 import { InfoTip, type InfoTipContent } from "./InfoTip";
@@ -40,7 +40,6 @@ import {
   voiceTryBusy,
   voiceTryButtonOff,
   voiceTryFace,
-  voiceTryRearmAfter,
   voiceTryLastTryDone,
   voiceTryRemainingLine,
   voiceTrySignupLink,
@@ -111,19 +110,19 @@ export function useVoiceTry({
   });
   const mic = useMicTest({ transport, profile: null, limitMs: VOICE_TRY_LIMIT_MS, clock, endToleranceMs: VOICE_TRY_END_TOLERANCE_S * 1000 });
   const face = voiceTryFace(mic.state, mic.startFailure, refusal);
-  // « active » (another try of this visitor is running), or every place taken: the button re-arms at Retry-After, silently.
-  const rearmAfter = voiceTryRearmAfter(refusal);
+  // « active » (another try of this visitor is running): the button re-arms at Retry-After, silently.
+  const activeAfter = refusal?.kind === "capped" && refusal.scope === "active" ? (refusal.retryAfterS ?? VOICE_TRY_MAX_SECONDS + VOICE_TRY_ACTIVE_MARGIN_SECONDS) : null;
   const [timer] = useState(() => timeout);
   const { reset } = mic;
   useEffect(() => {
-    if (rearmAfter === null) return;
+    if (activeAfter === null) return;
     return timer(() => {
       setRefusal(null);
       reset();
-    }, rearmAfter * 1000);
+    }, activeAfter * 1000);
     // `reset` is the hook's own (a new closure each render): the re-arm keys on the refusal only.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rearmAfter, refusal, timer]);
+  }, [activeAfter, refusal, timer]);
   const start = () => {
     setRefusal(null);
     void mic.start();

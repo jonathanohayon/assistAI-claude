@@ -58,7 +58,6 @@ import {
   voiceTryBusy,
   voiceTryButtonOff,
   voiceTryFace,
-  voiceTryRearmAfter,
   voiceTryRefusal,
   voiceTryRemainingLine,
   type VoiceTryFace,
@@ -66,7 +65,7 @@ import {
 } from "../../components/vox/voice-try";
 import { useVoiceTry, VoiceTryView, type UseVoiceTry, type VoiceTryTimeout } from "../../components/vox/VoiceTry";
 import { VoxIntlProvider } from "../../components/vox/VoxIntlProvider";
-import { VOICE_TRY_IP_HASH_MAX_HOURS, VOICE_TRY_MAX_SECONDS, VOICE_TRY_PLACE_SECONDS, VOICE_TRY_RECORD_MAX_DAYS, VOICE_TRY_START_WAIT_MS } from "../../lib/voice-try/policy";
+import { VOICE_TRY_IP_HASH_MAX_HOURS, VOICE_TRY_MAX_SECONDS, VOICE_TRY_RECORD_MAX_DAYS, VOICE_TRY_START_WAIT_MS } from "../../lib/voice-try/policy";
 import { VOICE_TRY_FACES } from "./fixtures/voice-try-faces";
 import { createRuntime, settle } from "./fixtures/headless-hooks/hook-runtime";
 import { copyFigureOffenders } from "./lib/vox-source-rules";
@@ -412,20 +411,6 @@ async function main() {
       assert.equal(g.timeouts.length, 0, `${scope}: no re-arm`);
       g.unmount();
     }
-  });
-
-  await check("3. a short « full » (every place taken) re-arms at Retry-After; a longer one (the day's) stays", async () => {
-    const r = await rig("fr");
-    r.answer({ status: 429, body: { error: "try_rate_limited", scope: "global" }, headers: { "Retry-After": String(VOICE_TRY_PLACE_SECONDS) } });
-    await startTry(r);
-    assert.deepEqual(faceOf(r), { face: "capped", scope: "global" });
-    assert.deepEqual(r.timeouts.map((t) => t.ms), [VOICE_TRY_PLACE_SECONDS * 1000]);
-    await step(() => r.timeouts[0].fn());
-    assert.deepEqual(faceOf(r), { face: "idle" }, "re-armed");
-    r.unmount();
-    assert.equal(voiceTryRearmAfter({ kind: "capped", scope: "global", retryAfterS: VOICE_TRY_PLACE_SECONDS + 1 }), null);
-    assert.equal(voiceTryRearmAfter({ kind: "capped", scope: "global", retryAfterS: null }), null);
-    assert.equal(voiceTryRearmAfter({ kind: "capped", scope: "visitor", retryAfterS: 5 }), null);
   });
 
   await check("3. live → ended (the visitor's « Terminer »), the room closed; the client clock auto-ends at maxSeconds; `remaining` from the 200", async () => {

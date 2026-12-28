@@ -121,7 +121,7 @@ async function main() {
     await Promise.allSettled(pendingReports.splice(0));
   };
   const { purgeTryHistory, pruneTryLedgers, runVoiceTryCleanup, VOICE_TRY_CLEANUP_DEPS } = await import("../../lib/voice-try/purge");
-  const { VOICE_TRY_BUCKETS, VOICE_TRY_PLACE_SECONDS } = await import("../../lib/voice-try/policy");
+  const { VOICE_TRY_BUCKETS } = await import("../../lib/voice-try/policy");
   const { voiceTrySeed, VOICE_TRY_VOICE, VOICE_TRY_ENGINE, VOICE_TRY_OPENING } = await import("../../lib/voice-try/seed");
   const { reportVoiceTryOnce } = await import("../../lib/voice-try/deps");
 
@@ -210,9 +210,7 @@ async function main() {
       },
       body: JSON.stringify(body),
     });
-  /** One request. A free place by default (the other limits are what most tests are about); keepPlaces: the places as they are. */
-  const post = async (ip: string, keepPlaces = false) => {
-    if (!keepPlaces) await db.execute(sql`DELETE FROM app_settings WHERE key = 'rate_limit:voice_try_places'`);
+  const post = async (ip: string) => {
     const res = await handleVoiceTry(voxReq(ip), tracked(voiceTryDeps()));
     const text = await res.text();
     await reportsSettled(0); // every fire-and-forget report this request made
@@ -459,21 +457,6 @@ async function main() {
     assert.equal((await post("198.51.100.55")).status, 200);
   });
 
-  await test("places on the real limiter: 6 visitors at the same moment → exactly 2 pass, 4 read global and lose nothing; a place frees itself", async () => {
-    await clearLedgers();
-    const ips = [1, 2, 3, 4, 5, 6].map((n) => `203.0.113.${n}`);
-    const all = await Promise.all(ips.map((ip) => post(ip, true)));
-    assert.deepEqual(all.map((r) => r.status).sort(), [200, 200, 429, 429, 429, 429]);
-    for (const r of all.filter((x) => x.status === 429)) assert.deepEqual(r.json, { error: "try_rate_limited", scope: "global" });
-    for (const b of [VOICE_TRY_BUCKETS.visitor, VOICE_TRY_BUCKETS.active, VOICE_TRY_BUCKETS.global, VOICE_TRY_BUCKETS.places]) {
-      const { value } = await one(sql`SELECT value FROM app_settings WHERE key = ${`rate_limit:${b}`}`);
-      assert.equal(Object.values(JSON.parse(String(value)) as Record<string, number[]>).flat().length, 2, `${b}: the two accepted tries only`);
-    }
-    await ageBucket(VOICE_TRY_BUCKETS.places, VOICE_TRY_PLACE_SECONDS * 1000);
-    const later = await post(ips[all.findIndex((r) => r.status === 429)], true);
-    assert.deepEqual([later.status, later.json!.remaining], [200, 1], "its first try");
-  });
-
   const { voiceTryKey, voiceTryVisitorKey } = await import("../../lib/voice-try/handler");
   const visitorCount = async (bucket: string, ip: string) => {
     const r = await one(sql`SELECT value FROM app_settings WHERE key = ${`rate_limit:${bucket}`}`);
@@ -523,7 +506,7 @@ async function main() {
     await clearLedgers();
     await db.execute(sql`ALTER TABLE app_settings RENAME TO app_settings_gone`);
     try {
-      const r = await post("198.51.100.60", true);
+      const r = await post("198.51.100.60");
       assert.equal(r.status, 503);
       assert.deepEqual(r.json, { error: "unavailable" });
     } finally {
@@ -783,19 +766,17 @@ async function main() {
     await db.execute(sql`INSERT INTO app_settings (key, value, updated_at) VALUES
       ('rate_limit:voice_try_ip', ${JSON.stringify(planted)}, now()),
       ('rate_limit:voice_try_global', ${JSON.stringify({ all: [NOW - 49 * HOUR, NOW - HOUR] })}, now()),
-      ('rate_limit:voice_try_active', ${JSON.stringify({ old49: [NOW - 49 * HOUR] })}, now()),
-      ('rate_limit:voice_try_places', ${JSON.stringify({ all: [NOW - HOUR] })}, now())
+      ('rate_limit:voice_try_active', ${JSON.stringify({ old49: [NOW - 49 * HOUR] })}, now())
       ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`);
     await db.execute(sql`INSERT INTO app_settings (key, value, updated_at) VALUES ('rate_limit:public_agent_test_ip', ${JSON.stringify(other)}, now())
       ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`);
     const ledger = async (k: string) => JSON.parse(String((await one(sql`SELECT value FROM app_settings WHERE key = ${k}`)).value));
     assert.deepEqual(Object.keys(await ledger("rate_limit:voice_try_ip")).sort(), ["fresh", "old47", "old49"], "present before the purge");
     const dropped = await pruneTryLedgers(new Date(NOW));
-    assert.equal(dropped, 5);
+    assert.equal(dropped, 4);
     assert.deepEqual(await ledger("rate_limit:voice_try_ip"), { fresh: [NOW - HOUR] });
     assert.deepEqual(await ledger("rate_limit:voice_try_global"), { all: [NOW - HOUR] });
     assert.deepEqual(await ledger("rate_limit:voice_try_active"), {});
-    assert.deepEqual(await ledger("rate_limit:voice_try_places"), {});
     assert.deepEqual(await ledger("rate_limit:public_agent_test_ip"), other, "another bucket untouched");
   });
 
