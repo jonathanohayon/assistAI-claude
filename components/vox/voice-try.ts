@@ -14,9 +14,10 @@
 // Every number is read from lib/voice-try/policy.ts (client-safe), never typed.
 import type { MicState } from "tamara-voice/ui-core";
 
-import { VOICE_TRY_ACTIVE_MARGIN_SECONDS, VOICE_TRY_MAX_SECONDS, VOICE_TRY_PLACE_SECONDS, VOICE_TRY_SCOPES, VOICE_TRY_START_WAIT_MS, type VoiceTryLocale, type VoiceTryScope } from "@/lib/voice-try/policy";
+import { VOICE_TRY_MAX_SECONDS, VOICE_TRY_SCOPES, VOICE_TRY_START_WAIT_MS, type VoiceTryLocale, type VoiceTryScope } from "@/lib/voice-try/policy";
 
 import { MicTransportError, type LiveMicDeps, type MicSession, type MicSessionToken, type MicTransport } from "./mic-transport";
+import { VOICE_TRY_ACTIVE_MARGIN_SECONDS, VOICE_TRY_PLACE_SECONDS } from "@/lib/voice-try/policy";
 import type { MicStartFailure } from "./use-mic-test";
 
 export const VOICE_TRY_PATH = "/api/public/voice-try";
