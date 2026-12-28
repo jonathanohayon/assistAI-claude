@@ -51,8 +51,8 @@ async function main() {
   // ── 1. The photo files ────────────────────────────────────────────────────
   const dir = path.join(ROOT, "public", "vox");
   const onDisk = readdirSync(dir)
-    // The avatars, the flags and the browser icon have their own lists and tests (vox-agent-avatars, vox-number-countries, vox-icon).
-    .filter((f) => f !== "avatars" && f !== "flags" && f !== "icon")
+    // The avatars and the flags have their own lists and tests (vox-agent-avatars, vox-number-countries).
+    .filter((f) => f !== "avatars" && f !== "flags")
     .map((f) => `/vox/${f}`)
     .sort();
   assert.deepEqual(onDisk, [...voxPhotoFiles()].sort(), "photos.ts = the files in public/vox");
