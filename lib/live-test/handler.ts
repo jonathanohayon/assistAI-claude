@@ -4,7 +4,7 @@
 //
 // Responses (neutral strings only: no supplier name, no configuration name,
 // no raw error):
-//   200 { url, token, roomName, identity, maxSeconds? }  maxSeconds = the real session cap
+//   200 { url, token, roomName, identity, start, maxSeconds? }  start = the permit for POST /api/live-test/start;  maxSeconds = the real session cap
 //   401 { error: "Unauthorized" }            no session
 //   403 { error: "Forbidden" }               ?asUserId by a non-admin
 //   403 { error: "plan_feature_required", feature: "outbound_campaigns" }
@@ -44,6 +44,8 @@ export interface LiveTestTokenResponse {
   token: string;
   roomName: string;
   identity: string;
+  /** The signed permit for the test's second step (the page asks for the agent once in the room). */
+  start?: string;
   /** The session's real time limit in seconds (reception tests; absent when it could not be resolved). */
   maxSeconds?: number;
 }

@@ -292,13 +292,12 @@ async function main() {
         const r = await withClock([FROZEN], () => post(w, { profile }));
         assert.equal(r.status, 200, r.text);
         const json = JSON.parse(r.text) as Record<string, unknown>;
-        assert.deepEqual(Object.keys(json), ["url", "token", "roomName", "identity", "maxSeconds"]);
+        assert.deepEqual(Object.keys(json), ["url", "token", "roomName", "identity", "start", "maxSeconds"]);
         assert.equal(json.maxSeconds, cap, "maxSeconds = the account's cap");
         const c = claims(String(json.token));
         const meta = J({ source: "voice_test", userId: TENANT, scope: "reception", profile: signed });
         assert.equal(c.metadata, meta, "the participant metadata, exactly");
-        const dispatch = (c.roomConfig as { agents: Array<{ metadata: string }> }).agents[0];
-        assert.equal(dispatch.metadata, meta, "the agent dispatch metadata, exactly");
+        assert.equal(c.roomConfig, undefined, "the token only joins the room");
         const m = JSON.parse(String(c.metadata)) as Record<string, unknown>;
         assert.ok(!("connectorId" in m));
         assert.ok(m.profile && typeof m.profile === "object" && !Array.isArray(m.profile), "always a plain-object profile");

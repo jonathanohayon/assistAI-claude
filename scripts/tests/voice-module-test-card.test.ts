@@ -14,6 +14,7 @@ import assert from "node:assert/strict";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import { TEST_START_PATH } from "../../components/live-test/ask-agent";
 import { connectTestRoom } from "../../components/live-test/connect-test-room";
 import { createReceptionStartTest, type ReceptionTestDeps } from "../../components/voice-module-adapters/reception-test";
 import { createVoxStartTest } from "../../components/voice-module-adapters/vox-test";
@@ -343,6 +344,7 @@ test("mute: the toggle shows (aria-pressed) and calls setMuted only when the ses
 type Call = { url: string; body: string };
 function mockFetch(calls: Call[], status: number, body: unknown): typeof fetch {
   return (async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (String(input) === TEST_START_PATH) return new Response(null, { status: 204 }); // the second step
     calls.push({ url: String(input), body: String(init?.body) });
     return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
   }) as typeof fetch;
@@ -358,7 +360,7 @@ async function withGlobalFetch<T>(f: typeof fetch, run: () => Promise<T>): Promi
   }
 }
 
-const TOKEN = { url: "wss://rooms.example.com", token: "tok-example", roomName: "room-example", identity: "id-example" };
+const TOKEN = { url: "wss://rooms.example.com", token: "tok-example", roomName: "room-example", identity: "id-example", start: "mock-permit" };
 
 test("reception adapter: maxSeconds 120 → limitMs 120000; absent → null; lines + states mapped", async () => {
   for (const [body, expected] of [

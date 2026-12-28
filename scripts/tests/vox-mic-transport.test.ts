@@ -20,6 +20,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
+import { TEST_START_PATH } from "../../components/live-test/ask-agent";
+
 import { joinMicRoom, MIC_LEVEL_MS, type MicRemoteTrack, type MicRoomEnv, type MicRoomLike, type MicRoomSdk } from "../../components/vox/mic-room-core";
 import {
   createLiveMicTransport,
@@ -35,17 +37,22 @@ import {
 const ROOT = path.resolve(__dirname, "..", "..");
 const CONNECTOR = "00000000-0000-4000-8000-0000000000b4";
 const TOKEN: MicSessionToken = { url: "wss://room.example.test", token: "mock-token", roomName: "mock-room", identity: "mock-identity", maxSeconds: 120 };
+const GRANT = { ...TOKEN, start: "mock-permit" };
 
 async function main() {
   // ── 1. The request and the answers ────────────────────────────────────────
   type Call = { url: string; init: RequestInit };
+  const started: Call[] = []; // the second step's requests
+  let startStatus = 204;
   const fetchOf = (status: number, body: unknown, headers: Record<string, string> = {}, calls: Call[] = []): typeof fetch =>
     (async (url: string, init: RequestInit) => {
+      if (url === TEST_START_PATH) return started.push({ url, init }), new Response(null, { status: startStatus });
       calls.push({ url, init });
       return new Response(typeof body === "string" ? body : JSON.stringify(body), { status, headers: { "content-type": "application/json", ...headers } });
     }) as unknown as typeof fetch;
   const joined: MicSessionToken[] = [];
-  const okJoin = async (t: MicSessionToken): Promise<MicSession> => (joined.push(t), { stop() {} });
+  let left = 0;
+  const okJoin = async (t: MicSessionToken): Promise<MicSession> => (joined.push(t), { stop: () => void left++ });
   const depsOf = (f: typeof fetch, over: Partial<LiveMicDeps> = {}): LiveMicDeps => ({
     fetch: f,
     getUserMedia: async () => ({ getTracks: () => [] }) as unknown as MediaStream,
@@ -66,7 +73,7 @@ async function main() {
   {
     const calls: Call[] = [];
     const profile = { style: { speed: 4 } };
-    const s = await createLiveMicTransport(CONNECTOR, depsOf(fetchOf(200, TOKEN, {}, calls))).connect(profile, LISTEN);
+    const s = await createLiveMicTransport(CONNECTOR, depsOf(fetchOf(200, GRANT, {}, calls))).connect(profile, LISTEN);
     assert.ok(typeof s.stop === "function");
     assert.equal(calls.length, 1);
     assert.equal(calls[0].url, MIC_SESSION_PATH);
@@ -74,6 +81,18 @@ async function main() {
     assert.equal(calls[0].init.method, "POST");
     assert.deepEqual(JSON.parse(String(calls[0].init.body)), { connectorId: CONNECTOR, profile }, "EXACTLY { connectorId, profile }");
     assert.deepEqual(joined.pop(), TOKEN, "the room gets url + token");
+    // The second step: once, in the room, with the permit only.
+    assert.deepEqual(started.map((c) => [c.init.method, JSON.parse(String(c.init.body))]), [["POST", { start: "mock-permit" }]]);
+    for (const status of [200, 401, 410, 503]) {
+      startStatus = status;
+      const before = left;
+      assert.deepEqual(await failureOf(createLiveMicTransport(CONNECTOR, depsOf(fetchOf(200, GRANT))).connect({}, LISTEN)), { kind: "start_failed", retry: null }, `second step ${status}`);
+      assert.equal(left, before + 1, `second step ${status}: the room is left`);
+      joined.pop();
+    }
+    startStatus = 204;
+    const lostJoin = async (_t: MicSessionToken, l: MicListeners): Promise<MicSession> => (l.dropped(), { stop: () => void left++ });
+    assert.deepEqual(await failureOf(createLiveMicTransport(CONNECTOR, depsOf(fetchOf(200, GRANT), { loadRoom: async () => lostJoin })).connect({}, LISTEN)), { kind: "start_failed", retry: null }, "the room lost meanwhile");
   }
   const CASES: [string, number, unknown, Record<string, string>, { kind: string; retry: number | null }][] = [
     ["409 connector_off", 409, { error: "connector_off" }, {}, { kind: "connector_off", retry: null }],
@@ -92,6 +111,7 @@ async function main() {
     ["500 not_configured", 500, { error: "not_configured" }, {}, { kind: "start_failed", retry: null }],
     ["503 unavailable", 503, { error: "unavailable" }, {}, { kind: "start_failed", retry: null }],
     ["502 HTML body", 502, "<html>SECRET-BODY gateway</html>", {}, { kind: "start_failed", retry: null }],
+    ["200 without a permit", 200, TOKEN, {}, { kind: "start_failed", retry: null }],
     ["200 malformed", 200, { url: "", token: 3 }, {}, { kind: "start_failed", retry: null }],
   ];
   for (const [label, status, body, headers, want] of CASES) {
@@ -103,9 +123,9 @@ async function main() {
     throw new TypeError("SECRET-BODY network");
   }) as unknown as typeof fetch;
   assert.deepEqual(await failureOf(createLiveMicTransport(CONNECTOR, depsOf(netDown)).connect({}, LISTEN)), { kind: "start_failed", retry: null }, "network");
-  const loadFails = depsOf(fetchOf(200, TOKEN), { loadRoom: async () => Promise.reject(new Error("SECRET-BODY chunk")) });
+  const loadFails = depsOf(fetchOf(200, GRANT), { loadRoom: async () => Promise.reject(new Error("SECRET-BODY chunk")) });
   assert.deepEqual(await failureOf(createLiveMicTransport(CONNECTOR, loadFails).connect({}, LISTEN)), { kind: "start_failed", retry: null }, "the room code fails to load");
-  const joinFails = depsOf(fetchOf(200, TOKEN), { loadRoom: async () => async () => Promise.reject(new Error("SECRET-BODY could not establish pc connection")) });
+  const joinFails = depsOf(fetchOf(200, GRANT), { loadRoom: async () => async () => Promise.reject(new Error("SECRET-BODY could not establish pc connection")) });
   assert.deepEqual(await failureOf(createLiveMicTransport(CONNECTOR, joinFails).connect({}, LISTEN)), { kind: "start_failed", retry: null }, "the room refuses");
   // Mutant: an error that kept the server's text is caught by the check.
   await assert.rejects(failureOf(Promise.reject(Object.assign(new MicTransportError("start_failed"), { message: "SECRET-BODY" }))), /no server text/);
@@ -115,11 +135,11 @@ async function main() {
   {
     let stopped = 0;
     const asked: MediaStreamConstraints[] = [];
-    const t = createLiveMicTransport(CONNECTOR, depsOf(fetchOf(200, TOKEN), { getUserMedia: async (c) => (asked.push(c), { getTracks: () => [{ stop: () => stopped++ }] }) as unknown as MediaStream }));
+    const t = createLiveMicTransport(CONNECTOR, depsOf(fetchOf(200, GRANT), { getUserMedia: async (c) => (asked.push(c), { getTracks: () => [{ stop: () => stopped++ }] }) as unknown as MediaStream }));
     await t.askMicrophone();
     assert.deepEqual(asked, [{ audio: true }], "audio only");
     assert.equal(stopped, 1, "the prompt's stream is released at once");
-    const deny = (name: string) => createLiveMicTransport(CONNECTOR, depsOf(fetchOf(200, TOKEN), { getUserMedia: async () => Promise.reject(Object.assign(new Error("SECRET-BODY"), { name })) }));
+    const deny = (name: string) => createLiveMicTransport(CONNECTOR, depsOf(fetchOf(200, GRANT), { getUserMedia: async () => Promise.reject(Object.assign(new Error("SECRET-BODY"), { name })) }));
     for (const [name, kind] of [["NotAllowedError", "refused"], ["SecurityError", "refused"], ["NotFoundError", "no_microphone"], ["OverconstrainedError", "no_microphone"]] as const) {
       const e = await deny(name).askMicrophone().then(() => null, (x: unknown) => x);
       assert.equal(micFailureKind(e, "permission").kind, kind, name);

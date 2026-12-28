@@ -1,13 +1,12 @@
 // Production wiring of the vox real-voice try (lib/voice-try/handler.ts).
 // SERVER-ONLY. Tests never import this file: they inject fakes.
-import { AgentDispatchClient } from "livekit-server-sdk";
-
-import { mintVoiceTryToken, WORKER_AGENT_NAME } from "@/lib/live-test/mint";
+import { mintVoiceTryToken } from "@/lib/live-test/mint";
+import { sendAgent } from "@/lib/live-test/send-agent";
 import { logEvent } from "@/lib/logger";
 import { consumeRateLimit, refundRateLimit } from "@/lib/rate-limit-db";
 import { ensureTryAccount } from "@/lib/voice-try/account";
 import type { VoiceTryDeps, VoiceTryEvent } from "@/lib/voice-try/handler";
-import { VOICE_TRY_BUCKETS, VOICE_TRY_SEND_TIMEOUT_SEC } from "@/lib/voice-try/policy";
+import { VOICE_TRY_BUCKETS } from "@/lib/voice-try/policy";
 import type { VoiceTryStartDeps } from "@/lib/voice-try/start";
 import { voiceTryStarted } from "@/lib/voice-try/started";
 
@@ -91,8 +90,7 @@ export const voiceTryStartDeps = (): VoiceTryStartDeps => ({
   send: async (roomName) => {
     const c = creds();
     if (!c) throw new Error("voice-try signer not configured");
-    const client = new AgentDispatchClient(c.url.replace(/^ws/, "http"), c.apiKey, c.apiSecret, { requestTimeout: VOICE_TRY_SEND_TIMEOUT_SEC });
-    return client.createDispatch(roomName, WORKER_AGENT_NAME);
+    return sendAgent(c, roomName);
   },
   report: (e) => reportVoiceTryOnce(e),
 });
