@@ -38,6 +38,10 @@ export const PUBLIC_FILES: ReadonlySet<string> = new Set([
   "/vox/avatars/avatar-18.webp",
   "/vox/avatars/avatar-19.webp",
   "/vox/avatars/avatar-20.webp",
+  // The vox site's browser icon (lib/vox-icon.ts).
+  "/vox/icon/apple-touch-icon.png",
+  "/vox/icon/favicon.ico",
+  "/vox/icon/icon.svg",
   // The country flags of the number step (lib/connectors/flags.ts).
   "/vox/flags/LICENSE.md",
   ...[...FLAG_CODES].map((c) => flagPath(c) as string),
