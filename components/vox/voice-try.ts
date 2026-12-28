@@ -136,15 +136,24 @@ export function createVoiceTryTransport(locale: VoiceTryLocale, report: VoiceTry
         throw new MicTransportError("start_failed");
       }
       // In the room: ask for the agent. Anything but the route's 204 → leave at once, the card says « off ».
-      const started = await deps
-        .fetch(VOICE_TRY_START_PATH, {
+      // (A timer, not AbortSignal.timeout: older browsers don't have it.)
+      let started = false;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        const wait = new AbortController();
+        timer = setTimeout(() => wait.abort(), VOICE_TRY_START_WAIT_MS);
+        const answer = await deps.fetch(VOICE_TRY_START_PATH, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ start: read.start }),
-          signal: AbortSignal.timeout(VOICE_TRY_START_WAIT_MS),
-        })
-        .then((r) => r.status === 204)
-        .catch(() => false);
+          signal: wait.signal,
+        });
+        started = answer.status === 204;
+      } catch {
+        started = false;
+      } finally {
+        clearTimeout(timer);
+      }
       if (!started || lost) {
         session.stop();
         report.refused({ kind: "off" });

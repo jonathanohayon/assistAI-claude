@@ -65,7 +65,7 @@ import {
 } from "../../components/vox/voice-try";
 import { useVoiceTry, VoiceTryView, type UseVoiceTry, type VoiceTryTimeout } from "../../components/vox/VoiceTry";
 import { VoxIntlProvider } from "../../components/vox/VoxIntlProvider";
-import { VOICE_TRY_IP_HASH_MAX_HOURS, VOICE_TRY_MAX_SECONDS, VOICE_TRY_RECORD_MAX_DAYS } from "../../lib/voice-try/policy";
+import { VOICE_TRY_IP_HASH_MAX_HOURS, VOICE_TRY_MAX_SECONDS, VOICE_TRY_RECORD_MAX_DAYS, VOICE_TRY_START_WAIT_MS } from "../../lib/voice-try/policy";
 import { VOICE_TRY_FACES } from "./fixtures/voice-try-faces";
 import { createRuntime, settle } from "./fixtures/headless-hooks/hook-runtime";
 import { copyFigureOffenders } from "./lib/vox-source-rules";
@@ -178,7 +178,7 @@ type Rig = {
 };
 const OK_BODY = (remaining: number) => ({ url: "wss://room.example.test", token: "mock-token", roomName: "mock-room", identity: "mock-visitor", maxSeconds: VOICE_TRY_MAX_SECONDS, start: "mock-permit", remaining });
 
-async function rig(locale: VoxLocale, opts: { connectFails?: boolean; start?: Answer | (() => Promise<Response>) } = {}): Promise<Rig> {
+async function rig(locale: VoxLocale, opts: { connectFails?: boolean; start?: Answer | ((signal: AbortSignal) => Promise<Response>) } = {}): Promise<Rig> {
   const calls: string[] = [];
   const posts: unknown[] = [];
   const rooms: FakeRoom[] = [];
@@ -192,7 +192,7 @@ async function rig(locale: VoxLocale, opts: { connectFails?: boolean; start?: An
       if (url === VOICE_TRY_START_PATH) {
         assert.ok(init?.signal, "the page's wait is bounded");
         assert.equal(rooms.length > 0, true, "the agent is asked for once in the room");
-        if (typeof opts.start === "function") return opts.start();
+        if (typeof opts.start === "function") return opts.start(init!.signal!);
         if (opts.start === "throw") throw new Error("mock network");
         const a = opts.start ?? { status: 204 };
         return new Response(a.body === undefined ? null : JSON.stringify(a.body), { status: a.status });
@@ -347,6 +347,51 @@ async function main() {
     await startTry(ok);
     assert.equal(faceOf(ok).face, "live");
     ok.unmount();
+  });
+
+  await check("3. the second step on an older browser (no AbortSignal.timeout) → live; no answer within the wait → aborted, the room left; no AbortController at all → the room left", async () => {
+    const own = Object.getOwnPropertyDescriptor(AbortSignal, "timeout")!;
+    const realSet = globalThis.setTimeout;
+    const realClear = globalThis.clearTimeout;
+    const RealController = globalThis.AbortController;
+    // PROVOKED (declared): the wait's own timer is held and fired by hand; every other timer is the real one.
+    const waits = new Map<object, () => void>();
+    globalThis.setTimeout = ((fn: () => void, ms?: number, ...a: unknown[]) => {
+      if (ms !== VOICE_TRY_START_WAIT_MS) return (realSet as (...x: unknown[]) => unknown)(fn, ms, ...a);
+      const id = {};
+      waits.set(id, fn);
+      return id;
+    }) as unknown as typeof setTimeout;
+    globalThis.clearTimeout = ((id: never) => (waits.delete(id) ? undefined : realClear(id))) as typeof clearTimeout;
+    delete (AbortSignal as unknown as { timeout?: unknown }).timeout;
+    try {
+      const r = await rig("fr");
+      await startTry(r);
+      assert.equal(faceOf(r).face, "live", "the talk starts as usual");
+      assert.equal(waits.size, 0, "the timer is cleared");
+      r.unmount();
+
+      const slow = await rig("fr", { start: (signal) => new Promise((_, reject) => signal.addEventListener("abort", () => reject(new DOMException("mock", "AbortError")))) });
+      await startTry(slow);
+      assert.equal(faceOf(slow).face, "connecting");
+      assert.equal(waits.size, 1);
+      await step(() => [...waits.values()][0]());
+      assert.deepEqual(faceOf(slow), { face: "off" });
+      assert.equal(slow.rooms[0].disconnects, 1, "the room is left");
+      slow.unmount();
+
+      (globalThis as { AbortController?: unknown }).AbortController = undefined;
+      const none = await rig("fr");
+      await startTry(none);
+      assert.deepEqual(faceOf(none), { face: "off" });
+      assert.equal(none.rooms[0].disconnects, 1, "anything thrown after the join leaves the room");
+      none.unmount();
+    } finally {
+      globalThis.AbortController = RealController;
+      globalThis.setTimeout = realSet;
+      globalThis.clearTimeout = realClear;
+      Object.defineProperty(AbortSignal, "timeout", own);
+    }
   });
 
   await check("3. « active » re-arms at Retry-After (silently, back to idle); visitor / global stay for the page view", async () => {
