@@ -37,11 +37,10 @@ const MUST_MATCH = [
   "/dashboard",
   "/admin",
   "/login",
-  "/favicon.ico", // vox's own on the vox site, untouched elsewhere (vox-icon.test.ts)
 ];
 
 // Routes the proxy MUST NOT intercept. /api/* own their responses; wrapping them
-// is what caused the 401 regression. _next/static is an infra exclude.
+// is what caused the 401 regression. _next/static & favicon are infra excludes.
 const MUST_NOT_MATCH = [
   "/api/livekit/web-token", // the endpoint that returned 401
   "/api/live-test/token", // its neutral path (same handler)
@@ -51,6 +50,7 @@ const MUST_NOT_MATCH = [
   "/api/cron/trial-cleanup",
   "/api/agent/config",
   "/_next/static/chunk.js",
+  "/favicon.ico",
 ];
 
 async function main() {

@@ -11,7 +11,6 @@ import { siteAppUrl } from "./lib/site-url";
 import { MOVED_OFFERS, movedDoorSignupUrl, movedOffReception, siteOpen, sitesLive, type MovedOffer } from "./lib/sites-live";
 import { voxPageHeaders } from "./lib/vox-headers";
 import { isServedFilePath } from "./lib/public-files";
-import { VOX_FAVICON } from "./lib/vox-icon";
 import { VOX_METADATA_FILES } from "./lib/vox-metadata-files";
 import { noteRelayRefused, relayRefusedInit } from "./lib/relay-refusal";
 import { isRelayed, relayClaimInvalid, resolveSite, siteHostMap, SITE_REQUEST_HEADER, stampInternalSite, type ResolvedSite } from "./lib/site-resolve";
@@ -274,15 +273,6 @@ function voxMetadataRoute(request: NextRequest, resolved: ResolvedSite): NextRes
   return applySecurityHeaders(NextResponse.rewrite(target, { request: { headers: downstreamHeaders(request, resolved) } }));
 }
 
-// /favicon.ico, the address a browser asks when a page links no icon: vox's own
-// file on the vox site. Everywhere else the request goes on untouched (no
-// header added, no session read), as when the matcher left it out.
-const FAVICON_PATH = "/favicon.ico";
-function faviconRoute(request: NextRequest): NextResponse {
-  if (relayClaimInvalid(request.headers) || resolveSite(request.headers).site !== "vox") return NextResponse.next();
-  return applySecurityHeaders(NextResponse.rewrite(new URL(VOX_FAVICON, request.url)));
-}
-
 // SITE7: the password-reset page (a live token in its URL fragment) gets
 // Referrer-Policy: no-referrer and a CSP with no third-party script, on
 // every response for its PUBLIC paths (lib/password-reset/policy.ts
@@ -313,7 +303,6 @@ function faviconRoute(request: NextRequest): NextResponse {
 // rewrite, no redirect, no page. One admin alert per day
 // (lib/relay-refusal.ts). SITE_PROXY_SECRET unset → never (today).
 export default async function middleware(request: NextRequest) {
-  if (request.nextUrl.pathname === FAVICON_PATH) return faviconRoute(request);
   if (relayClaimInvalid(request.headers)) {
     void noteRelayRefused();
     return applySecurityHeaders(new NextResponse(null, relayRefusedInit()));
@@ -397,6 +386,5 @@ export const config = {
   // HTML responses, so API routes don't need it anyway.
   // SITE3: API routes never read x-tamara-site (a source guard); they call
   // resolveSite(headers) themselves.
-  // /favicon.ico is named on its own: only the vox site answers it (faviconRoute).
-  matcher: ["/((?!api|_next/static|_next/image|favicon.ico).*)", "/favicon.ico"],
+  matcher: ["/((?!api|_next/static|_next/image|favicon.ico).*)"],
 };
