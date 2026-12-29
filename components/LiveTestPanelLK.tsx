@@ -18,7 +18,7 @@ import { useTestAccountAction } from "./live-test/test-account-action";
 import { AccountRefusalText } from "./voice-module/account-refusal";
 import { isAccountRefusal } from "./voice-module/test-messages";
 import {
-  LiveTestError,
+  type LiveTestError,
   liveTestErrorMessage,
   toLiveTestError,
 } from "./live-test/live-test-error";
@@ -78,50 +78,20 @@ export function LiveTestPanelLK({ dirty, asUserId, agentId }: Props) {
     setError(null);
     setTranscript([]);
     setStatus("connecting");
-    // Said when the room ends before the agent spoke. Only once in the room (before that, connecting itself
-    // fails and says so), and only while the room is still ours: Stop, a failed start and leaving the page let go
-    // of it first (teardown).
-    let room: TestRoom | null = null;
-    let joined = false;
-    let agentSpoke = false;
-    let micFailed = false;
-    let ended = false;
-    let endedEarly = false;
     try {
       const { connectTestRoom } = await import("./live-test/connect-test-room");
       await connectTestRoom({
         asUserId,
         agentId,
         audioEl: () => audioElRef.current,
-        onTranscript: (line) => {
-          if (line.role === "assistant") agentSpoke = true;
-          setTranscript((prev) => [...prev, line]);
-        },
-        onActiveSpeaker: (who) => {
-          if (who === "agent") agentSpoke = true;
-        },
-        onMicPrompt: () => {
-          joined = true;
-        },
-        onMicFailure: () => {
-          micFailed = true;
-        },
-        onDisconnected: () => {
-          ended = true;
-          if (!joined || agentSpoke || roomRef.current !== room) return setStatus("idle");
-          endedEarly = true;
-          setError(new LiveTestError("unavailable"));
-          setStatus("error");
-        },
-        onCreated: (r) => {
-          room = r;
-          roomRef.current = r;
+        onTranscript: (line) => setTranscript((prev) => [...prev, line]),
+        onDisconnected: () => setStatus("idle"),
+        onCreated: (room) => {
+          roomRef.current = room;
         },
       });
-      if (!ended) setStatus("connected");
+      setStatus("connected");
     } catch (e) {
-      // The room ended while the microphone was being opened: that is already said. A refused microphone has its own line.
-      if (endedEarly && !micFailed) return void teardown();
       setError(toLiveTestError(e));
       setStatus("error");
       void teardown();

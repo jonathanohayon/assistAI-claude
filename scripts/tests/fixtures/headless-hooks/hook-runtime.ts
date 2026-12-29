@@ -1,5 +1,5 @@
 // A tiny hook runtime for tests: runs REAL React hooks (useState, useEffect,
-// useMemo, useCallback, useRef, a context's default) outside a DOM, through React's own dispatcher slot, so a
+// useMemo, useRef) outside a DOM, through React's own dispatcher slot, so a
 // headless hook can be driven like a mounted component: render, effects with
 // their deps and cleanups, batched re-renders after a state change.
 // Only the hooks the headless connector hooks use are implemented; any other
@@ -89,13 +89,6 @@ export function createRuntime(onRender: () => void) {
         const c = take<MemoCell>("memo", () => ({ kind: "memo", deps: [Symbol("unset")], value: undefined }));
         if (!same(c.deps, deps)) cells[i] = { kind: "memo", deps, value: fn() };
         return (cells[i] as MemoCell).value;
-      },
-      useCallback(fn: unknown, deps: readonly unknown[]) {
-        return dispatcher.useMemo(() => fn, deps);
-      },
-      // No provider in a headless tree: a context reads as its default.
-      useContext(context: { _currentValue: unknown }) {
-        return context._currentValue;
       },
       useEffect(fn: () => (() => void) | void, deps?: readonly unknown[]) {
         const i = idx;
