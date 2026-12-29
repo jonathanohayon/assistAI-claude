@@ -29,8 +29,8 @@
 // Twilio SIP trunk), then the LiveKit allow-list removal, then the
 // phone_numbers row is deleted and the claim marked released. A failure
 // leaves the claim "releasing" (both provider steps are idempotent), raises
-// ONE admin alert naming the claim id and the number (admin-only; no account,
-// no e-mail, no name), and the cleanup
+// ONE admin alert naming the claim id and the provider's reference (no
+// account, no e-mail, no name, never the whole number), and the cleanup
 // (app/api/cron/connector-numbers) retries it.
 
 import { and, eq, inArray, sql, type AnyColumn, type SQL } from "drizzle-orm";
@@ -42,7 +42,7 @@ import { scrubbedEventRow } from "@/lib/event-pii";
 import { logEvent } from "@/lib/logger";
 import type { ProviderKind } from "@/lib/phone/provider";
 
-import { claimConnectorId, claimUnlinkedSql } from "./claim-connector";
+import { claimConnectorId, claimUnlinkedSql, deletedAccountKeySql, ofDeletedAccount, ofDeletedAccountSql } from "./claim-connector";
 import { numberProvider } from "./numbers-provider";
 import { classifyReleaseFailure } from "./release-failure";
 
@@ -143,16 +143,18 @@ const releaseAlertKey = (claimId: string) => `connector_number_release_failed:${
  */
 export const RELEASE_ATTEMPTS_BEFORE_CRITICAL = 6;
 
-/** The number as the release alerts name it (admin-only text). */
-const numberText = (e164: string | null | undefined) => (e164 ? `number ${e164}` : "number unknown");
+/** A number as the alerts name it: never whole; the provider's reference finds it. */
+type NamedNumber = { e164: string; twilioSid: string };
+const numberText = (n: NamedNumber | null | undefined) => (n ? `number ending ${n.e164.slice(-2)}, provider reference ${n.twilioSid || "unknown"}` : "number unknown");
 
 /**
- * One admin alert naming the claim id and the NUMBER (E.164: admins release
- * it by hand at the provider from it). No account id, no e-mail, no name, no SID.
+ * One admin alert naming the claim id and the provider's reference (admins
+ * release it by hand there from it). No account id, no e-mail, no name, never
+ * the whole number.
  */
 export async function alertReleaseFailed(
   claimId: string,
-  e164: string | null,
+  number: NamedNumber | null,
   what: string,
   severity: "warning" | "critical" = "warning",
 ): Promise<void> {
@@ -160,7 +162,7 @@ export async function alertReleaseFailed(
     await numberClaimDeps.alert({
       key: releaseAlertKey(claimId),
       subject: "Connector number: release failed",
-      body: `${what} Claim ${claimId}, ${numberText(e164)}. The number may still be billed; the connector-numbers cleanup retries it.`,
+      body: `${what} Claim ${claimId}, ${numberText(number)}. The number may still be billed; the connector-numbers cleanup retries it.`,
       dedupMs: 6 * HOUR_MS,
       severity,
     });
@@ -177,15 +179,15 @@ export async function alertReleaseFailed(
  */
 export async function noteFailedAttempt(claimId: string, what: string): Promise<number> {
   let attempts = 0;
-  let e164: string | null = null;
+  let number: NamedNumber | null = null;
   try {
     const [r] = await db
       .update(connectorNumberClaims)
       .set({ releaseAttempts: sql`${connectorNumberClaims.releaseAttempts} + 1`, updatedAt: new Date() })
       .where(eq(connectorNumberClaims.id, claimId))
-      .returning({ n: connectorNumberClaims.releaseAttempts, e164: connectorNumberClaims.e164 });
+      .returning({ n: connectorNumberClaims.releaseAttempts, e164: connectorNumberClaims.e164, twilioSid: connectorNumberClaims.twilioSid });
     attempts = r?.n ?? 0;
-    e164 = r?.e164 ?? null;
+    number = r ?? null;
   } catch {
     // The count is best effort; the alert below still goes out.
   }
@@ -194,8 +196,8 @@ export async function noteFailedAttempt(claimId: string, what: string): Promise<
       await numberClaimDeps.alert({
         key: `connector_number_release_stuck:${claimId}`,
         subject: "Connector number: release STILL failing",
-        // The number too (VP 05/12): an admin acts from the alert alone; admin-only, no customer data.
-        body: `${what} Claim ${claimId}, ${numberText(e164)}: ${attempts} failed attempts. The number is probably still billed: release it by hand at the provider, then check the claim.`,
+        // The provider's reference: an admin acts from the alert alone; no customer data.
+        body: `${what} Claim ${claimId}, ${numberText(number)}: ${attempts} failed attempts. The number is probably still billed: release it by hand at the provider, then check the claim.`,
         dedupMs: 24 * HOUR_MS,
         severity: "critical",
       });
@@ -203,7 +205,7 @@ export async function noteFailedAttempt(claimId: string, what: string): Promise<
       // Never fail the caller.
     }
   } else {
-    await alertReleaseFailed(claimId, e164, what);
+    await alertReleaseFailed(claimId, number, what);
   }
   return attempts;
 }
@@ -216,9 +218,11 @@ export async function noteFailedAttempt(claimId: string, what: string): Promise<
  * cleanup keeps settling them) an insert with its id fails and logEvent
  * swallows it, losing the audit row. So: the account still exists → its id
  * (rows unchanged, `metadata` empty); gone → user_id null + `{ accountId }`
- * to spread into the event's metadata.
+ * to spread into the event's metadata. A row recorded by a deletion
+ * (recordDeletedAccountNumbers) names no account at all.
  */
-export async function claimEventUserId(claim: { userId: string }): Promise<{ userId: string | null; metadata: { accountId?: string } }> {
+export async function claimEventUserId(claim: { userId: string; idempotencyKey: string }): Promise<{ userId: string | null; metadata: { accountId?: string } }> {
+  if (ofDeletedAccount(claim)) return { userId: null, metadata: {} };
   try {
     const [u] = await db.select({ id: users.id }).from(users).where(eq(users.id, claim.userId)).limit(1);
     return u ? { userId: claim.userId, metadata: {} } : { userId: null, metadata: { accountId: claim.userId } };
@@ -226,6 +230,67 @@ export async function claimEventUserId(claim: { userId: string }): Promise<{ use
     return { userId: claim.userId, metadata: {} };
   }
 }
+
+/**
+ * Does another row of ours hold this claim's number?
+ *   number: ANOTHER account, by the provider's reference (or, the number being
+ *           mapped by hand there, a row without a reference): never released here;
+ *   line:   any other row with the same number, whatever its reference: its
+ *           LiveKit entry stays (that list knows numbers only).
+ */
+async function heldElsewhere(c: ClaimRow): Promise<{ number: boolean; line: boolean }> {
+  const r = (await db.execute(sql`
+    SELECT coalesce(bool_or(h.user_id <> ${c.userId} AND (h.sid = '' OR h.sid = ${c.twilioSid})), false) AS number, count(*) > 0 AS line
+      FROM (
+        SELECT p.user_id, p.twilio_sid AS sid FROM phone_numbers p
+         WHERE p.id IS DISTINCT FROM ${c.phoneNumberId}::uuid
+           AND (p.phone_number IN (${c.e164}, ${`whatsapp:${c.e164}`}) OR (p.twilio_sid <> '' AND p.twilio_sid = ${c.twilioSid}))
+        UNION ALL
+        SELECT k.user_id, coalesce(nullif(k.twilio_sid, ''), 'not known yet') FROM connector_number_claims k
+         WHERE k.id <> ${c.id} AND k.status IN ('pending', 'unknown', 'active')
+           AND (k.e164 = ${c.e164} OR (k.twilio_sid <> '' AND k.twilio_sid = ${c.twilioSid}))
+      ) h`)) as unknown;
+  const [row] = (Array.isArray(r) ? r : (r as { rows: unknown[] }).rows) as { number: boolean; line: boolean }[];
+  return { number: row?.number === true, line: row?.line === true };
+}
+
+/**
+ * Gives the claim's number back: the provider's release, then off the LiveKit
+ * allow-list. In that order: while the release fails, a number whose account
+ * is still there keeps its line. The list knows numbers only, so who holds the
+ * number is read AGAIN before the removal (a connector's
+ * purchase writes its row first; the onboarding's, just after the line).
+ * Both are idempotent (already gone = done). Throws when either failed.
+ * "kept" = another account of ours holds the number: nothing was called.
+ */
+async function giveBack(c: ClaimRow): Promise<"given back" | "kept"> {
+  if (notTwilios(c)) return "kept";
+  if ((await heldElsewhere(c)).number) return "kept";
+  const provider = await numberClaimDeps.provider(c.provider as ProviderKind);
+  await provider.release(c.twilioSid);
+  if (!(await heldElsewhere(c)).line) await provider.removeFromTrunk(c.e164);
+  return "given back";
+}
+
+/**
+ * A reference typed by an admin (internal-restore-admin-google) may not be
+ * Twilio's: Twilio would answer "not found", which reads as released.
+ */
+const notTwilios = (c: ClaimRow): boolean => c.provider === "twilio" && ofDeletedAccount(c) && !c.twilioSid.startsWith("PN");
+
+/** One admin alert: a claim closed without a release, its number being another row's or its reference not Twilio's. */
+const alertKept = (c: ClaimRow) =>
+  numberClaimDeps
+    .alert({
+      key: `connector_number_kept:${c.id}`,
+      subject: notTwilios(c) ? "Number not released: not a Twilio reference" : "Number not released: another account holds it",
+      body: notTwilios(c)
+        ? `Claim ${c.id}, ${numberText(c)}: this reference is not Twilio's, so nothing was released. If the number is still billed, give it back by hand.`
+        : `Claim ${c.id}, ${numberText(c)}: another account of ours holds this number, so it was not released. Check that this is right.`,
+      dedupMs: 24 * HOUR_MS,
+      severity: "warning",
+    })
+    .catch(() => undefined);
 
 /**
  * Releases a claim in "releasing": provider release, LiveKit removal, then
@@ -238,10 +303,9 @@ export async function releaseClaim(claimId: string): Promise<"released" | "faile
   if (!c) return "failed";
   if (c.status === "released") return "released";
   if (c.status !== "releasing") return "failed";
+  let kept = false;
   try {
-    const provider = await numberClaimDeps.provider(c.provider as ProviderKind);
-    await provider.release(c.twilioSid);
-    await provider.removeFromTrunk(c.e164);
+    kept = (await giveBack(c)) === "kept";
   } catch (e) {
     const owner = await claimEventUserId(c);
     // A closed code (./release-failure.ts), never the provider's text.
@@ -258,6 +322,8 @@ export async function releaseClaim(claimId: string): Promise<"released" | "faile
     return "failed";
   }
   await db.transaction(async (tx) => {
+    // The number, then its claim: the order of every delete of a number (ON
+    // DELETE SET NULL) and of an account's deletion.
     if (c.phoneNumberId) {
       await tx
         .delete(phoneNumbers)
@@ -274,6 +340,10 @@ export async function releaseClaim(claimId: string): Promise<"released" | "faile
       .set({ status: "released", releasedAt: now, updatedAt: now })
       .where(and(eq(connectorNumberClaims.id, c.id), eq(connectorNumberClaims.status, "releasing")));
   });
+  if (kept) {
+    await alertKept(c);
+    return "released";
+  }
   const owner = await claimEventUserId(c);
   await logEvent({
     source: "web",
@@ -388,10 +458,9 @@ export async function retryFailedRelease(claimId: string): Promise<"released" | 
     .where(and(eq(connectorNumberClaims.id, claimId), failedUnreleasedSql()))
     .limit(1);
   if (!c) return "failed";
+  let kept = false;
   try {
-    const provider = await numberClaimDeps.provider(c.provider as ProviderKind);
-    await provider.release(c.twilioSid);
-    await provider.removeFromTrunk(c.e164);
+    kept = (await giveBack(c)) === "kept";
   } catch (e) {
     const owner = await claimEventUserId(c);
     // A closed code (./release-failure.ts), never the provider's text.
@@ -411,6 +480,10 @@ export async function retryFailedRelease(claimId: string): Promise<"released" | 
     .update(connectorNumberClaims)
     .set({ releasedAt: now, updatedAt: now })
     .where(and(eq(connectorNumberClaims.id, c.id), failedUnreleasedSql()));
+  if (kept) {
+    await alertKept(c);
+    return "released";
+  }
   const owner = await claimEventUserId(c);
   await logEvent({
     source: "web",
@@ -460,7 +533,7 @@ export async function unattachedClaimCount(r: Reader, userId: string): Promise<n
  */
 export async function releaseAccountClaims(
   userId: string,
-  why: "trial_ended" | "account_deleted" | "subscription_expired",
+  why: "trial_ended" | "subscription_expired",
   stillDue: (tx: Tx) => Promise<boolean> = async () => true,
 ): Promise<{ released: number; failed: number; releasedIds: string[] }> {
   const ids = await db.transaction(async (tx) => {
@@ -497,4 +570,55 @@ export async function releaseAccountClaims(
     } else failed++;
   }
   return { released, failed, releasedIds };
+}
+
+/**
+ * Inside an account's deletion (lib/release-user.ts), its users row locked:
+ * every number it holds becomes a row to release, and none of its rows names
+ * it any more (a random id and key each). A connector number has its row; a
+ * number with no row of this account still to settle (an older one, or one
+ * whose row is closed) gets one, dated from the number so that the daily
+ * purchase cap does not count it. A number without a provider
+ * reference (mapped by hand) has nothing to release. Returns the rows to
+ * release once the deletion is committed; what is missed then, the hourly
+ * connector-numbers cleanup releases.
+ */
+export async function recordDeletedAccountNumbers(tx: Tx, userId: string): Promise<string[]> {
+  const C = connectorNumberClaims;
+  // The numbers before their claims (releaseClaim's order).
+  await tx.select({ id: phoneNumbers.id }).from(phoneNumbers).where(eq(phoneNumbers.userId, userId)).orderBy(phoneNumbers.id).for("update");
+  await tx.execute(sql`
+    INSERT INTO connector_number_claims (user_id, site, idempotency_key, e164, country_code, provider, twilio_sid, status, created_at)
+    SELECT p.user_id, u.site, ${deletedAccountKeySql()}, regexp_replace(p.phone_number, '^whatsapp:', ''), p.country_code, 'twilio', p.twilio_sid, 'releasing', p.created_at
+      FROM phone_numbers p JOIN users u ON u.id = p.user_id
+     WHERE p.user_id = ${userId} AND p.twilio_sid <> ''
+       AND NOT EXISTS (SELECT 1 FROM connector_number_claims k WHERE k.user_id = p.user_id AND k.twilio_sid = p.twilio_sid AND k.status IN ('pending', 'unknown', 'active', 'releasing'))`);
+  const rows = await tx
+    .update(C)
+    .set({
+      userId: sql`gen_random_uuid()`,
+      idempotencyKey: deletedAccountKeySql() as SQL<string>,
+      status: sql`CASE WHEN ${C.status} = 'active' THEN 'releasing' ELSE ${C.status} END`,
+      updatedAt: new Date(),
+    })
+    .where(eq(C.userId, userId))
+    .returning({ id: C.id, status: C.status });
+  return rows.filter((r) => r.status === "releasing").map((r) => r.id);
+}
+
+/** Removes a deletion's rows once nothing is left to release, and the daily purchase cap (24 h) no longer counts them. */
+export async function removeSettledDeletionRows(): Promise<number> {
+  const C = connectorNumberClaims;
+  const gone = await db
+    .delete(C)
+    .where(
+      and(
+        ofDeletedAccountSql(),
+        inArray(C.status, ["released", "failed"]),
+        sql`NOT ${failedUnreleasedSql()}`,
+        sql`${C.createdAt} < now() - make_interval(hours => 24)`,
+      ),
+    )
+    .returning({ id: C.id });
+  return gone.length;
 }

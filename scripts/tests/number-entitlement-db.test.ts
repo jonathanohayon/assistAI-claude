@@ -438,6 +438,7 @@ async function main() {
   await db.execute(sql`UPDATE users SET trial_ends_at = now() - interval '1 minute' WHERE id IN (${DEADF}, ${DEADP})`); // provoked
   fake.fail.release = true;
   const alertsBefore = attempted.length;
+  const callsBeforePause = fake.calls.length;
   const mailsBefore = pausedMails.length;
   process.env.TRIAL_END_EMAIL = "on";
   await cron(trialCron, "/api/cron/trial-cleanup");
@@ -449,6 +450,7 @@ async function main() {
   assert.equal(mailF?.numberReleasedAtPause, false, "the release failed at the pause: the e-mail carries no sentence");
   assert.deepEqual([await told(DEADF), await eventsOf(DEADF)], [false, 0], "…and the flag is false");
   assert.deepEqual((await claimsOf(DEADF)).map((c) => c.status), ["releasing"], "a failed release: the claim stays releasing (retriable)");
+  assert.ok(!fake.calls.slice(callsBeforePause).some((c) => c.startsWith("trunk- ")), "while the release fails, the number keeps its line (the account may pay)");
   // The card while the release is still pending: already numberless (detached at the release's start).
   const { loadVoxAccount: accF, defaultVoxAccountDeps: accDepsF } = await import("../../app/vox-site/[locale]/compte/account-source");
   as(DEADF);
@@ -496,8 +498,8 @@ async function main() {
     assert.equal(stuck().length, i < RELEASE_ATTEMPTS_BEFORE_CRITICAL ? 0 : 1, `run ${i}: critical only from attempt ${RELEASE_ATTEMPTS_BEFORE_CRITICAL}`);
   }
   assert.equal(stuck()[0].severity, "critical");
-  // VP 05/12: an admin acts from the alert alone (number + claim id); admin-only, no customer data.
-  assert.ok(stuck()[0].body.includes(IL(15)) && stuck()[0].body.includes(rtClaim.id) && !stuck()[0].body.includes(ROLLT), "the critical alert names the claim id and the number, not the account");
+  // VP 05/12: an admin acts from the alert alone (provider reference + claim id); admin-only, no customer data.
+  assert.ok(stuck()[0].body.includes(rtClaim.twilio_sid) && stuck()[0].body.includes(rtClaim.id) && !stuck()[0].body.includes(IL(15)) && !stuck()[0].body.includes(ROLLT), "the critical alert names the claim id and the provider's reference, not the account or the whole number");
   fake.fail.release = false;
   const r10 = await cron(numbersCron, "/api/cron/connector-numbers");
   assert.equal(r10.body.failedReleased, 1);

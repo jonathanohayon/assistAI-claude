@@ -540,7 +540,7 @@ async function main() {
   const rollClaims = await claimsOf(ROLL);
   assert.deepEqual(rollClaims.map((c) => c.status), ["failed", "failed", "failed", "failed", "failed"], "every failed claim recorded failed; none uses a slot");
   const rollAlert = alerts.find((a) => a.key === `connector_number_release_failed:${rollClaims[3].id}`);
-  assert.ok(rollAlert && rollAlert.body.includes(rollClaims[3].id) && rollAlert.body.includes(IL(12)) && !rollAlert.body.includes(ROLL), "the alert names the claim id and the number, not the account");
+  assert.ok(rollAlert && rollAlert.body.includes(rollClaims[3].id) && rollAlert.body.includes("provider reference PNfake") && !rollAlert.body.includes(IL(12)) && !rollAlert.body.includes(ROLL), "the alert names the claim id and the provider's reference, not the account or the whole number");
   // After failures the connector can still get its number.
   const r5 = await claimFor(rollConn, IL(13), 0x65);
   assert.equal(r5.status, 201, "failed claims never use a slot");
@@ -604,7 +604,7 @@ async function main() {
   assert.equal(alerts.length, alertsBefore + 1, "ONE admin alert");
   const fa = alerts[alerts.length - 1];
   assert.equal(fa.key, `connector_number_release_failed:${fClaim.id}`);
-  assert.ok(fa.body.includes(fClaim.id) && fa.body.includes(IL(14)) && !fa.body.includes(PAID2) && !fa.body.includes("PNfake"), "the alert names the claim id and the number, not the account or the SID");
+  assert.ok(fa.body.includes(fClaim.id) && fa.body.includes("provider reference PNfake") && !fa.body.includes(PAID2) && !fa.body.includes(IL(14)), "the alert names the claim id and the provider's reference, not the account or the whole number");
   await db.execute(sql`UPDATE users SET subscription_status = 'active' WHERE id = ${PAID2}`); // provoked back: may create again
   const reattach = await createConnector(fNum, 15);
   assert.deepEqual([reattach.status, reattach.body.error], [409, "number_releasing"], "a number being released can't be attached");

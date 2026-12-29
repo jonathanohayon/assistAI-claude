@@ -4,18 +4,20 @@ import { NextRequest, NextResponse } from "next/server";
 import { signOut } from "@/auth";
 import { requireSession } from "@/lib/api/auth-guards";
 import { parseJsonBody } from "@/lib/api/request-parsing";
+import { safeErrorResponse } from "@/lib/api/safe-error";
 import { accountChangedRefusal } from "@/lib/connectors/route-gate";
 import { db } from "@/lib/db";
 import { users } from "@/lib/db/schema";
 import { logEvent } from "@/lib/logger";
-import { fullyDeleteUser } from "@/lib/release-user";
+import { DeletionUndoneError, fullyDeleteUser, type ReleaseSummary } from "@/lib/release-user";
 
 // POST /api/dashboard/delete-account
 // Body : { confirmEmail: string }
 //
 // Self-service deletion : le user supprime son propre compte. On exige
 // qu'il retape son email pour confirmer (anti fat-finger sur action
-// destructive). Libère ses numéros Twilio puis cascade DB. signOut.
+// destructive). Cascade DB, puis libère ses numéros. signOut.
+// 500 deletion_undone : la base a annulé, rien n'a été supprimé.
 //
 // Sécurité :
 //   - Session auth obligatoire
@@ -62,7 +64,13 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const { release } = await fullyDeleteUser(me.id);
+  let release: ReleaseSummary;
+  try {
+    ({ release } = await fullyDeleteUser(me.id));
+  } catch (e) {
+    if (!(e instanceof DeletionUndoneError)) throw e;
+    return safeErrorResponse({ code: "deletion_undone", route: "dashboard/delete-account", error: e, userId: me.id });
+  }
   await logEvent({
     source: "auth",
     event: "self_account_deleted",
@@ -72,7 +80,7 @@ export async function POST(req: NextRequest) {
       // No personal field at all: the account is gone, this row is reached by
       // no scrub (ACCOUNTLESS_EVENTS). Ids and counts only: the address hash
       // is read by nothing, and each failed release has its own event
-      // (twilio_number_release_failed, on the account before deletion).
+      // (connector_number_release_failed, naming the claim).
       deletedUserId: me.id,
       twilioReleased: release.releasedCount,
       twilioFailed: release.failedCount,
