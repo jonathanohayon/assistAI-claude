@@ -33,6 +33,7 @@ import { extractCardFromVerify } from "@/lib/hyp";
 import { logEvent } from "@/lib/logger";
 import { accountSite } from "@/lib/site-url";
 import { billedOverageKeys, overageKey, parseOrderLines, selectionOf, type OrderLine } from "@/lib/order-lines";
+import { PAYMENT_UNDER_REVIEW, retryPassingFault, transactionAlreadyUsed } from "@/lib/payment-save";
 import { alertSecondPayment, answerToKeep, markOrderFailed } from "@/lib/payment-return";
 
 export type ActivationOrder = {
@@ -52,7 +53,7 @@ export function coverageStart(currentPaidUntil: Date | null | undefined, now: Da
 
 type TxResult = { kind: "paid" } | { kind: "already" } | { kind: "overage_already_billed"; keys: string[] };
 
-/** Returns the billing query suffix ("?paid=1" | "?payment=failed"). */
+/** Returns the billing query suffix ("?paid=1" | "?payment=failed" | PAYMENT_UNDER_REVIEW). */
 export async function activateProductsOrder(opts: {
   order: ActivationOrder;
   period: Period;
@@ -79,13 +80,13 @@ export async function activateProductsOrder(opts: {
       body: `Order ${order.id}: its lines are unreadable. HYP verified the payment; check it and refund or activate by hand.`,
       dedupMs: 24 * 60 * 60 * 1000,
     });
-    return "?payment=failed";
+    return PAYMENT_UNDER_REVIEW;
   }
   const txnId = raw.Id ?? null;
 
   let result: TxResult;
   try {
-    result = await db.transaction(async (tx): Promise<TxResult> => {
+    result = await retryPassingFault(() => db.transaction(async (tx): Promise<TxResult> => {
       const [order2] = await tx
         .select({ status: paymentOrders.status })
         .from(paymentOrders)
@@ -152,11 +153,9 @@ export async function activateProductsOrder(opts: {
         .set({ status: "paid", paidAt: now, hypTransactionId: txnId, rawResponse: answerToKeep(raw), products: paidLines })
         .where(eq(paymentOrders.id, order.id));
       return { kind: "paid" };
-    });
+    }));
   } catch (err) {
-    const code = (err as { code?: string })?.code;
-    const msg = err instanceof Error ? err.message : String(err);
-    if (code === "23505" || msg.includes("hyp_transaction_id") || msg.includes("duplicate")) {
+    if (transactionAlreadyUsed(err)) {
       await logEvent({
         source: "auth",
         event: "subscription_payment_duplicate",
@@ -191,7 +190,7 @@ export async function activateProductsOrder(opts: {
       body: `Order ${order.id} was paid on HYP but carries an overage already billed by another paid order (${result.keys.join(", ")}). It was NOT activated: refund it on the masof.`,
       dedupMs: 24 * 60 * 60 * 1000,
     });
-    return "?payment=failed";
+    return PAYMENT_UNDER_REVIEW;
   }
 
   await logEvent({

@@ -41,7 +41,9 @@
 //      not confirm changes no order, and the payment confirmed later counts;
 //      a paid order never changes; a confirmed payment that activates nothing
 //      (late, wrong amount, a second transaction) raises ONE admin alert with
-//      the order id and amounts only.
+//      the order id and amounts only, and the billing page gets ?payment=review;
+//   9. how a payment's result is recorded: another try on passing codes, the
+//      billing page's two states, one alert, codes only in the logs.
 // Plain `npm test` skips it. Run it with:  bash scripts/hyp-orders-db.sh
 // ORDERS_RECORD=<file> writes the legacy capture instead (used once to
 // record the fixture from the tree before P4, see the PR).
@@ -104,6 +106,7 @@ async function main() {
   assert.equal(text, fixture, "the legacy payment differs from the recorded fixture (PRODUCT_ORDERS unset)");
   const { sql } = await import("drizzle-orm");
   const { db } = await import("../../lib/db");
+  const { hasRecentOrder, orderIsPaid } = await import("../../lib/recent-order");
   // The same capture under every other mode: the switch never touches the
   // legacy body. The capture's own rows are removed first (fixed ids).
   const { LEGACY_CASES } = await import("./fixtures/hyp-orders/legacy-capture");
@@ -383,7 +386,7 @@ async function main() {
   // ── 3. Callback ─────────────────────────────────────────────────────
   const before = await userRow(R1);
   const bad = await pay(o2.id, "89.00", "1", "he");
-  assert.ok(bad.body.includes("payment=failed"));
+  assert.ok(bad.body.includes("payment=review"));
   assert.equal((await orders(R1))[1].status, "failed");
   assert.equal((await userRow(R1)).xmin, before.xmin, "an amount mismatch touched the user");
   const mailsBefore = sent().length;
@@ -687,7 +690,7 @@ async function main() {
       const res = await callback.GET(new NextRequest(`http://localhost/api/dashboard/hyp/callback?locale=fr&${query}`));
       const body = await res.text();
       assert.equal(res.status, 200);
-      return body.includes("paid=1") ? "paid" : body.includes("payment=failed") ? "failed" : body;
+      return body.includes("paid=1") ? "paid" : body.includes("payment=failed") ? "failed" : (/payment=(checking&order=[\w-]+|review)"/.exec(body)?.[1] ?? body);
     };
     process.env.PRODUCT_ORDERS = "on";
     process.env.PLAN_CHECKOUT = "on";
@@ -752,12 +755,12 @@ async function main() {
       // Confirmed after the order's 30 minutes: refused as before, and one alert.
       const late = await open();
       await db.execute(sql`UPDATE payment_orders SET expires_at = now() - interval '1 minute' WHERE id = ${late.id}`);
-      assert.equal(await back(late.id, { CCode: "0", Id: `mock-late-${kind}`, Amount: late.amount }), "failed");
-      assert.equal(await back(late.id, { CCode: "0", Id: `mock-late-${kind}`, Amount: late.amount }), "failed");
+      assert.equal(await back(late.id, { CCode: "0", Id: `mock-late-${kind}`, Amount: late.amount }), "review");
+      assert.equal(await back(late.id, { CCode: "0", Id: `mock-late-${kind}`, Amount: late.amount }), "review");
       assert.equal((await one(late.id)).status, "failed");
       // A wrong amount: the same.
       const wrong = await open();
-      assert.equal(await back(wrong.id, { CCode: "0", Id: `mock-wrong-${kind}`, Amount: "1.00" }), "failed");
+      assert.equal(await back(wrong.id, { CCode: "0", Id: `mock-wrong-${kind}`, Amount: "1.00" }), "review");
       assert.equal((await one(wrong.id)).status, "failed");
       for (const [o, reason, confirmed] of [
         [late, "expired", late.amount],
@@ -775,7 +778,97 @@ async function main() {
           assert.ok(!said.includes(personal), `${kind}: an alert carries ${personal}`);
         }
       }
+
+      // ── 9. How a payment's result is recorded ─────────────────────────
+      const errors: string[] = [];
+      const realError = console.error;
+      console.error = (...x: unknown[]) => void errors.push(x.map(String).join(" "));
+      // The next `times` writes of an order raise `code`.
+      const faulty = async <T>(code: string, times: number, run: () => Promise<T>): Promise<T> => {
+        await db.execute(sql.raw(`CREATE SEQUENCE mock_faults; CREATE FUNCTION mock_fault() RETURNS trigger LANGUAGE plpgsql AS $$
+          BEGIN IF nextval('mock_faults') <= ${times} THEN RAISE EXCEPTION 'mock' USING ERRCODE = '${code}'; END IF; RETURN NEW; END $$;
+          CREATE TRIGGER mock_fault BEFORE UPDATE ON payment_orders FOR EACH ROW EXECUTE FUNCTION mock_fault()`));
+        try {
+          return await run();
+        } finally {
+          await db.execute(sql.raw("DROP TRIGGER mock_fault ON payment_orders; DROP FUNCTION mock_fault(); DROP SEQUENCE mock_faults"));
+        }
+      };
+      // A passing code (a sequence is not rolled back).
+      const passing = await open();
+      assert.equal(await hasRecentOrder(uid), true, "waiting, opened just now");
+      assert.equal(await hasRecentOrder(uid, new Date(Date.now() + 61 * 60_000)), false, "not after an hour");
+      assert.equal(await faulty("40P01", 2, () => back(passing.id, { CCode: "0", Id: `mock-passing-${kind}`, Amount: passing.amount })), "paid");
+      assert.equal((await one(passing.id)).status, "paid");
+      assert.equal(alertsFor(passing.id).length, 0);
+      assert.equal(await hasRecentOrder(uid), false, "one paid since");
+      // A lasting one: ?payment=checking, one alert, the order keeps its state.
+      const stays = await open();
+      const answer = { CCode: "0", Id: `mock-stays-${kind}`, Amount: stays.amount };
+      for (const code of ["53100", "23514"]) assert.equal(await faulty(code, 99, () => back(stays.id, answer)), `checking&order=${stays.id}`, code);
+      assert.equal((await one(stays.id)).status, "pending");
+      assert.equal(await orderIsPaid(uid, stays.id), false);
+      assert.deepEqual((await events(stays.id)).map((e) => e.event), [], `${kind}: never read as a transaction already used`);
+      // No database at all.
+      const down = await open();
+      const session = (db as unknown as { session: Record<string, unknown> }).session;
+      const gone = () => {
+        throw Object.assign(new Error(`Failed query: mock params: ${uid}`), { code: "ECONNREFUSED" });
+      };
+      const downAnswer = { CCode: "0", Id: `mock-down-${kind}`, Amount: down.amount };
+      Object.assign(session, { prepareQuery: gone, transaction: gone });
+      try {
+        assert.equal(await back(down.id, downAnswer), `checking&order=${down.id}`);
+        assert.equal(await back(down.id, downAnswer), `checking&order=${down.id}`);
+        await assert.rejects(back(down.id, { CCode: "33", Id: "mock-declined", Amount: down.amount }), /^Error: payment return failed \(ECONNREFUSED\)$/, "not confirmed: a closed code");
+      } finally {
+        delete session.prepareQuery;
+        delete session.transaction;
+      }
+      for (const [o, code] of [[stays, "53100"], [down, "ECONNREFUSED"]] as const) {
+        const got = alertsFor(o.id);
+        assert.deepEqual(got.map((m) => /could not be recorded/.test(m.subject) && m.text.includes(`Order ${o.id} (${code}). Confirmed amount: ${o.amount}.`)), [true], `${kind}: one alert, ${code}`);
+      }
+      assert.equal(await back(stays.id, answer), "paid", "the same return later activates it");
+      assert.equal(await orderIsPaid(uid, stays.id), true);
+      assert.equal(await orderIsPaid(id(0xee), stays.id), false, "for its own account only");
+      assert.equal(await back(down.id, { ...answer }), "failed", "a transaction already on another order");
+      assert.deepEqual((await events(down.id)).map((e) => e.event), ["subscription_payment_duplicate"]);
+      // The provider gives no answer: asked twice, ?payment=review, one alert.
+      const silent = await open();
+      const silentAnswer = { CCode: "0", Id: `mock-silent-${kind}`, Amount: silent.amount };
+      const realFetch = globalThis.fetch;
+      let asked = 0;
+      for (const failing of [async () => { throw new TypeError("mock: fetch failed"); }, async () => new Response("<html>mock</html>", { status: 502 }), async () => new Response("<html>mock</html>")]) {
+        asked = 0;
+        globalThis.fetch = (() => (asked++, failing())) as unknown as typeof fetch;
+        assert.equal(await back(silent.id, silentAnswer), "review");
+        assert.equal(asked, 2, "asked once more");
+        assert.equal(await back(silent.id, { ...silentAnswer, CCode: "33" }), "failed", "a return that says « declined »");
+      }
+      Object.assign(session, { prepareQuery: gone, transaction: gone });
+      assert.equal(await back(silent.id, silentAnswer), "review", "nor any database");
+      delete session.prepareQuery;
+      delete session.transaction;
+      // No answer the first time only.
+      asked = 0;
+      globalThis.fetch = ((...a: Parameters<typeof fetch>) => (asked++ ? realFetch(...a) : Promise.reject(new TypeError("mock: fetch failed")))) as typeof fetch;
+      assert.equal((await one(silent.id)).status, "pending");
+      assert.equal(await back(silent.id, silentAnswer), "paid");
+      globalThis.fetch = (async () => { throw new TypeError("mock: fetch failed"); }) as typeof fetch;
+      assert.equal(await back(silent.id, silentAnswer), "paid", "already paid: nothing to look into");
+      globalThis.fetch = realFetch;
+      assert.deepEqual(alertsFor(silent.id).filter((m) => /NOT confirmed/.test(m.subject) && m.text.includes("The payment is NOT confirmed")).length, 2, "one alert, and one without the database's memory");
+      console.error = realError;
+      const printed = errors.join("\n");
+      assert.match(printed, /\[payment\] order [\w-]+ confirmed but not saved \(53100\)/);
+      assert.match(printed, /\[logger\] failed: \w+ \(ECONNREFUSED\)/);
+      for (const personal of ["4242", "Exemple", uid, "Failed query", "mock-"]) {
+        assert.ok(!printed.includes(personal), `${kind}: the log carries ${personal}`);
+        for (const m of [stays, down, silent].flatMap((o) => alertsFor(o.id))) assert.ok(!`${m.subject} ${m.text} ${m.html}`.includes(personal), `${kind}: an alert carries ${personal}`);
+      }
     }
+    console.log("  ✓ how a payment's result is recorded (products + plan): another try on passing codes, the two states, one alert, codes only");
     console.log("  ✓ order states (products + plan): an unconfirmed return changes nothing and the later payment counts, a paid order never changes, a late / wrong / second payment = one alert each, order id and amounts only");
   }
 
