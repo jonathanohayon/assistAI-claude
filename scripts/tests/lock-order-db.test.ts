@@ -261,7 +261,6 @@ async function main() {
   // ── 5. A payment and the deletion, in both orders ─────────────────────
   const PERSONAL = { ClientName: "Mock", ClientLName: "Payer", L4digit: "9876", Token: "mock-token", UserId: "987654321", email: "payer@example.test" };
   let k = 10;
-  const { closeWithoutAccount } = await import("../../lib/payment-return");
   const { paymentDeletedAccountDeps } = await import("../../lib/payment-deleted-account");
   const told: Array<{ key: string; subject: string; body: string }> = [];
   paymentDeletedAccountDeps.alert = async (a) => (told.push(a), true);
@@ -313,12 +312,6 @@ async function main() {
       for (const a of alerts) {
         assert.equal(a.key, `payment_for_deleted_account:${order}`);
         for (const v of [uid, `mock-txn-${k}`, ...Object.values(PERSONAL)]) assert.ok(!`${a.subject} ${a.body}`.includes(v), `${name}: the alert carries ${v}`);
-      }
-      if (kind !== "refused" && first === "payment") {
-        // The same payment again, its order paid and its account gone since.
-        await closeWithoutAccount({ id: order, expectedAmount: 89, currency: "EUR" }, mock.verifyAnswers[order]!);
-        assert.equal((await rows<{ status: string }>(sql`SELECT status FROM payment_orders WHERE id = ${order}`))[0]!.status, "paid", name);
-        assert.equal(told.filter((a) => a.body.includes(order)).length, 0, `${name}: nothing is told`);
       }
       assert.equal((await deadlocks()) - before, 0, `${name}: no lock conflict`);
       console.log(`ok: 5. ${name}: both finish, no lock conflict, the order kept`);

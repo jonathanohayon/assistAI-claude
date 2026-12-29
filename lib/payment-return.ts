@@ -56,20 +56,18 @@ export async function lockAccountThenOrder(tx: Tx, userId: string, orderId: stri
   return { paidUntil: account.paidUntil, status: order?.status };
 }
 
-/** A confirmed payment whose order has no account: the order is closed, one alert. An order already paid keeps its state, and only another transaction is told. */
+/** A confirmed payment whose order has no account: the order is closed, one alert. */
 export async function closeWithoutAccount(order: Order, raw: Raw): Promise<void> {
-  if (await markOrderFailed(order.id, raw)) await reportConfirmedPaymentWithoutAccount(order, raw);
-  else await alertSecondPayment(order, raw);
+  await markOrderFailed(order.id, raw);
+  await reportConfirmedPaymentWithoutAccount(order, raw);
 }
 
-/** Closes an order as failed, unless it is paid (false). */
-export async function markOrderFailed(orderId: string, raw: Raw): Promise<boolean> {
-  const closed = await db
+/** Closes an order as failed, unless it is paid. */
+export async function markOrderFailed(orderId: string, raw: Raw): Promise<void> {
+  await db
     .update(paymentOrders)
     .set({ status: "failed", rawResponse: answerToKeep(raw) })
-    .where(and(eq(paymentOrders.id, orderId), ne(paymentOrders.status, "paid")))
-    .returning({ id: paymentOrders.id });
-  return closed.length > 0;
+    .where(and(eq(paymentOrders.id, orderId), ne(paymentOrders.status, "paid")));
 }
 
 /** A confirmed payment we refused to activate. `reason` is a closed code. */

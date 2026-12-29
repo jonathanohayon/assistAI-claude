@@ -160,13 +160,14 @@ const SITE4_SITE_READERS = new Set([
   "app/api/cron/trial-cleanup/route.ts",
   "app/api/dashboard/hyp/create-payment/route.ts",
   "app/api/dashboard/me/route.ts", // SITE7: the account's own site, shown in vox "Réglages"
+  "app/api/dashboard/hyp/callback/route.ts",
   "app/api/onboarding/google/start/route.ts",
   "app/api/onboarding/provision/route.ts",
   "lib/connectors/numbers.ts", // B5: a claim records its claimer's site
   "lib/connectors/write.ts", // B5: a claimed number only attaches on its site
   "lib/contact-code-store.ts",
   "lib/email-test/deps.ts",
-  "lib/payment-announce.ts",
+  "lib/order-activation.ts",
   "lib/order-create.ts",
   "lib/owner-digest-run.ts",
   "lib/renewal-reminder-deps.ts",
