@@ -276,6 +276,70 @@ async function main() {
 
     assert.deepEqual(await writeTools(ONE, id(0xb03), {}), { ok: true });
 
+    // Shown to its owner and to an admin. A campaign or a browser test made in
+    // the dashboard (admins only: no plan has campaigns) takes any other agent.
+    type Handler = (r: InstanceType<typeof NextRequest>, c?: { params: Promise<{ id: string }> }) => Promise<Response>;
+    const agents = (await import("../../app/api/dashboard/outbound-agents/route")) as unknown as { GET: Handler; POST: Handler };
+    const agent = (await import("../../app/api/dashboard/outbound-agents/[id]/route")) as unknown as { GET: Handler; DELETE: Handler };
+    const edit = agent as unknown as { PATCH: Handler };
+    const campaigns = (await import("../../app/api/dashboard/campaigns/route")) as unknown as { POST: Handler };
+    const campaign = (await import("../../app/api/dashboard/campaigns/[id]/route")) as unknown as { PATCH: Handler };
+    const { liveTestDeps } = await import("../../lib/live-test/deps");
+    for (const viewer of [ONE, ADMIN]) {
+      const ask = async (h: Handler, method: string, of: string | null, body?: object) => {
+        ambient.session = { user: { id: viewer } };
+        const res = await h(new NextRequest(`https://x.example.com/${viewer === ADMIN ? `?asUserId=${ONE}` : ""}`, { method, body: body && JSON.stringify(body) }), {
+          params: Promise.resolve({ id: of ?? "" }),
+        });
+        return { status: res.status, json: (await res.json()) as Row };
+      };
+      const mine = String(saved.id);
+      const list = (await ask(agents.GET, "GET", null)).json.agents as Row[];
+      assert.deepEqual(list.filter((x) => "managedInApp" in x).map((x) => [x.id, x.managedInApp]), [[mine, true]]);
+      assert.ok(list.some((x) => x.id === id(0xb03)));
+      const one = (await ask(agent.GET, "GET", mine)).json.agent as Row;
+      assert.deepEqual([one.managedInApp, one.mission], [true, null]);
+      assert.ok(!("managedInApp" in ((await ask(agent.GET, "GET", id(0xb03))).json.agent as Row)));
+
+      if (viewer === ONE) {
+        for (const agentId of [mine, id(0xb03)]) assert.equal((await ask(campaigns.POST, "POST", null, { name: "Mock", agentId })).status, 403);
+        continue;
+      }
+      // The mark cannot be given from here.
+      const mark = { version: 1, kind: "qualify_lead", app: "call-centres" };
+      const created = await ask(agents.POST, "POST", null, { name: "Mock 2", mission: mark, managedInApp: true });
+      assert.equal(created.status, 201);
+      const newId = String((created.json.agent as Row).id);
+      assert.equal((await ask(edit.PATCH, "PATCH", newId, { mission: mark })).status, 400);
+      assert.equal((await rows(sql`SELECT mission FROM outbound_agents WHERE id = ${newId}`))[0].mission, null);
+      await db.execute(sql`DELETE FROM outbound_agents WHERE id = ${newId}`);
+
+      const count = async () => (await rows(sql`SELECT count(*)::int AS n FROM campaigns`))[0].n;
+      const none = await count();
+      assert.deepEqual(await ask(campaigns.POST, "POST", null, { name: "Mock", agentId: mine }), refused("managed_in_app", 409));
+      assert.equal(await count(), none);
+      const made = await ask(campaigns.POST, "POST", null, { name: "Mock", agentId: id(0xb03) });
+      assert.equal(made.status, 201, JSON.stringify(made.json));
+      const c = made.json.campaign as Row;
+      assert.equal(c.agentId, id(0xb03));
+      assert.deepEqual(await ask(campaign.PATCH, "PATCH", String(c.id), { name: "Other", agentId: mine }), refused("managed_in_app", 409));
+      assert.deepEqual((await rows(sql`SELECT name, agent_id FROM campaigns WHERE id = ${String(c.id)}`))[0], { name: "Mock", agent_id: id(0xb03) });
+      const detached = await ask(campaign.PATCH, "PATCH", String(c.id), { agentId: null });
+      assert.deepEqual([detached.status, (detached.json.campaign as Row).agentId], [200, null]);
+      const back = await ask(campaign.PATCH, "PATCH", String(c.id), { agentId: id(0xb03) });
+      assert.deepEqual([back.status, (back.json.campaign as Row).agentId], [200, id(0xb03)]);
+    }
+    assert.deepEqual(await liveTestDeps.findOutboundAgent(String(saved.id), ONE), { managedInApp: true });
+    assert.equal(await liveTestDeps.findOutboundAgent(id(0xb03), ONE), id(0xb03));
+    assert.equal(await liveTestDeps.findOutboundAgent(String(saved.id), TWO), null, "another account's agent: not found, never why");
+
+    // Deleting it stays possible, and the app then has no agent.
+    ambient.session = { user: { id: ADMIN } };
+    const gone = await agent.DELETE(new NextRequest(`https://x.example.com/?asUserId=${ONE}`, { method: "DELETE" }), { params: Promise.resolve({ id: String(saved.id) }) });
+    assert.equal(gone.status, 200);
+    assert.equal(agentOf(await read(ONE)), null);
+    console.log("ok: the app's agent is shown and can be deleted in the dashboard; no campaign and no test there takes it");
+
     let waiting: Promise<Answer> | undefined;
     await db.transaction(async (tx) => {
       await tx.execute(sql`DELETE FROM users WHERE id = ${TWO}`);

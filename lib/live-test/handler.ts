@@ -31,6 +31,7 @@
 // then a voice_test token (lib/live-test/mint.ts mintReceptionDraftToken),
 // TTL = the account's cap + the join margin; `maxSeconds` = that cap.
 
+import { MANAGED_IN_APP } from "@/lib/mission/store";
 import { NextResponse, type NextRequest } from "next/server";
 
 import { liveTestMaxSeconds } from "@/lib/live-test/max-seconds";
@@ -67,8 +68,8 @@ export interface LiveTestDeps {
   accountRefusal(userId: string, kind: "inbound" | "outbound"): Promise<TestAccountError | null>;
   /** Counts the attempt for this account (consumeRateLimit, bucket "live_test"). */
   claim(userId: string): Promise<RateLimitResult>;
-  /** The outbound agent's id if it belongs to `userId`, else null. */
-  findOutboundAgent(agentId: string, userId: string): Promise<string | null>;
+  /** The outbound agent's id if it belongs to `userId`, else null; or that it is tested in the call-centres app only. */
+  findOutboundAgent(agentId: string, userId: string): Promise<string | null | { managedInApp: true }>;
   /** Signs the room token (lib/live-test/mint.ts). */
   mint(input: { userId: string; email: string | null; testAgentId: string | null }): Promise<LiveTestTokenResponse>;
   /**
@@ -137,6 +138,7 @@ export async function handleLiveTestToken(req: NextRequest, deps: LiveTestDeps):
 
   // Live test of an OUTBOUND agent: only one that belongs to the scoped tenant.
   const testAgentId = wantsAgent ? await deps.findOutboundAgent(body.agentId as string, userId) : null;
+  if (testAgentId && typeof testAgentId === "object") return NextResponse.json({ error: MANAGED_IN_APP }, { status: 409 });
 
   const minted = await deps.mint({ userId, email: session.email, testAgentId });
   // The session's REAL limit (additive field). Fail-open: any failure omits it.

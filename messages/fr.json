@@ -1361,6 +1361,8 @@
     "newAgent": "Nouvel agent",
     "usedInCampaigns": "{count, plural, =0 {Inutilisé} one {Utilisé dans # campagne} other {Utilisé dans # campagnes}}",
     "createAgentError": "Impossible d'enregistrer l'agent. Réessayez.",
+    "agentManagedTitle": "Cet agent se modifie dans l'application Centres d'appels",
+    "agentManagedBody": "Vous pouvez le lire ici, ou le supprimer. Pour le modifier, connectez-vous à l'application Centres d'appels.",
     "deleteAgent": "Supprimer l'agent",
     "deleteAgentConfirm": "Supprimer cet agent ?",
     "deleteAgentConfirmUsed": "{count, plural, one {Cet agent est utilisé par # campagne. Supprimer quand même ? Cette campagne perdra son agent.} other {Cet agent est utilisé par # campagnes. Supprimer quand même ? Ces campagnes perdront leur agent.}}",

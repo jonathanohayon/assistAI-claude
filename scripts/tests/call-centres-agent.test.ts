@@ -3,6 +3,8 @@
 // readers of outbound_agents.mission, and the default texts.
 // The routes and the storage: scripts/call-centres-agent-db.sh.
 // Mock data only. Run with:  npx tsx scripts/tests/call-centres-agent.test.ts
+import { execFileSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 
@@ -258,4 +260,40 @@ for (const id of ["", "Liat", "marin", "voice-101", "voice-201", "constructor", 
   assert.equal(createHash("sha256").update(lines.join("\n"), "utf8").digest("hex"), "536a9b98594b27d708df08f7498ec70921a8cf9aea40d8bac10b2fbcd94f280d");
   console.log("ok: the default texts are the app's, word for word");
 }
+// ── Every writer of the agents' table knows of the app's agents ──────────
+{
+  // file → its writes, and what it must hold: the check itself, or the function that does it.
+  const WRITERS: Record<string, [writes: number, holds: string]> = {
+    "app/api/dashboard/outbound-agents/route.ts": [1, "normalizeAgentFields(body)"], // creates; the mark is not a field
+    "app/api/dashboard/outbound-agents/[id]/route.ts": [2, "planOutboundAgentPatch(body, agent, isAdmin)"], // edits; deletes any agent
+    "lib/tools/write.ts": [1, "isCallCentresAppAgent(row.mission)"],
+    "lib/call-centres-api/agent.ts": [2, "APP_MARK"],
+    "scripts/outbound-tools-check.ts": [1, ""], // a manual check on its own mock agent
+  };
+  const WRITE = /\.(?:update|insert|delete)\(\s*(?:\w+\.)?outboundAgents\b|\b(?:update|insert\s+into|delete\s+from)\s+(?:"?public"?\.)?"?(?:outbound_agents\b|\$\{\s*(?:\w+\.)?outboundAgents\b)/gi;
+  const found: Record<string, number> = {};
+  for (const file of execFileSync("git", ["ls-files", "-co", "--exclude-standard", "app", "lib", "scripts"], { encoding: "utf8" }).split("\n")) {
+    if (!/\.(ts|tsx|mjs|js)$/.test(file) || file.startsWith("scripts/tests/") || !existsSync(file)) continue;
+    const n = readFileSync(file, "utf8").match(WRITE)?.length ?? 0;
+    if (n) found[file] = n;
+  }
+  assert.deepEqual(
+    found,
+    Object.fromEntries(Object.entries(WRITERS).map(([f, [n]]) => [f, n])),
+    "a new write to outbound_agents: refuse the agents of the call-centres app (isCallCentresAppAgent), then add it here",
+  );
+  for (const [file, [, holds]] of Object.entries(WRITERS)) assert.ok(readFileSync(file, "utf8").includes(holds), `${file}: ${holds}`);
+  console.log("ok: every writer of the agents' table is known, and refuses the app's agents or says why not");
+}
+
+// ── The dashboard's page ─────────────────────────────────────────────────
+{
+  const view = readFileSync("app/[locale]/dashboard/campaigns/agents/managed-agent-view.tsx", "utf8");
+  assert.doesNotMatch(view, /fetch\(|saveCta|LiveTest|<input|<textarea/, "read only: no save, no test");
+  for (const locale of ["en", "fr", "he"]) {
+    const m = (JSON.parse(readFileSync(`messages/${locale}.json`, "utf8")) as { DashboardCampaigns: Record<string, string> }).DashboardCampaigns;
+    for (const key of ["agentManagedTitle", "agentManagedBody"]) assert.ok(m[key]?.trim(), `${locale}: ${key}`);
+  }
+}
+
 console.log("ALL CALL-CENTRES AGENT TESTS PASSED");

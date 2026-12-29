@@ -29,11 +29,12 @@ import type { CompanySheet } from "@/lib/knowledge/contract";
 import { refusedCapabilities, toolsPatch, type ToolsResponse } from "@/components/bricks/tools/tools-ui";
 // The screen holds what GET sends: Tools without the client agent secret.
 import type { CapabilityKey, PublicTools as Tools } from "@/lib/tools/contract";
+import { ManagedAgentView } from "./managed-agent-view";
 import { missionFromServed, missionRefused, missionSaveBody, type ScreenMission } from "@/components/bricks/mission/mission-ui";
 
 const ACCENT_AGENTS = "from-[#4f46e5] to-[#7c3aed]";
 
-type View = "list" | "editor";
+type View = "list" | "editor" | "managed";
 
 /**
  * Workspace « Agents » — agents IA sortants réutilisables. Liste + éditeur à
@@ -59,6 +60,7 @@ export function AgentsWorkspace({
   const qs = asUserId ? `?asUserId=${encodeURIComponent(asUserId)}` : "";
 
   const [view, setView] = useState<View>("list");
+  const [managed, setManaged] = useState<OutboundAgentListItem | null>(null);
   const [list, setList] = useState<OutboundAgentListItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -196,6 +198,11 @@ export function AgentsWorkspace({
   };
 
   const openEdit = (a: OutboundAgentListItem) => {
+    if (a.managedInApp) {
+      setManaged(a);
+      setView("managed");
+      return;
+    }
     setDirty(false);
     const servedPersona = (a as OutboundAgentListItem & { personaConfig?: Persona }).personaConfig ?? personaFromOutbound(a);
     setPersona(servedPersona);
@@ -380,7 +387,7 @@ export function AgentsWorkspace({
     await fetch(`/api/dashboard/outbound-agents/${id}${qs}`, {
       method: "DELETE",
     });
-    if (draft.id === id) setView("list");
+    if (draft.id === id || managed?.id === id) setView("list");
     await loadList();
   };
 
@@ -397,7 +404,7 @@ export function AgentsWorkspace({
           <div aria-hidden className="pointer-events-none absolute -right-10 -top-12 h-36 w-36 rounded-full bg-white/15 blur-2xl" />
           <div className="relative flex items-center gap-3">
             <button
-              onClick={() => (view === "editor" ? setView("list") : onBack())}
+              onClick={() => (view === "list" ? onBack() : setView("list"))}
               aria-label={t("back")}
               className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-white/15 text-white transition hover:bg-white/25"
             >
@@ -413,7 +420,7 @@ export function AgentsWorkspace({
               <h3 className="truncate text-lg font-extrabold tracking-tight">
                 {view === "editor"
                   ? draft.agentName.trim() || t("agentsTitle")
-                  : t("agentsTitle")}
+                  : (view === "managed" && managed?.agentName.trim()) || t("agentsTitle")}
               </h3>
             </div>
             {view === "editor" && (
@@ -462,6 +469,8 @@ export function AgentsWorkspace({
                   onDelete={remove}
                 />
               </motion.div>
+            ) : view === "managed" ? (
+              managed && <ManagedAgentView agent={managed} onDelete={() => remove(managed.id, managed.campaignCount)} />
             ) : (
               <motion.div
                 key="editor"

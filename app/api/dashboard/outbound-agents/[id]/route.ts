@@ -12,7 +12,7 @@ import { db } from "@/lib/db";
 import { campaigns, outboundAgents } from "@/lib/db/schema";
 import { logEvent } from "@/lib/logger";
 import { withoutToolsStore } from "@/lib/tools/store";
-import { currentAgentMission, withoutMissionStore } from "@/lib/mission/store";
+import { currentAgentMission, managedInAppFlag, withoutMissionStore } from "@/lib/mission/store";
 import { planOutboundAgentPatch } from "@/lib/outbound-agents/patch";
 import { siteOnlyRefusal } from "@/lib/api/site-guard";
 
@@ -61,6 +61,7 @@ export async function GET(req: NextRequest, ctx: Ctx) {
       // PATCH below return it; every other route strips it.
       mission: currentAgentMission(agent.mission),
       campaignCount: await countCampaigns(agent.id),
+      ...managedInAppFlag(agent.mission),
     }),
   });
 }

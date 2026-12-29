@@ -6,7 +6,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { contactConfirmationsWrite } from "@/lib/contact-confirmation-store";
 import { db } from "@/lib/db";
 import { agentConfigs, outboundAgents } from "@/lib/db/schema";
-import { isCallCentresAppAgent } from "@/lib/mission/store";
+import { isCallCentresAppAgent, MANAGED_IN_APP } from "@/lib/mission/store";
 import { checkAgentUrl, SAFE_URL_MESSAGE, type CheckOptions } from "@/lib/net/safe-url";
 import { getTileToggles, setTileTogglesIn } from "@/lib/tile-toggles";
 import { clientAgentSecretRefused, ensureClientAgentSecret, sealClientAgentSecretWrite } from "@/lib/tools/client-agent-secret";
@@ -64,7 +64,7 @@ export async function writeTools(
     const where = and(eq(outboundAgents.id, agentId), eq(outboundAgents.userId, userId));
     const [row] = await db.select({ toolsConfig: outboundAgents.toolsConfig, mission: outboundAgents.mission }).from(outboundAgents).where(where).limit(1);
     if (!row) return { ok: false, status: 404, body: { error: "not_found" } };
-    if (isCallCentresAppAgent(row.mission)) return { ok: false, status: 409, body: { error: "managed_in_app" } };
+    if (isCallCentresAppAgent(row.mission)) return { ok: false, status: 409, body: { error: MANAGED_IN_APP } };
     const plan = planOutboundToolsWrite(row.toolsConfig, patch);
     if (!plan.ok) return { ok: false, status: 400, body: { error: "invalid_tools", fields: plan.errors } };
     const refused = outboundToolsRefused(currentOutboundTools(row.toolsConfig), plan.value, outboundToolsEnabled);
