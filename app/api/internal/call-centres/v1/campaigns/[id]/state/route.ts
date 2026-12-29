@@ -9,7 +9,7 @@ import { isUuid } from "@/lib/uuid";
 // Body: { action }: start, pause, resume or confirm.
 // 200 { campaign } · 400 invalid_request · 401 signed_out · 404 not_found ·
 // 409 account_changed, invalid_transition, then activation_needed.
-export const POST = callCentresRoute<{ id: string }>(async (req, { id }) => {
+export const POST = callCentresRoute(async (req, { id }: { id: string }) => {
   const acting = await requireAccount(req);
   if (!acting.ok) return acting.response;
   const read = await readJsonObject(req);

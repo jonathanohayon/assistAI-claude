@@ -49,9 +49,10 @@ export async function GET(req: NextRequest, ctx: Ctx) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
   const { id } = await ctx.params;
-  const campaign = await loadOwned(r.userId, id);
-  if (!campaign)
+  const stored = await loadOwned(r.userId, id);
+  if (!stored)
     return NextResponse.json({ error: "not_found" }, { status: 404 });
+  const campaign = campaignForBrowser(stored);
 
   const limit = Math.min(
     Math.max(Number(req.nextUrl.searchParams.get("limit")) || 200, 1),
@@ -99,7 +100,7 @@ export async function GET(req: NextRequest, ctx: Ctx) {
 
   // Never the raw Tools store: it holds the "ask your agent" secret (T5a).
   // Nor the mission store (M2a): only the agent's own GET returns it.
-  return NextResponse.json({ campaign: campaignForBrowser(campaign), agent: agent ? withoutMissionStore(withoutToolsStore(agent)) : null, contacts, calls, counts });
+  return NextResponse.json({ campaign, agent: agent ? withoutMissionStore(withoutToolsStore(agent)) : null, contacts, calls, counts });
 }
 
 // PATCH — partial update. What may change depends on the status
