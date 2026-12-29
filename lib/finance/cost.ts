@@ -116,6 +116,14 @@ export interface VoiceTryFinanceLine {
   cost: CategoryCost;
 }
 
+/** The call-center demo's voice try: its own line, never in any other figure. */
+export const CC_VOICE_TRY_FINANCE_LABEL = "Essai voix (démo centres d'appels)";
+export interface CcVoiceTryFinanceLine {
+  label: typeof CC_VOICE_TRY_FINANCE_LABEL;
+  minutes: number;
+  cost: CategoryCost;
+}
+
 /**
  * The admin finance response: the historic keys + the per-engine breakdown
  * (E3) + (GLOBAL scope only) the vox try account's own line (#669), whose
@@ -124,6 +132,8 @@ export interface VoiceTryFinanceLine {
 export interface FinanceStats extends FinanceStatsBase {
   byEngine: EngineCost[];
   voiceTry?: VoiceTryFinanceLine;
+  /** GLOBAL scope only, and only when the window holds such usage. */
+  ccVoiceTry?: CcVoiceTryFinanceLine;
 }
 
 // ── Helpers ─────────────────────────────────────────────────────────
@@ -264,15 +274,57 @@ interface FinanceArgs {
  */
 export async function computeFinanceStats(args: FinanceArgs): Promise<FinanceStats> {
   let buckets: RawUsage[] = [];
-  const [base, groups, voiceTry] = await Promise.all([
+  const [base, groups, voiceTry, ccVoiceTry] = await Promise.all([
     computeFinanceStatsBase(args, (m) => {
       buckets = [...m.values()];
     }),
     loadEngineUsage(args),
     args.userId ? Promise.resolve(null) : computeVoiceTryLine(args),
+    args.userId ? Promise.resolve(null) : computeCcVoiceTryLine(args),
   ]);
   const out: FinanceStats = { ...base, byEngine: engineBreakdown(groups, buckets, args.rates) };
-  return voiceTry ? { ...out, voiceTry } : out;
+  return { ...out, ...(voiceTry ? { voiceTry } : {}), ...(ccVoiceTry ? { ccVoiceTry } : {}) };
+}
+
+/**
+ * The demo try's own line, from its events (lib/cc-voice-try/events.ts), which
+ * no other figure reads: the engine's cost only (a browser talk, no telephony).
+ * Null when the window holds none.
+ */
+async function computeCcVoiceTryLine({ from, to, rates }: FinanceArgs): Promise<CcVoiceTryFinanceLine | null> {
+  const total = (key: string) => sql<number>`coalesce(sum((${events.metadata}->>${key})::numeric),0)::float8`;
+  const openai = (key: string) => sql<number>`coalesce(sum((${events.metadata}->>${key})::numeric) filter (where ${OPENAI_ROW}),0)::float8`;
+  const [row] = await db
+    .select({
+      rows: sql<number>`count(*)::int`,
+      seconds: total("durationSeconds"),
+      inTok: openai("inputTokens"),
+      outTok: openai("outputTokens"),
+      cachedTok: openai("cachedTokens"),
+      otherCost: sql<number>`coalesce(sum((${events.metadata}->>'costUsd')::numeric) filter (where not ${OPENAI_ROW}),0)::float8`,
+    })
+    .from(events)
+    .where(
+      and(
+        gte(events.createdAt, from),
+        lt(events.createdAt, to),
+        eq(events.event, "cc_voice_try_event"),
+        sql`${events.metadata}->>'originalEvent' = ${OPENAI_USAGE_EVENT}`,
+      ),
+    );
+  if (!row || Number(row.rows) === 0) return null;
+  const usage: RawUsage = {
+    ...ZERO_USAGE,
+    openaiInputTokens: Number(row.inTok),
+    openaiOutputTokens: Number(row.outTok),
+    openaiCachedTokens: Number(row.cachedTok),
+    otherEngineCostUsd: Number(row.otherCost),
+  };
+  return {
+    label: CC_VOICE_TRY_FINANCE_LABEL,
+    minutes: round2(Number(row.seconds) / 60),
+    cost: costFromUsage(usage, rates, 0, { includeInfra: false }),
+  };
 }
 
 /** The try account's own line: the same computation, scoped to it (#669). */

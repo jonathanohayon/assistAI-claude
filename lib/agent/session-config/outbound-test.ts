@@ -32,6 +32,8 @@ import { decideEngineSafely, decideSalesEngine, LIVE_ENGINE_ALERT, type EngineFx
 import { guardCallLanguageSafely } from "@/lib/engine-language-guard-load";
 import { receptionistVoiceOnFallback } from "@/lib/voice/language-fallback-voice";
 import { voiceOnEngine } from "@/lib/voice/override-voice";
+import { ccTryConfigResponse } from "@/lib/cc-voice-try/config";
+import { isCcTryAgentId } from "@/lib/cc-voice-try/policy";
 
 // GET /api/agent/outbound-test-config?agentId=  (x-internal-secret)
 // Config runtime servie au worker pour un TEST LIVE d'agent sortant depuis le
@@ -46,6 +48,8 @@ export async function handleOutboundTestConfig(req: NextRequest, engineFx: Engin
   if (!agentId) {
     return NextResponse.json({ error: "missing_params" }, { status: 400 });
   }
+  // The call-center demo's voice try: a fixed agent, not a stored one.
+  if (isCcTryAgentId(agentId)) return ccTryConfigResponse(req, agentId);
 
   const [agent] = await db
     .select()

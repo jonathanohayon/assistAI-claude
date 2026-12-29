@@ -34,6 +34,7 @@ import { getTileToggles } from "@/lib/tile-toggles";
 import { clientAgentCallField, receptionistCallFields } from "@/lib/tools/adapters";
 import { servedGreetingFallbackTemplate } from "@/lib/voice-try/greeting-fallback";
 import { voiceTryConfigRefusal } from "@/lib/voice-try/started";
+import { ccTryInboundRefusal } from "@/lib/cc-voice-try/started";
 import { openClientAgentTools } from "@/lib/tools/client-agent-secret";
 import { clientAgentEnabled, clientAgentMode } from "@/lib/tools/client-agent-switch";
 import { checkAgentUrl, type CheckOptions, type Resolver } from "@/lib/net/safe-url";
@@ -97,6 +98,9 @@ export async function handleInboundConfig(req: NextRequest): Promise<Response> {
   // The vox home's voice try only (lib/voice-try/started.ts); null for every other call.
   const tryRefusal = await voiceTryConfigRefusal(req);
   if (tryRefusal) return tryRefusal;
+  // The call-center demo's voice try, likewise (lib/cc-voice-try/started.ts).
+  const ccTryRefusal = await ccTryInboundRefusal(req);
+  if (ccTryRefusal) return ccTryRefusal;
   return buildInboundConfig(req.nextUrl.searchParams, LIVE_INBOUND_EFFECTS);
 }
 

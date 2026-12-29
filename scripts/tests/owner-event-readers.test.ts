@@ -80,6 +80,7 @@ const READERS: Reader[] = [
   { file: "lib/events/orphan-scrub-run.ts", kind: "internal", returns: "the orphan-events scrub" },
   { file: "lib/events/scrub-account.ts", kind: "internal", returns: "the account-deletion scrub" },
   { file: "lib/voice-try/purge.ts", kind: "internal", returns: "the vox try purge" },
+  { file: "lib/cc-voice-try/purge.ts", kind: "internal", returns: "the demo voice try's purge" },
   { file: "lib/voice/fallback-event.ts", kind: "internal", returns: "the voice fallback event's dedup" },
   { file: "lib/once-per-account-event.ts", kind: "internal", returns: "the once-per-account events' dedup (old default greeting, Google name)" },
 ];
