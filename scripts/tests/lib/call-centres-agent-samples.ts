@@ -35,7 +35,7 @@ export function largest(): Record<string, unknown> {
   const option = (i: number) => c(L.questionOption - 2) + String(i).padStart(2, "0");
   const url = "https://example.com/";
   return sale({
-    companyName: "é".repeat(L.companyName), offer: c(L.offer), objective: c(L.objective), successRule: c(L.successRule), greeting: c(L.greeting), neverSay: c(L.neverSay),
+    companyName: "é".repeat(L.companyName), offer: c(L.offer), objective: c(L.objective), successRule: c(L.successRule), greeting: "é".repeat(L.greeting), neverSay: c(L.neverSay),
     questions: each(L.questions, (i) => ({
       key: `k${String(i).padStart(2, "0")}`.padEnd(60, "x"), label: c(L.questionLabel), type: "choice", options: each(L.questionOptions, option), required: false,
     })),

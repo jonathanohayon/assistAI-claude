@@ -8,7 +8,7 @@ import { EXTRACTION_SCHEMA_MAX_FIELDS } from "@/lib/campaigns/constants";
 import { VOICE_SLUGS } from "@/lib/voice/public";
 import { outboundVoiceFromWire } from "@/lib/voice/voice-slugs";
 
-import { companyNameToSay } from "./spoken-text";
+import { isSpokenGreeting, companyNameToSay } from "./spoken-text";
 
 export const LANGUAGES = ["fr", "en"] as const;
 export type Language = (typeof LANGUAGES)[number];
@@ -216,7 +216,7 @@ export function checkAgentInput(input: Record<string, unknown>): AgentCheck {
   const voice = readVoice(input.voice);
   if (!voice) return refuse("invalid_agent");
   if (!voiceOffered(voice.voiceId)) return refuse("voice_not_available");
-  if (!(greeting === null || isTextUpTo(greeting, L.greeting)) || !(neverSay === null || isTextUpTo(neverSay, L.neverSay))) return refuse("invalid_agent");
+  if (!(greeting === null || (isTextUpTo(greeting, L.greeting) && isSpokenGreeting(greeting))) || !(neverSay === null || isTextUpTo(neverSay, L.neverSay))) return refuse("invalid_agent");
   const advanced = input.advanced === null ? null : readAdvanced(input.advanced);
   if (input.advanced !== null && !advanced) return refuse("invalid_agent");
 

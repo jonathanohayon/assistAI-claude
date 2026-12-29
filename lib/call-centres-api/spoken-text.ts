@@ -9,3 +9,6 @@ export function companyNameToSay(stored: unknown): string | null {
   const name = stored.trim();
   return VISIBLE.test(name) && !/[\p{Cc}\u2028\u2029\u00AB\u00BB"\u201C\u201D]/u.test(name) ? name : null;
 }
+
+/** What a greeting may hold: no triple quotation marks, no control character but line breaks and tabs. */
+export const isSpokenGreeting = (text: string) => !/"""|(?!\r\n)[^\P{Cc}\n\t]/u.test(text);

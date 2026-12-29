@@ -140,9 +140,11 @@ const without = (o: Record<string, unknown>, key: string) => Object.fromEntries(
     // What the database would refuse, or not give back as sent.
     const unkept = refusal.startsWith("question") ? refusal : "invalid_agent";
     for (const bad of ["a\0b", "a\ud83c", "\udf3f b"]) assert.equal(said(make(bad)), unkept, `${name}: ${JSON.stringify(bad)}`);
-    const control = name === "companyName" ? "" : "\u0001";
+    const control = name === "companyName" || name === "greeting" ? "" : "\u0001";
     assert.equal(said(make(`עברית \u202e\u200d e\u0301 ${control}\ufffe`)), "ok", `${name}: unusual but storable`);
   }
+  for (const greeting of ["Bonjour.\nUne minute ?", "A\r\nB\tC", "Le \"Jardin\" et \"\"", "« Oui »\u2028''oui''"]) assert.equal(said(sale({ greeting })), "ok", JSON.stringify(greeting));
+  for (const greeting of ['A """ B', '""""', "A\rB", "A\u0001", "\u001b", "A\u0085B", "\u007f"]) assert.equal(said(sale({ greeting })), "invalid_agent", JSON.stringify(greeting));
   const many = (n: number) => Array.from({ length: n }, (_, i) => `t${i}`);
   for (const [name, max, make, refusal] of [
     ["options", 20, (n: number) => sale({ questions: [q({ type: "choice", options: many(n) })] }), "question_invalid:1"],
