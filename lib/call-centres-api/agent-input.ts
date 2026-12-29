@@ -38,14 +38,13 @@ export const AGENT_LIMITS = {
   greeting: 1000,
   neverSay: 2000,
   spokenName: 80,
-  // The dashboard's limits for an outbound agent. Refused above, never cut.
-  instructions: 4000,
-  knowledge: 12_000,
+  instructions: 8000,
+  knowledge: 20_000,
   knowledgeUrl: 2000,
 } as const;
 
 /**
- * The largest request body of a save. The longest valid agent has some 85,000
+ * The largest request body of a save. The longest valid agent has some 97,000
  * characters, and JSON may write each one in 6 bytes (\uXXXX).
  */
 export const MAX_AGENT_BODY_BYTES = 640 * 1024;
@@ -163,7 +162,7 @@ function readVoice(v: unknown): AgentVoice | null {
 }
 
 /** Offered by its name slug, and with a stored form for outbound calls. */
-export const voiceOffered = (slug: string) => VOICE_SLUGS.includes(slug) && outboundVoiceFromWire(slug) !== null;
+const voiceOffered = (slug: string) => VOICE_SLUGS.includes(slug) && outboundVoiceFromWire(slug) !== null;
 
 const isWebAddress = (v: unknown): v is string => isTextUpTo(v, AGENT_LIMITS.knowledgeUrl) && /^https?:\/\//i.test(v) && URL.canParse(v);
 

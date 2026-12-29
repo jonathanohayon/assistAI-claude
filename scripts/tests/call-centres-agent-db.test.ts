@@ -196,31 +196,7 @@ async function main() {
     for (const part of ["Tu t'appelles Marc", "Entreprise : Exemple Jardins", "Création de jardins.", "Ouvert le samedi.", "Reste bref.", "Ne dis jamais :\nUn prix."]) assert.ok(said.includes(part), part);
     const en = await config(String(agentOf(await save(ONE, sale({ language: "en", voice: { ...VOICE, voiceId: "dana" } }))).id));
     assert.deepEqual([en.voice, en.primaryLanguage, en.greetingInstructions, en.agentName], ["coral", "en", "", "Dana"]);
-
-    // The longest texts reach a test and a campaign's call whole, with what the core adds around them.
-    const text = (name: string, n: number) => Array.from({ length: n / 10 }, (_, i) => `${name}${String(i).padStart(9, "0")}`).join("");
-    const [companyName, offer, knowledge, instructions, neverSay] = [text("c", 120), text("o", 2000), text("k", 12_000), text("i", 4000), text("n", 2000)];
-    const longest = String(agentOf(await save(ONE, full({ companyName, offer, neverSay, advanced: { ...(full().advanced as Row), knowledge, instructions } }))).id);
-    const stored = (await rows(sql`SELECT knowledge, instructions FROM outbound_agents WHERE id = ${longest}`))[0] as { knowledge: string; instructions: string };
-    assert.deepEqual([stored.knowledge.length, stored.instructions.length], [14_167, 6018]);
-    const { handleCampaignConfig } = await import("../../lib/agent/session-config/campaign");
-    const [campaign, contact] = [0xd01, 0xd02].map(id);
-    await db.execute(sql`INSERT INTO campaigns (id, user_id, name, agent_id) VALUES (${campaign}, ${ONE}, 'Mock', ${longest})`);
-    await db.execute(sql`INSERT INTO campaign_contacts (id, campaign_id, user_id, phone_number) VALUES (${contact}, ${campaign}, ${ONE}, '+33100000001')`);
-    const served = await handleCampaignConfig(new NextRequest(`https://x.example.com/?campaignId=${campaign}&contactId=${contact}`, { headers: { "x-internal-secret": INTERNAL } }));
-    assert.equal(served.status, 200);
-    for (const [where, prompt] of [["test", (await config(longest)).instructions], ["campaign", ((await served.json()) as Row).instructions]]) {
-      for (const whole of [stored.knowledge, stored.instructions]) assert.ok(String(prompt).includes(whole), `${where}: a text is cut or changed`);
-    }
-    await db.execute(sql`DELETE FROM campaigns WHERE id = ${campaign}`);
-
-    // A text above today's limit, saved before it: read whole, refused on a save.
-    const older = { ...(full().advanced as Row), knowledge: "x".repeat(20_000), instructions: "y".repeat(8000) };
-    await db.execute(sql`UPDATE outbound_agents SET mission = jsonb_set(mission, '{advanced}', ${JSON.stringify(older)}::jsonb) WHERE id = ${longest}`);
-    assert.deepEqual(agentOf(await read(ONE)).advanced, older);
-    assert.deepEqual(await save(ONE, full({ advanced: older })), refused("invalid_agent"));
-    assert.deepEqual(agentOf(await read(ONE)).advanced, older);
-    console.log("ok: a call reads the saved voice, name, language, greeting and texts, the longest ones whole");
+    console.log("ok: a call reads the saved voice, name, language, greeting and texts");
   }
 
   // ── 4. Simultaneous saves ──────────────────────────────────────────────

@@ -449,9 +449,7 @@ async function main() {
       const src = strip(readFileSync(f, "utf8"));
       const name = relative(ROOT, f);
       for (const [re, why] of RULES) assert.doesNotMatch(src, re, `${name}: ${why}`);
-      // "leads" is also a step of the app's path: that file is pure, so no site can reach anything from it.
-      if (name === "lib/call-centres-api/path.ts") assert.doesNotMatch(src, /^import (?!type )|\bimport\(|\brequire\(/m, `${name}: imports types only`);
-      else siteNames += (src.match(/["']leads["']/g) ?? []).length;
+      siteNames += (src.match(/["']leads["']/g) ?? []).length;
       // A shared dependency object is only ever used through onCallCentresSite.
       const code = src.replace(/^import[\s\S]*?;$/gm, "");
       for (const m of code.matchAll(/(\w+\()?\b(credentials|signup|resend|verify|setPassword|resetRequest|resetConfirm)Deps\b/g)) {

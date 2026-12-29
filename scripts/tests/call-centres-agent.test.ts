@@ -114,7 +114,7 @@ const without = (o: Record<string, unknown>, key: string) => Object.fromEntries(
     objective: 4000, successRule: 4000, questions: 20, questionLabel: 120, questionOptions: 20, questionOption: 60,
     noiseReduction: { min: 1, max: 10 }, patience: { min: 1, max: 5 }, dial: { min: 1, max: 10 },
     keyTerms: { items: 50, chars: 40 }, pronunciations: { items: 50, termChars: 40, sayAsChars: 80 }, knowledgeUrls: 10,
-    companyName: 120, offer: 2000, greeting: 1000, neverSay: 2000, spokenName: 80, instructions: 4000, knowledge: 12_000, knowledgeUrl: 2000,
+    companyName: 120, offer: 2000, greeting: 1000, neverSay: 2000, spokenName: 80, instructions: 8000, knowledge: 20_000, knowledgeUrl: 2000,
   });
 
   // Each length: at the limit, and one over. An emoji counts for two, as in the app.
@@ -126,8 +126,8 @@ const without = (o: Record<string, unknown>, key: string) => Object.fromEntries(
     ["greeting", 1000, (t) => sale({ greeting: t }), "invalid_agent"],
     ["neverSay", 2000, (t) => sale({ neverSay: t }), "invalid_agent"],
     ["spokenName", 80, (t) => sale({ advanced: { ...adv, spokenName: t } }), "invalid_agent"],
-    ["instructions", 4000, (t) => sale({ advanced: { ...adv, instructions: t } }), "invalid_agent"],
-    ["knowledge", 12_000, (t) => sale({ advanced: { ...adv, knowledge: t } }), "invalid_agent"],
+    ["instructions", 8000, (t) => sale({ advanced: { ...adv, instructions: t } }), "invalid_agent"],
+    ["knowledge", 20_000, (t) => sale({ advanced: { ...adv, knowledge: t } }), "invalid_agent"],
     ["label", 120, (t) => sale({ questions: [q({ label: t })] }), "question_invalid:1"],
     ["option", 60, (t) => sale({ questions: [q({ options: [t] })] }), "question_invalid:1"],
     ["keyTerm", 40, (t) => sale({ voice: { ...VOICE, keyTerms: [t] } }), "invalid_agent"],
@@ -244,7 +244,7 @@ for (const id of ["", "Liat", "marin", "voice-101", "voice-201", "constructor", 
   assert.equal(said(big), "ok");
   const escaped = JSON.stringify({ agent: big, pausing: Number.MAX_SAFE_INTEGER }).replace(/[^\0-\x7f]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
   assert.ok(escaped.length <= MAX_AGENT_BODY_BYTES, `the largest agent fits (${escaped.length} bytes)`);
-  assert.ok(escaped.length > MAX_AGENT_BODY_BYTES * 0.75, `the limit is not far above it (${escaped.length} bytes)`);
+  assert.ok(escaped.length > MAX_AGENT_BODY_BYTES * 0.85, `with little to spare (${escaped.length} bytes)`);
   assert.equal(MAX_BODY_BYTES, 8 * 1024, "the other routes keep theirs");
   console.log(`ok: the largest agent is ${escaped.length} bytes, under the limit of ${MAX_AGENT_BODY_BYTES}`);
 }
