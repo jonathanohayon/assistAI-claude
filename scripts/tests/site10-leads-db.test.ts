@@ -7,8 +7,8 @@
 //      leads verification e-mail) → onboarding (200 short path, no number,
 //      zero Twilio) → GET /api/dashboard/leads (dispatchMode "dry", the
 //      sales-only menu) → an outbound agent → a campaign → contacts → the
-//      test call (409 no_caller_id: a leads account has no number, nothing
-//      dialled, nothing counted) → start (dry: nothing dialled) → the sales
+//      test call and the start (409 opening_unavailable: an agent made in the
+//      dashboard, nothing dialled, nothing counted) → a dry tick → the sales
 //      order 409 sales_not_open (preview too, zero side effects, no HYP
 //      request) and the sales trial start product_unavailable;
 //   2. the campaigns gate, every gated route: reception and vox accounts
@@ -28,9 +28,7 @@
 //      callback → products { base: sales }, active; the order e-mail from the
 //      leads sender with leads links); a dispatch tick then dials via the
 //      fake with the DEFAULT caller id (#494's rule for an empty campaign
-//      caller id: lib/campaigns/from-number.ts dialCallerId → undefined); the
-//      test call has no default (#494: the campaign's owned number, else the
-//      account's oldest number; a leads account owns none → 409 no_caller_id).
+//      caller id: lib/campaigns/from-number.ts dialCallerId → undefined).
 // Test data the suite PROVOKES (declared): the leads account's
 // email_verified set by SQL (the code step is the verification suite's);
 // the campaign's call_window widened to 0-24 UTC by SQL (normalizeCallWindow
@@ -236,14 +234,16 @@ async function main() {
     const before = await snapshot();
     const limits = await count(sql`SELECT count(*)::int AS n FROM app_settings WHERE key LIKE 'rate_limit:%'`);
     const r = await json(await R.testCall.POST(req(`/api/dashboard/campaigns/${campaignId}/test-call`, { body: { phoneNumber: "+15550101009" } }), ctx(campaignId)));
-    assert.deepEqual(r, { status: 409, body: { error: "no_caller_id" } }, "#494: the test call falls back to the oldest number; a leads account owns none → 409 no_caller_id");
+    assert.deepEqual(r, { status: 409, body: { error: "opening_unavailable" } }, "an agent made in the dashboard has no fixed opening (lib/call-centres-api/opening.ts): it can't call");
     assert.deepEqual(await snapshot(), before, "test call: nothing dialled, no contact written");
     assert.equal(await count(sql`SELECT count(*)::int AS n FROM app_settings WHERE key LIKE 'rate_limit:%'`), limits, "nothing counted against the cap");
   }
   {
+    const before = await snapshot();
     const r = await json(await R.status.POST(req(`/api/dashboard/campaigns/${campaignId}/status`, { body: { action: "start" } }), ctx(campaignId)));
-    assert.equal(r.status, 200, JSON.stringify(r.body));
-    assert.equal(dials().length, 0, "dry start: nothing dialled");
+    assert.deepEqual(r, { status: 409, body: { error: "opening_unavailable" } }, "nor can its campaign start");
+    assert.deepEqual(await snapshot(), before, "refused start: nothing written");
+    await db.execute(sql`UPDATE campaigns SET status = 'running' WHERE id = ${campaignId}`); // declared test data
     const tick = await dispatchDueJobs(10, "cron");
     assert.equal(tick.dialed, 0, "dry tick: nothing dialled");
     assert.equal(dials().length, 0);
@@ -265,7 +265,7 @@ async function main() {
   // Another product on leads: wrong_site, whatever the dispatch mode.
   assert.deepEqual(await json(await R.createPayment.POST(req("/api/dashboard/hyp/create-payment", { body: { products: { base: "reception", addons: [] }, period: "monthly", locale: "fr" } }))), { status: 409, body: { error: "wrong_site" } });
   process.env.CAMPAIGN_DISPATCH = "dry";
-  console.log("ok: 1. dry: sign-up (sales, leads sender) → onboarding (no number) → agent → campaign → test call 409 no_caller_id → start (no dial); order 409 sales_not_open; sales trial product_unavailable");
+  console.log("ok: 1. dry: sign-up (sales, leads sender) → onboarding (no number) → agent → campaign → test call and start 409 opening_unavailable → dry tick (no dial); order 409 sales_not_open; sales trial product_unavailable");
 
   // ── 2. The campaigns gate, every gated route ─────────────────────────
   const gated = (cid: string, aid: string): [string, () => Promise<Response>][] => [
