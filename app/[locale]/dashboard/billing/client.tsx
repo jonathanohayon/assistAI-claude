@@ -20,9 +20,6 @@ import { type Plan, type PlanKey, formatEuro } from "@/lib/plans";
 import { useModalDialog } from "@/lib/use-modal-dialog";
 import { classifyChange } from "@/lib/subscription";
 
-import { paymentHold, showsRecentOrder } from "@/lib/payment-return-state";
-
-import { PaymentHoldNotice, PaymentResultLine, RecentOrderNotice } from "./payment-notices";
 import { closedCheckoutView, renewTarget, renewalView, type RenewalView } from "./renewal-view";
 
 import { DeleteAccountSection } from "../settings/delete-account-section";
@@ -51,8 +48,6 @@ interface BillingStats {
   currency: "ILS" | "EUR";
   window: { start: string; end: string; kind: "trial" | "paid" | "expired" };
   usage: { minutesUsed: number; minutesIncluded: number; overageRateIls: number };
-  /** Set (true) only while an order opened a short while ago has no result (lib/recent-order.ts). */
-  recentOrder?: boolean;
   callsPerDay: { date: string; inbound: number; outbound: number }[];
   outcomes: {
     inboundTotal: number;
@@ -132,7 +127,6 @@ export function BillingClient({
   autoRenew,
   planCheckoutOpen,
   supportUrl,
-  heldOrderPaid = false,
 }: {
   plans: Plan[];
   pricing: PlanPricingMap;
@@ -148,8 +142,6 @@ export function BillingClient({
   planCheckoutOpen: boolean;
   /** The support WhatsApp link, built on the server (lib/support-contact.ts); null → no link, no "write to us". */
   supportUrl: string | null;
-  /** The order named by ?payment=checking is paid by now (server read, this account only). */
-  heldOrderPaid?: boolean;
 }) {
   const t = useTranslations("DashboardBilling");
   const tSupport = useTranslations("Support");
@@ -207,13 +199,10 @@ export function BillingClient({
     [locale],
   );
 
-  const paid = search.get("paid");
-  const payment = search.get("payment");
-  // We are checking a payment: no pay button for this visit, unless the server says that order is paid by now.
-  const hold = heldOrderPaid ? null : paymentHold(payment);
-  const recentOrder = showsRecentOrder(stats?.recentOrder === true, { payment, paid }) && !heldOrderPaid;
   const flash = (() => {
-    if (paid === "1" || heldOrderPaid) return { kind: "ok" as const, msg: t("paymentSuccess") };
+    const paid = search.get("paid");
+    const payment = search.get("payment");
+    if (paid === "1") return { kind: "ok" as const, msg: t("paymentSuccess") };
     if (payment === "failed")
       return { kind: "err" as const, msg: t("paymentFailed") };
     if (payment === "cancelled")
@@ -223,7 +212,6 @@ export function BillingClient({
 
   function openPayment(planKey: PlanKey, period: Billing = billing) {
     if (!planCheckoutOpen) return;
-    if (hold) return;
     setPayError(null);
     setPayUrl(null);
     setPayPeriod(period);
@@ -308,8 +296,7 @@ export function BillingClient({
   const payPlanObj = plans.find((p) => p.key === payPlan) ?? null;
   const threeUp = plans.length > 2;
   const statusLabel = stats ? t(STATUS_LABEL_KEY[stats.status] ?? "statusExpired") : "";
-  const renewal = stats ? renewalView(stats, autoRenew) : null;
-  const view = renewal && hold ? { ...renewal, renewButton: false } : renewal;
+  const view = stats ? renewalView(stats, autoRenew) : null;
   const renew = () => {
     if (!stats) return;
     const target = renewTarget(currentPlanKey, stats, billing);
@@ -319,10 +306,19 @@ export function BillingClient({
   return (
     <div className="mt-8 flex flex-col gap-10">
       {flash && (
-        <PaymentResultLine kind={flash.kind}>{flash.msg}</PaymentResultLine>
+        <p
+          role="status"
+          className={`rounded-xl border px-4 py-2.5 text-xs ${
+            flash.kind === "ok"
+              ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+              : flash.kind === "err"
+                ? "border-red-200 bg-red-50 text-red-700"
+                : "border-[var(--color-border)] bg-white text-[var(--color-muted-foreground)]"
+          }`}
+        >
+          {flash.msg}
+        </p>
       )}
-      {hold && <PaymentHoldNotice hold={hold} supportUrl={supportUrl} />}
-      {recentOrder && <RecentOrderNotice />}
 
       {/* ── Current plan header ─────────────────────────────────────────── */}
       {stats && view && (
@@ -505,8 +501,6 @@ export function BillingClient({
                             label: t("scheduledCancelCta"),
                             onClick: clearSchedule,
                           }
-                        : change === "upgrade" && hold
-                          ? null // a payment is being checked: no pay button (the notice above says why)
                         : change === "upgrade"
                           ? planCheckoutOpen
                             ? {

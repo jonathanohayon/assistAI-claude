@@ -9,8 +9,6 @@ import { users } from "@/lib/db/schema";
 import { planCheckoutAllowed, planCheckoutMode } from "@/lib/plan-checkout-switch";
 import { getLocalizedPlan } from "@/lib/plan-i18n";
 import { getPlanPricingMap } from "@/lib/plan-pricing-storage";
-import { paymentHold } from "@/lib/payment-return-state";
-import { orderIsPaid } from "@/lib/recent-order";
 import { DEFAULT_PLAN_KEY, canPurchasePlan, isValidPlanKey } from "@/lib/plans";
 
 import { supportWhatsappUrl } from "@/lib/support-contact";
@@ -21,15 +19,13 @@ export const dynamic = "force-dynamic";
 
 export default async function BillingPage(props: {
   params: Promise<{ locale: string }>;
-  searchParams: Promise<{ plan?: string; billing?: string; payment?: string | string[]; order?: string | string[] }>;
+  searchParams: Promise<{ plan?: string; billing?: string }>;
 }) {
   const { locale } = await props.params;
   const session = await auth();
   if (!session?.user?.id) redirect(`/${locale}/login`);
 
-  const { plan: hintedPlan, billing: hintedBilling, payment, order } = await props.searchParams;
-  // ?payment=checking&order=<id>: once that order is paid (this account's only), the page says so instead.
-  const heldOrderPaid = paymentHold(payment) === "checking" && typeof order === "string" && (await orderIsPaid(session.user.id, order));
+  const { plan: hintedPlan, billing: hintedBilling } = await props.searchParams;
 
   const [me] = await db
     .select({
@@ -93,7 +89,6 @@ export default async function BillingPage(props: {
         autoRenew={autoRenew}
         planCheckoutOpen={planCheckoutOpen}
         supportUrl={supportWhatsappUrl("reception", locale)}
-        heldOrderPaid={heldOrderPaid}
       />
     </div>
   );

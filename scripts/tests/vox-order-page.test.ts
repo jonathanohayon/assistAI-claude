@@ -4,8 +4,7 @@
 //   2. open: the button per plan state (order / renew), never beside « Le
 //      paiement en ligne ouvre bientôt »; a deferred trial has none;
 //   3. a free unlimited account: one sentence, no button;
-//      a recent order with no result: a question, the button stays;
-//      a payment being checked: its sentence, no button, until that order is paid;
+//      an order waiting on the server: no button, whatever the address says;
 //   4. the return: « paid » in the address is never believed, only the server's
 //      paid order; failed / cancelled;
 //   5. the steps (order-flow.ts) with a fake fetch: a preview first, the page's
@@ -59,7 +58,7 @@ const PAID_ORDER: VoxPayment = { id: "00000000-0000-4000-8000-000000000001", pai
 const CLOSED = { CLIENT_AGENT: "all", CONNECTORS_WRITE: "on" };
 const OPEN = { ...CLOSED, PRODUCT_ORDERS: "on" };
 const agent = (i: number) => ({ id: `00000000-0000-4000-8000-00000000010${i}`, name: `agent-${i}`, numberE164: null, mode: "lead", enabled: true, derived: false, state: "online", lastCallAt: null, lastTestAt: null, lastTestOk: null, secretSet: true, deletable: true });
-type O = { account?: VoxBillingAccount; env?: Record<string, string>; payments?: VoxPayment[]; query?: VoxBillingQuery; supportUrl?: string | null; deferred?: boolean; recent?: boolean | "throws"; agents?: number };
+type O = { account?: VoxBillingAccount; env?: Record<string, string>; payments?: VoxPayment[]; query?: VoxBillingQuery; supportUrl?: string | null; deferred?: boolean; pendingAt?: string; agents?: number };
 function deps(o: O): VoxBillingDeps {
   return {
     userId: async () => "user-mock",
@@ -73,10 +72,7 @@ function deps(o: O): VoxBillingDeps {
     loadPricing: async () => voxPricing({ catalogue: defaultProductCatalogue() })!,
     loadConnectorLimits: async () => defaultConnectorLimits(),
     loadUsage: async () => null,
-    hasRecentOrder: async () => {
-      if (o.recent === "throws") throw new Error("mock read error");
-      return o.recent === true;
-    },
+    loadPendingOrder: async () => (o.pendingAt ? { createdAt: o.pendingAt } : null),
     supportEmail: null,
     supportUrl: o.supportUrl ?? null,
     now: () => NOW,
@@ -162,48 +158,18 @@ async function main() {
       assert.match(text(await page(l, { account: acc({}) })), /€/, "presence: a paying account sees its prices");
     }
 
-    // ── 3b. a recent order with no result: a question, and the order button stays ──
-    const recent = async (o: O) => page(l, { account: TRIAL, recent: true, ...o });
-    for (const [query, asks, back] of [
-      [{}, true, null],
-      [{ payment: "failed" }, false, "failed"],
-      [{ paid: "1" }, true, null], // the address is not believed: the waiting order speaks
-      [{ payment: "cancelled" }, false, "cancelled"],
-      [{ payment: "checking" }, false, "checking"],
-      [{ payment: "review" }, false, "review"],
-    ] as [VoxBillingQuery, boolean, string | null][]) {
-      const html = await recent({ query });
-      const at = `${l} ${JSON.stringify(query)}`;
-      assert.equal(html.includes("data-order-recent"), asks, `${at}: the question`);
-      assert.equal(text(html).includes(K.recent), asks, `${at}: its sentence`);
-      assert.equal(/data-payment-return="([a-z]+)"/.exec(html)?.[1] ?? null, back, `${at}: what the return says`);
-      assert.equal(html.includes("data-order-open"), back !== "checking" && back !== "review", `${at}: the order button`);
+    // ── 3b. an order waits on the server: never a second payment ──
+    const at = "2026-12-22T09:55:00.000Z";
+    for (const query of [{}, ...QUERIES]) {
+      const html = await page(l, { account: TRIAL, pendingAt: at, query });
+      assert.ok(html.includes("data-order-pending") && text(html).includes(K.pending.text), `${l} ${JSON.stringify(query)}: the waiting order is said`);
+      assert.doesNotMatch(html, /data-order-open|data-order-offer/, `${l} ${JSON.stringify(query)}: no order button`);
+      assert.equal(html.includes("data-payment-return"), query.payment === "failed", `${l} ${JSON.stringify(query)}: the address adds nothing but a failed other order`);
     }
-    assert.ok((await recent({ account: acc({}), payments: [PAID_ORDER] })).includes("data-order-recent"), `${l}: a renewal too`);
-    assert.doesNotMatch(await page(l, { account: TRIAL }), /data-order-recent/, `${l}: no recent order, no question`);
-    assert.doesNotMatch(await recent({ env: CLOSED }), /data-order/, `${l}: closed: nothing`);
-    const broken = await page(l, { account: TRIAL, recent: "throws" });
-    assert.ok(!broken.includes("data-order-recent") && broken.includes("data-order-open"), `${l}: a read that fails never breaks the page`);
-
-    // ── 3b'. a payment being checked: its sentence, no order button, no « try again » ──
-    for (const account of [TRIAL, OVER, EXPIRED, acc({})]) {
-      for (const payment of ["checking", "review"] as const) {
-        for (const env of [OPEN, CLOSED]) {
-          const html = await page(l, { account, env, query: { payment }, supportUrl: "https://wa.example.test/mock" });
-          const at = `${l} ${payment} ${account.subscriptionStatus} ${env === OPEN ? "open" : "closed"}`;
-          assert.ok(text(html).includes(K.back[payment]), `${at}: said, even when payments were closed meanwhile`);
-          assert.doesNotMatch(html, /data-order-open|data-order-offer/, `${at}: no order button`);
-          assert.ok(text(html).includes(K.lasting) && html.includes('href="https://wa.example.test/mock"'), `${at}: the contact`);
-        }
-      }
-    }
-    for (const payment of ["checking", "review"]) assert.ok(!text(await page(l, { query: { payment } })).includes(K.lasting), `${l} ${payment}: no contact line without a contact`);
-    // Settled: that order is among the account's paid ones. Another id, or none, settles nothing.
-    const checked = (query: VoxBillingQuery) => page(l, { payments: [PAID_ORDER], query: { payment: "checking", ...query } });
-    const settled = await checked({ order: PAID_ORDER.id });
-    assert.ok(settled.includes('data-payment-return="received"') && settled.includes("data-order-open"), `${l}: paid by now: the usual message, the button is back`);
-    for (const order of [undefined, "00000000-0000-4000-8000-000000000002", [PAID_ORDER.id]]) assert.ok((await checked({ order })).includes('data-payment-return="checking"'), `${l}: ${JSON.stringify(order)}: still checking`);
-    assert.ok((await page(l, { payments: [PAID_ORDER], query: { payment: "review", order: PAID_ORDER.id } })).includes('data-payment-return="review"'), `${l}: « review » is never settled by the address`);
+    assert.ok((await page(l, { account: acc({}), payments: [PAID_ORDER], pendingAt: "2026-12-22T09:59:00.000Z" })).includes("data-order-pending"), `${l}: a renewal waits too`);
+    const older = await page(l, { account: acc({}), payments: [PAID_ORDER], pendingAt: "2026-12-22T09:40:00.000Z" });
+    assert.ok(!older.includes("data-order-pending") && older.includes("data-order-open"), `${l}: an order left before the last payment holds nothing back`);
+    assert.doesNotMatch(await page(l, { account: TRIAL, env: CLOSED, pendingAt: at }), /data-order/, `${l}: closed: nothing`);
     // ── 3c. more agents than the plan includes: said before the payment ──
     for (const [agents, says] of [[0, false], [1, false], [2, true]] as const) {
       const html = await page(l, { account: TRIAL, agents });

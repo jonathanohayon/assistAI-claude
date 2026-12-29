@@ -39,11 +39,9 @@ import { TRIAL_END_COPY_VALUES } from "@/lib/trial-copy";
 import { DashboardSidebar } from "@/components/dashboard/DashboardSidebar";
 import { navBlocks } from "@/lib/dashboard-nav";
 import { accountProductNav } from "@/lib/product-gates";
-import { hasRecentOrder } from "@/lib/recent-order";
 import { UserMenu } from "./user-menu";
 import { TrialExpiredGate } from "./billing/trial-expired-gate";
 import { GraceBanner } from "./grace-banner";
-import { HideWhilePaymentHeld } from "./hide-while-payment-held";
 import { billingPlanCards } from "./billing/plan-cards";
 import { TrialSupportLink } from "./trial-support-link";
 import { WhatsappPlanBanner } from "./whatsapp-plan-banner";
@@ -182,8 +180,6 @@ async function DashboardShell({
   const gateKind = accountTrial ? dashboardGateKind(me, new Date()) : null;
   const trialOver = gateKind !== null;
   const gatePricing = trialOver ? await getPlanPricingMap() : null;
-  // The gate asks « did you just pay? », as the billing page does (lib/payment-return-state.ts).
-  const recentOrder = trialOver ? await hasRecentOrder(session.user.id).catch(() => false) : false;
   // The expired-subscription grace (lib/expired-grace.ts, the call gate's own
   // rule) for the OWNER BANNER: { inGrace, graceEndsAt (ISO), refused } and
   // the zone to show graceEndsAt in (the account's display zone). Data only:
@@ -256,7 +252,6 @@ async function DashboardShell({
           planCheckoutOpen={planCheckoutOpen}
           logoutAction={handleLogout}
           supportUrl={supportUrl}
-          recentOrder={recentOrder}
         />
       )}
       <header data-sticky-header="" className="sticky top-0 z-40 border-b border-[var(--color-border)]/60 bg-white/85 backdrop-blur">
@@ -317,18 +312,16 @@ async function DashboardShell({
       {/* VP 18/12: an expired PAID subscription in its grace: the assistant still answers incoming calls
           until graceEndsAt (the account's zone); the gate waits for refused (gateKind). */}
       {expiredGrace?.inGrace && expiredGrace.graceEndsAt ? (
-        <HideWhilePaymentHeld>
         <GraceBanner
           text={tBilling("graceText", { date: graceEndsLabel(expiredGrace.graceEndsAt, locale as GraceLocale, expiredGrace.timeZone) })}
           action={graceAction(planCheckoutOpen, `/${locale}/dashboard/billing`, supportUrl)}
           renewLabel={tBilling("graceRenew")}
           contactLabel={tBilling("graceContact")}
         />
-        </HideWhilePaymentHeld>
       ) : null}
 
       {/* Checkout closed: the banner without its upgrade link (whatsapp-plan-banner.tsx). */}
-      {me?.subscriptionPlan === "whatsapp" && <HideWhilePaymentHeld><WhatsappPlanBanner planCheckoutOpen={planCheckoutOpen} /></HideWhilePaymentHeld>}
+      {me?.subscriptionPlan === "whatsapp" && <WhatsappPlanBanner planCheckoutOpen={planCheckoutOpen} />}
 
       {trial != null && (
         <div
@@ -371,7 +364,6 @@ async function DashboardShell({
                 </>
               )}
             </span>
-            <HideWhilePaymentHeld>
             {planCheckoutOpen ? (
               <Link
                 href="/dashboard/billing"
@@ -383,7 +375,6 @@ async function DashboardShell({
               // Checkout closed: no subscribe button, the support link instead.
               <TrialSupportLink href={supportUrl} className="whitespace-nowrap rounded-full bg-[var(--color-foreground)] px-3 py-1 text-[11px] font-medium text-white hover:bg-[var(--color-primary)]" />
             )}
-            </HideWhilePaymentHeld>
           </div>
         </div>
       )}
