@@ -231,6 +231,9 @@ async function main() {
     assert.equal(r.status, 429);
     assert.equal(r.headers.get("retry-after"), "60", "60 s when the handler gives no delay");
     assert.equal(answers.rateLimited(125).headers.get("retry-after"), "125");
+    const limited = { status: 429, body: { ok: false, error: "rate_limited" } };
+    assert.equal(answers.refusalOf({ ...limited, retryAfterSec: 1234 })!.headers.get("retry-after"), "1234", "a handler's own delay");
+    assert.equal(answers.refusalOf(limited)!.headers.get("retry-after"), "60");
     assert.deepEqual(await r.json(), { error: "rate_limited" });
     for (const [res, status, error] of [
       [answers.signedOut(), 401, "signed_out"],

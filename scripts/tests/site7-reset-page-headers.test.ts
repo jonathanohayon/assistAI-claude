@@ -118,8 +118,9 @@ async function main() {
   const LITERAL = ["reset", "password"].join("-");
   // One API route has the same last word: its full path is not the page's.
   const API_ROUTE = `/api/internal/call-centres/v1/auth/${LITERAL}`;
-  const namesPage = (src: string) => src.replaceAll(API_ROUTE, "").includes(LITERAL);
-  assert.ok(namesPage(`${API_ROUTE} /${LITERAL}`) && !namesPage(API_ROUTE), "only that exact path is set aside");
+  const namesPage = (src: string) => src.replace(new RegExp(`${API_ROUTE}(?![\\w/-])`, "g"), "").includes(LITERAL);
+  assert.ok(!namesPage(`"${API_ROUTE}"`) && !namesPage(API_ROUTE), "that exact path is set aside");
+  for (const other of [`${API_ROUTE} /${LITERAL}`, `${API_ROUTE}-page`, `${API_ROUTE}/page`, `${API_ROUTE}s`]) assert.ok(namesPage(other), `nothing else is: ${other}`);
   const found: string[] = [];
   const walk = (dir: string) => {
     for (const name of readdirSync(dir)) {

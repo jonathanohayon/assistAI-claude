@@ -196,6 +196,8 @@ async function main() {
     assert.deepEqual(got(up), DONE, why);
     assert.equal(up.mails.length, 1);
     assert.deepEqual(up.mails[0].to, [EMAIL]);
+    const names = (m: Mail, line: string) => assert.ok(m.text.includes(line) && m.html.includes(line), `${why}: ${line}`);
+    names(up.mails[0], "This code is for creating your account on leads.example.com.");
     let u = await user(EMAIL);
     assert.deepEqual([u.email_verified, u.password_hash, u.locale, u.door], [false, "", "en", "sales"], why);
 
@@ -204,6 +206,7 @@ async function main() {
     const again = await call("resend-code", { email: EMAIL, site: "vox" });
     assert.deepEqual(got(again), DONE, why);
     assert.equal(again.mails.length, 1);
+    names(again.mails[0], "This code is for creating your account on leads.example.com.");
     const [first, second] = [codeIn(up.mails[0]), codeIn(again.mails[0])];
     if (first !== second) assert.deepEqual(got(await verify(EMAIL, first)), refused("invalid_code"), why);
     const verified = await verify(EMAIL, second);
@@ -229,6 +232,7 @@ async function main() {
     assert.deepEqual(got(forgot), DONE, why);
     assert.equal(forgot.mails.length, 1);
     assert.ok(forgot.mails[0].text.includes(`${ORIGIN}${RESET_PASSWORD_PATH.reception}#token=`), why);
+    names(forgot.mails[0], "This link is for choosing a new password for your account on leads.example.com.");
     const token = tokenIn(forgot.mails[0]);
     assert.deepEqual(got(await call(RESET, { token, password: PASS_2, site: "vox" })), DONE, why);
     assert.deepEqual(got(await call(RESET, { token, password: PASS_2 })), refused("invalid_token"), "a token is used once");
@@ -466,8 +470,9 @@ async function main() {
       }
       const a = await call(name, body(allowed), { "x-cc-visitor-ip": "::ffff:192.0.2.51" });
       assert.deepEqual(got(a), refused("rate_limited", 429), name);
-      assert.match(a.retryAfter ?? "", /^[1-9]\d*$/, `${name}: Retry-After`);
+      // The limit's own delay (an hour's); the shared sign-up gives none.
       if (name === "sign-up") assert.equal(a.retryAfter, "60");
+      else assert.ok(/^\d+$/.test(a.retryAfter ?? "") && Number(a.retryAfter) > 60 && Number(a.retryAfter) <= 3600, `${name}: Retry-After ${a.retryAfter}`);
       const next = await call(name, body(allowed + 1), { "x-cc-visitor-ip": "192.0.2.52" });
       assert.notEqual(next.status, 429, `${name}: another visitor has their own counter`);
       next.mails.forEach(codeIn);
