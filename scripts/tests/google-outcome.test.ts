@@ -61,11 +61,19 @@ const FACTS: Array<[string, unknown, unknown, string]> = [
   ["a name and an address as text, reason, status and token error", gaxios(403, { error: { code: 403, status: NAMED, message: NAMED, errors: [{ reason: NAMED, message: NAMED }], details: [{ reason: NAMED }] } }), { outcome: "permission_denied", googleStatus: 403, googleReason: "other" }, "permission_denied (403 other)"],
   ["a name as the token error", gaxios(400, { error: NAMED, error_description: NAMED }), { outcome: "unknown", googleStatus: 400, googleReason: "other" }, "unknown (400 other)"],
   ["a listed word beside an unlisted one", gaxios(403, apiErr(403, NAMED, [NAMED, "forbidden"])), { outcome: "permission_denied", googleStatus: 403, googleReason: "forbidden" }, "permission_denied (403 forbidden)"],
-  ["a status that is not one", { response: { status: 15550100123, data: {} } }, { outcome: "unknown" }, "unknown"],
-  ["a code that is not a network one", Object.assign(new Error(NAMED), { code: NAMED }), { outcome: "unknown" }, "unknown"],
-  ["a plain error", new Error(NAMED), { outcome: "unknown" }, "unknown"],
-  ["a string", NAMED, { outcome: "unknown" }, "unknown"],
-  ["null", null, { outcome: "unknown" }, "unknown"],
+  ["a status that is not one", { response: { status: 15550100123, data: {} } }, { outcome: "unknown", errorKind: "other" }, "unknown (other)"],
+  ["a code that is not a network one", Object.assign(new Error(NAMED), { code: NAMED }), { outcome: "unknown", errorKind: "other" }, "unknown (other)"],
+  ["a plain error", new Error(NAMED), { outcome: "unknown", errorKind: "other" }, "unknown (other)"],
+  ["a bug of ours", new TypeError(NAMED), { outcome: "unknown", errorKind: "TypeError" }, "unknown (TypeError)"],
+  ["a bug of ours, wrapped", new Error(NAMED, { cause: new RangeError(NAMED) }), { outcome: "unknown", errorKind: "RangeError" }, "unknown (RangeError)"],
+  ["a database error", Object.assign(new Error(NAMED), { code: "23505" }), { outcome: "unknown", errorKind: "23505" }, "unknown (23505)"],
+  ["a database error, wrapped", new Error(NAMED, { cause: Object.assign(new Error(NAMED), { code: "57P01" }) }), { outcome: "unknown", errorKind: "57P01" }, "unknown (57P01)"],
+  ["a made-up class and code holding a name", Object.assign(new Error(NAMED), { name: "DanaMockError", code: "DANA MOCK" }), { outcome: "unknown", errorKind: "other" }, "unknown (other)"],
+  ["the same on the cause", new Error(NAMED, { cause: Object.assign(new Error(NAMED), { name: NAMED, code: NAMED }) }), { outcome: "unknown", errorKind: "other" }, "unknown (other)"],
+  ["a five-letter name as the code", Object.assign(new Error(NAMED), { code: "DANAM" }), { outcome: "unknown", errorKind: "other" }, "unknown (other)"],
+  ["a five-digit postal code as the code", Object.assign(new Error(NAMED), { code: "75001" }), { outcome: "unknown", errorKind: "other" }, "unknown (other)"],
+  ["a string", NAMED, { outcome: "unknown", errorKind: "other" }, "unknown (other)"],
+  ["null", null, { outcome: "unknown", errorKind: "other" }, "unknown (other)"],
 ];
 for (const [label, err, facts, line] of FACTS) {
   const got = googleFailureFacts(err, "sheet");
@@ -92,7 +100,7 @@ for (const event of GOOGLE_MIXED_EVENTS) {
   for (const level of ["error", "warn"]) {
     // Customer's side: the rebuilt line + { outcome } only.
     for (const outcome of CONSOLE_THEIRS) {
-      const row = { id: "r", level, event, message: PLANTED_MSG, metadata: { ...PLANTED_META, outcome, googleStatus: 403, googleReason: "accessNotConfigured" }, userId: USER };
+      const row = { id: "r", level, event, message: PLANTED_MSG, metadata: { ...PLANTED_META, outcome, googleStatus: 403, googleReason: "accessNotConfigured", errorKind: "TypeError" }, userId: USER };
       const [shown] = eventsForViewer([row], false);
       assert.deepEqual(shown.metadata, { outcome }, `${event}/${outcome}: outcome only`);
       assert.ok(shown.message.includes(outcome), `${event}/${outcome}: the line names the outcome: ${shown.message}`);
