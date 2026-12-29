@@ -1,11 +1,9 @@
 import { credentialsAuthorize } from "@/lib/auth/credentials-authorize";
 import { credentialsDeps } from "@/lib/auth/credentials-deps";
-import { passwordFingerprint } from "@/lib/auth/password-fingerprint";
 import { isSignInRateLimited } from "@/lib/auth/sign-in-limit";
-import { accountOfSession, signInAccount } from "@/lib/call-centres-api/account";
+import { openSession, signInAccount } from "@/lib/call-centres-api/account";
 import { answer, invalidCredentials, invalidRequest, rateLimited } from "@/lib/call-centres-api/answers";
 import { callCentresRoute, readJsonObject, visitorHeaders } from "@/lib/call-centres-api/gate";
-import { newSession, readSession } from "@/lib/call-centres-api/session-token";
 import { onCallCentresSite } from "@/lib/call-centres-api/site";
 
 // POST /api/internal/call-centres/v1/auth/sign-in   (x-cc-secret, x-cc-visitor-ip)
@@ -41,9 +39,6 @@ export const POST = callCentresRoute(async (req) => {
   const hash = compared.row?.passwordHash;
   if (!user || !hash) return invalidCredentials();
 
-  const issued = newSession(user.id, passwordFingerprint(hash));
-  // Only a session the other routes would accept is handed out.
-  const reading = readSession(issued.session);
-  if (reading.state !== "live" || !(await accountOfSession(reading.claims))) return invalidCredentials();
-  return answer(issued);
+  const session = await openSession(user.id, hash);
+  return session ? answer(session) : invalidCredentials();
 });
