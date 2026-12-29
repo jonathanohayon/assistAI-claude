@@ -45,6 +45,7 @@ function world() {
   const logs: LogEvent[] = [];
   const calls = { findUser: 0, compares: 0 };
   const sessions: string[] = [];
+  const later: (() => Promise<void>)[] = [];
   const verifiedNow = new Set<string>();
   const users = structuredClone(ACCOUNTS);
   const deps: VerifyDeps = {
@@ -61,6 +62,7 @@ function world() {
     },
     verifyCode: async (userId, code): Promise<VerifyResult> => {
       calls.compares++;
+      if (userId === null) return { ok: false, reason: "no_code" };
       const u = Object.values(users).find((x) => x.id === userId)!;
       if (u.codeState === "none") return { ok: false, reason: "no_code" };
       if (u.codeState === "expired") return { ok: false, reason: "no_code" };
@@ -70,8 +72,9 @@ function world() {
       verifiedNow.add(userId);
       return { ok: true };
     },
-    burnCompare: async () => {
-      calls.compares++;
+    defer: (task) => {
+      later.push(task);
+      return true;
     },
     issueSetup: async (userId) => {
       sessions.push(userId);
@@ -81,7 +84,7 @@ function world() {
       logs.push(ev);
     },
   };
-  return { ledgers, clock, logs, calls, deps, users, verifiedNow, sessions };
+  return { ledgers, clock, logs, later, calls, deps, users, verifiedNow, sessions };
 }
 
 const hdrs = (init: Record<string, string> = { "x-real-ip": "203.0.113.7" }) => new Headers(init);
@@ -157,17 +160,32 @@ async function main() {
   }
 
   // Mutant: a handler that let a VERIFIED account through to the code check
-  // would sign it in; the real one never calls verifyCode for it.
+  // would sign it in; the real one checks as for an unknown address (no id),
+  // and does not trust a check that would say yes.
+  for (const email of ["verified@example.com", "nobody@example.com"]) {
+    const w = world();
+    const ids: (string | null)[] = [];
+    w.deps.verifyCode = async (id) => {
+      ids.push(id);
+      return { ok: true };
+    };
+    assert.equal((await call(w, email, GOOD)).status, 400);
+    assert.deepEqual(ids, [null], `${email}: checked without an account id`);
+    assert.deepEqual(w.sessions, []);
+  }
+
+  // The log of a refusal is written after the answer, or before it when nothing can be scheduled.
   {
     const w = world();
-    let reached = false;
-    const real = w.deps.verifyCode;
-    w.deps.verifyCode = async (id, c) => {
-      reached = true;
-      return real(id, c);
-    };
-    await call(w, "verified@example.com", GOOD);
-    assert.equal(reached, false, "a verified account never reaches the code check");
+    await call(w, "unverified@example.com", WRONG);
+    assert.deepEqual([w.logs.length, w.later.length], [0, 1]);
+    await w.later[0]();
+    assert.deepEqual([w.logs[0].event, w.logs[0].metadata], ["verify_failed", { reason: "wrong_code", attemptsLeft: 4 }]);
+    const inline = world();
+    inline.deps.defer = () => false;
+    await call(inline, "unverified@example.com", WRONG);
+    assert.equal(inline.logs.length, 1);
+    console.log("ok a refusal's log: after the answer");
   }
 
   // ── Limits ────────────────────────────────────────────────────────────────
@@ -273,6 +291,7 @@ async function main() {
     assert.doesNotMatch(stored, /@|example|unverified|nobody|203\.0\.113/, stored);
     assert.deepEqual(Object.keys(w.ledgers.get(VERIFY_ADDRESS_BUCKET) ?? {}).sort(), addrs.map(limiterKey).sort());
     for (const k of Object.keys(w.ledgers.get(VERIFY_IP_BUCKET) ?? {})) assert.match(k, /^[0-9a-f]{64}$/);
+    for (const task of w.later) await task();
     const logged = JSON.stringify(w.logs);
     assert.ok(w.logs.length > 0);
     assert.doesNotMatch(logged, /@|example\.com|203\.0\.113/, logged);
