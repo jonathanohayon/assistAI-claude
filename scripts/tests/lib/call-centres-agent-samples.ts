@@ -28,14 +28,14 @@ export const full = (over: Partial<Record<keyof AgentInput, unknown>> = {}) =>
     ...over,
   });
 
-/** Every text and list at its limit, in characters JSON writes in 6 bytes. */
+/** Every text and list at its limit, in characters JSON writes in 6 bytes, or can ("é" as \u00e9). */
 export function largest(): Record<string, unknown> {
   const c = (n: number) => "\u0001".repeat(n);
   const each = <T>(n: number, f: (i: number) => T) => Array.from({ length: n }, (_, i) => f(i));
   const option = (i: number) => c(L.questionOption - 2) + String(i).padStart(2, "0");
   const url = "https://example.com/";
   return sale({
-    companyName: c(L.companyName), offer: c(L.offer), objective: c(L.objective), successRule: c(L.successRule), greeting: c(L.greeting), neverSay: c(L.neverSay),
+    companyName: "é".repeat(L.companyName), offer: c(L.offer), objective: c(L.objective), successRule: c(L.successRule), greeting: "é".repeat(L.greeting), neverSay: c(L.neverSay),
     questions: each(L.questions, (i) => ({
       key: `k${String(i).padStart(2, "0")}`.padEnd(60, "x"), label: c(L.questionLabel), type: "choice", options: each(L.questionOptions, option), required: false,
     })),
