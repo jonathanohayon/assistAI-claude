@@ -1,0 +1,319 @@
+// An account deletion beside another transaction on the same account, against
+// a THROWAWAY Postgres, through the REAL routes (POST
+// /api/dashboard/delete-account, POST /api/agent/campaign-result, GET
+// /api/dashboard/hyp/callback). Each case makes one transaction wait at a
+// known point (a mock trigger), starts the other, and lets both finish.
+//   1. a campaign result, then the deletion: both succeed, no lock conflict;
+//      the same with the deletion of the campaign (DELETE
+//      /api/dashboard/campaigns/[id]);
+//   2. the deletion, then a campaign result: the deletion succeeds, the
+//      result writes nothing;
+//   3. a transaction that holds a contact and then wants the account: Postgres
+//      stops the deletion once, the deletion runs its transaction again and
+//      succeeds; its number is released ONCE at the provider;
+//   4. always a lock conflict (40P01, 40001): 4 tries, then the error; another
+//      error: 1 try;
+//   5. a payment confirmed, then the deletion, and the deletion, then the
+//      payment (a plan order and a products order): both finish, no lock
+//      conflict, the account gone, the order kept as paid.
+//   6. a campaign result while an ordinary edit of the account and of the
+//      campaign is not committed yet: it doesn't wait for it.
+// Without the account's and the campaign's locks first in campaign-result, 1
+// is RED (a lock conflict); without the retry, 3 and 4 are RED. 2 and 5 are controls.
+// With a stronger lock (FOR UPDATE) in campaign-result, 6 is RED.
+// Provoked states (declared): the rows seeded by SQL, the mock triggers.
+// Plain `npm test` skips it. Run it with:  bash scripts/lock-order-db.sh
+// Mock data only (example.test, +1555 numbers).
+
+import assert from "node:assert/strict";
+
+import { fakeState } from "./fixtures/connector-numbers/fake-state";
+
+const url = process.env.LOCK_ORDER_DB_TEST_URL;
+if (!url) {
+  console.log("skip: lock-order DB part (no LOCK_ORDER_DB_TEST_URL — see scripts/lock-order-db.sh)");
+  process.exit(0);
+}
+const host = new URL(url).hostname;
+if (host !== "127.0.0.1" && host !== "localhost") throw new Error(`refusing non-local database host ${host}`);
+if (Object.keys(process.env).some((k) => /HYP|^(LIVEKIT|TWILIO|RESEND|WHATSAPP|GOOGLE)|OPENAI|REALTIME_API_KEY|EMAIL_FROM|ADMIN_ALERT|CAMPAIGN_|PRODUCT_ORDERS|TRIAL_EMAIL_KEY/i.test(k))) {
+  throw new Error("refusing to run with provider env or product flags set");
+}
+if (!(globalThis as { __lockOrderHooks?: boolean }).__lockOrderHooks) throw new Error("module hooks missing: run through scripts/lock-order-db.sh");
+process.env.DATABASE_URL = url;
+process.env.INTERNAL_SECRET = "mock-internal-secret";
+process.env.HYP_TERMINAL = "0000000001";
+process.env.HYP_PASSP = "mock-passp";
+process.env.HYP_KEY = "mock-key";
+process.env.APP_URL = "http://app.example.test";
+process.env.RESEND_API_KEY = "mock-resend-key";
+
+const g = globalThis as { __delacctSession?: { user: { id: string; email?: string } } | null };
+const fake = fakeState();
+const id = (n: number) => `00000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
+const mail = (uid: string) => `lockorder-${uid.slice(-4)}@example.test`;
+
+async function main() {
+  const mock = await import("./fixtures/hyp-orders/mock-hyp");
+  process.env.HYP_API_URL = mock.MOCK_HYP_URL;
+  mock.installMockHyp(); // any other URL throws
+  const { sql } = await import("drizzle-orm");
+  const { NextRequest } = await import("next/server");
+  const { default: postgres } = await import("postgres");
+  const { db } = await import("../../lib/db");
+  const { trialHistoryDeps } = await import("../../lib/trial-history");
+  const { setAnalysisRuntimeForTests } = await import("../../lib/campaigns/analysis-runtime");
+  const deleteRoute = await import("../../app/api/dashboard/delete-account/route");
+  const resultRoute = await import("../../app/api/agent/campaign-result/route");
+  const campaignRoute = await import("../../app/api/dashboard/campaigns/[id]/route");
+  const callback = await import("../../app/api/dashboard/hyp/callback/route");
+  trialHistoryDeps.alert = (async () => true) as never; // no key in this env
+  setAnalysisRuntimeForTests({
+    enabled: () => true,
+    llm: async () => {
+      throw new Error("test: the analysis LLM must never run");
+    },
+    schedule: () => {},
+  });
+
+  const rows = async <T = Record<string, unknown>>(q: ReturnType<typeof sql>) => (await db.execute(q)) as unknown as T[];
+  const n = async (q: ReturnType<typeof sql>) => (await rows<{ n: number }>(q))[0]!.n;
+  const userThere = (uid: string) => n(sql`SELECT count(*)::int AS n FROM users WHERE id = ${uid}`);
+  /** Deadlocks Postgres resolved in this database so far (its own counter, read fresh). */
+  const deadlocks = async () => {
+    await db.execute(sql`SELECT pg_stat_force_next_flush()`);
+    await new Promise((r) => setTimeout(r, 1200)); // the sessions' counters are flushed within a second
+    return n(sql`SELECT deadlocks::int AS n FROM pg_stat_database WHERE datname = current_database()`);
+  };
+
+  // ── Mock triggers ─────────────────────────────────────────────────────
+  await db.execute(sql.raw(`
+    CREATE SEQUENCE mock_tries;
+    CREATE FUNCTION mock_wait() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN PERFORM pg_sleep(1.5); IF TG_OP = 'DELETE' THEN RETURN OLD; END IF; RETURN NEW; END $$;
+    CREATE FUNCTION mock_count() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN PERFORM nextval('mock_tries'); RETURN OLD; END $$;
+    CREATE FUNCTION mock_raise() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN PERFORM nextval('mock_tries'); RAISE EXCEPTION 'mock' USING ERRCODE = TG_ARGV[0]; END $$;`));
+  const withTrigger = async <T>(when: string, table: string, call: string, run: () => Promise<T>): Promise<T> => {
+    await db.execute(sql.raw(`CREATE TRIGGER mock_trigger ${when} ON ${table} FOR EACH ROW EXECUTE FUNCTION ${call}`));
+    try {
+      return await run();
+    } finally {
+      await db.execute(sql.raw(`DROP TRIGGER mock_trigger ON ${table}`));
+    }
+  };
+  const tries = async () => (await rows<{ n: number }>(sql`SELECT (CASE WHEN is_called THEN last_value ELSE 0 END)::int AS n FROM mock_tries`))[0]!.n;
+  const waiting = async () => {
+    for (let i = 0; i < 200; i++) {
+      if (await n(sql`SELECT count(*)::int AS n FROM pg_stat_activity WHERE wait_event = 'PgSleep'`)) return;
+      await new Promise((r) => setTimeout(r, 10));
+    }
+    throw new Error("test: no transaction reached the mock wait");
+  };
+  const settle = async <T>(p: Promise<T>) => p.then((v) => ({ v, e: undefined }), (e: unknown) => ({ v: undefined, e }));
+
+  // ── Seeds and requests ────────────────────────────────────────────────
+  const account = async (k: number) => {
+    const uid = id(0x1000 + k);
+    await db.execute(sql`INSERT INTO users (id, email, password_hash, subscription_plan, subscription_status, email_verified, locale)
+      VALUES (${uid}, ${mail(uid)}, 'x', 'premium', 'active', true, 'fr')`);
+    return uid;
+  };
+  const campaign = async (k: number, uid: string) => {
+    const c = id(0x2000 + k);
+    const contact = id(0x3000 + k);
+    await db.execute(sql`INSERT INTO campaigns (id, user_id, name, status) VALUES (${c}, ${uid}, 'Mock', 'running')`);
+    await db.execute(sql`INSERT INTO campaign_contacts (id, campaign_id, user_id, phone_number, status, attempts) VALUES (${contact}, ${c}, ${uid}, '+15550100001', 'calling', 1)`);
+    return { c, contact };
+  };
+  const del = (uid: string) => {
+    g.__delacctSession = { user: { id: uid, email: mail(uid) } };
+    return deleteRoute.POST(
+      new NextRequest("http://localhost/api/dashboard/delete-account", { method: "POST", body: JSON.stringify({ confirmEmail: mail(uid) }), headers: { "content-type": "application/json" } }),
+    );
+  };
+  const result = (x: { c: string; contact: string }) =>
+    resultRoute.POST(
+      new NextRequest("http://localhost/api/agent/campaign-result", {
+        method: "POST",
+        body: JSON.stringify({ campaignId: x.c, contactId: x.contact, outcome: "no_answer" }),
+        headers: { "content-type": "application/json", "x-internal-secret": "mock-internal-secret" },
+      }),
+    );
+
+  // ── 1. A campaign result, then the deletion ───────────────────────────
+  {
+    const uid = await account(1);
+    const x = await campaign(1, uid);
+    const before = await deadlocks();
+    const [r, d] = await withTrigger("BEFORE INSERT", "campaign_calls", "mock_wait()", async () => {
+      const first = settle(result(x));
+      await waiting();
+      return Promise.all([first, settle(del(uid))]);
+    });
+    assert.equal(r.e, undefined, `the result: ${r.e}`);
+    assert.equal(r.v!.status, 200);
+    assert.equal(d.e, undefined, `the deletion: ${d.e}`);
+    assert.equal(d.v!.status, 200);
+    assert.equal(await userThere(uid), 0);
+    assert.equal((await deadlocks()) - before, 0, "no lock conflict");
+    console.log("ok: 1. a campaign result, then the deletion: both succeed, no lock conflict");
+  }
+
+  {
+    const uid = await account(7);
+    await db.execute(sql`UPDATE users SET role = 'admin' WHERE id = ${uid}`); // campaigns are admin-only today
+    const x = await campaign(7, uid);
+    const before = await deadlocks();
+    g.__delacctSession = { user: { id: uid, email: mail(uid) } };
+    const [r, d] = await withTrigger("BEFORE INSERT", "campaign_calls", "mock_wait()", async () => {
+      const first = settle(result(x));
+      await waiting();
+      const drop = campaignRoute.DELETE(new NextRequest(`http://localhost/api/dashboard/campaigns/${x.c}`, { method: "DELETE" }), { params: Promise.resolve({ id: x.c }) });
+      return Promise.all([first, settle(drop)]);
+    });
+    assert.equal(r.e, undefined, `the result: ${r.e}`);
+    assert.equal(r.v!.status, 200);
+    assert.equal(d.e, undefined, `the campaign's deletion: ${d.e}`);
+    assert.equal(d.v!.status, 200);
+    assert.equal(await n(sql`SELECT count(*)::int AS n FROM campaigns WHERE id = ${x.c}`), 0);
+    assert.equal(await userThere(uid), 1);
+    assert.equal((await deadlocks()) - before, 0, "no lock conflict");
+    console.log("ok: 1. a campaign result, then the deletion of the campaign: both succeed, no lock conflict");
+  }
+
+  // ── 2. The deletion, then a campaign result ───────────────────────────
+  {
+    const uid = await account(2);
+    const x = await campaign(2, uid);
+    const before = await deadlocks();
+    const [d, r] = await withTrigger("BEFORE DELETE", "users", "mock_wait()", async () => {
+      const first = settle(del(uid));
+      await waiting();
+      return Promise.all([first, settle(result(x))]);
+    });
+    assert.equal(d.e, undefined, `the deletion: ${d.e}`);
+    assert.equal(d.v!.status, 200);
+    assert.equal(await userThere(uid), 0);
+    assert.ok(r.e || r.v!.status === 200, "the result is refused, or was taken before the account went");
+    assert.equal(await n(sql`SELECT count(*)::int AS n FROM campaign_calls WHERE user_id = ${uid}`), 0);
+    assert.equal((await deadlocks()) - before, 0, "no lock conflict");
+    console.log("ok: 2. the deletion, then a campaign result: the account gone, nothing left of the result");
+  }
+
+  // ── 3. Postgres stops the deletion once: it runs again ────────────────
+  {
+    const uid = await account(3);
+    const x = await campaign(3, uid);
+    const SID = "PNmocklockorder03";
+    await db.execute(sql`INSERT INTO phone_numbers (user_id, phone_number, label, twilio_sid) VALUES (${uid}, '+15550100003', 'Mock', ${SID})`);
+    (fake.owned ??= []).push({ sid: SID, phoneNumber: "+15550100003", friendlyName: "mock" });
+    const callsBefore = fake.calls.length;
+    const before = await deadlocks();
+    const triesBefore = await tries();
+    const other = postgres(url!, { max: 1, prepare: false });
+    const d = await withTrigger("BEFORE DELETE", "users", "mock_count()", async () => {
+      const gone = await other.begin(async (tx) => {
+        await tx`SET LOCAL deadlock_timeout = '30s'`; // so the deletion is the one stopped
+        await tx`SELECT id FROM campaign_contacts WHERE id = ${x.contact} FOR UPDATE`;
+        const started = settle(del(uid));
+        for (let i = 0; i < 300 && !(await n(sql`SELECT count(*)::int AS n FROM pg_stat_activity WHERE wait_event_type = 'Lock'`)); i++) await new Promise((r) => setTimeout(r, 10));
+        await tx`SELECT id FROM users WHERE id = ${uid} FOR KEY SHARE`;
+        return { started };
+      });
+      return gone.started;
+    });
+    await other.end();
+    assert.equal(d.e, undefined, `the deletion: ${d.e}`);
+    assert.equal(d.v!.status, 200);
+    assert.equal(await userThere(uid), 0);
+    assert.equal((await deadlocks()) - before, 1, "one lock conflict (the presence control of cases 1, 2 and 5)");
+    assert.equal((await tries()) - triesBefore, 2, "the transaction ran twice");
+    assert.deepEqual(fake.calls.slice(callsBefore), [`release ${SID}`, "trunk- +15550100003"], "one release, one trunk removal");
+    console.log("ok: 3. stopped once for a lock conflict: the transaction runs again, the provider is called once");
+  }
+
+  // ── 4. How many tries, for which error ────────────────────────────────
+  for (const [k, code, expected] of [
+    [4, "40P01", 4],
+    [5, "40001", 4],
+    [6, "23514", 1],
+  ] as const) {
+    const uid = await account(k);
+    const before = await tries();
+    const d = await withTrigger("BEFORE DELETE", "users", `mock_raise('${code}')`, () => settle(del(uid)));
+    assert.ok(d.e, `${code}: the error is thrown`);
+    assert.equal((await tries()) - before, expected, `${code}: ${expected} tries`);
+    assert.equal(await userThere(uid), 1);
+  }
+  console.log("ok: 4. a lock conflict: 4 tries, then the error; another error: 1 try");
+
+  // ── 5. A payment and the deletion, in both orders ─────────────────────
+  let k = 10;
+  for (const kind of ["plan", "products"] as const) {
+    for (const first of ["payment", "deletion"] as const) {
+      const name = `${kind} order, the ${first} first`;
+      const uid = await account(++k);
+      const order = id(0x4000 + k);
+      const lines = kind === "products" ? JSON.stringify([{ kind: "base", product: "reception", period: "monthly", amount: 89 }]) : null;
+      await db.execute(sql`INSERT INTO payment_orders (id, user_id, plan_key, period, currency, coin, expected_amount, status, expires_at, products)
+        VALUES (${order}, ${uid}, 'global', 'monthly', 'EUR', '3', 89, 'pending', now() + interval '1 day', ${lines}::jsonb)`);
+      mock.verifyAnswers[order] = { CCode: "0", Id: `mock-txn-${k}`, Order: order, Amount: "89", Coin: "3" };
+      const pay = () => callback.GET(new NextRequest(`http://localhost/api/dashboard/hyp/callback?locale=fr&${mock.hypReturn(order)}`));
+      const before = await deadlocks();
+      const [p, d] =
+        first === "payment"
+          ? await withTrigger("AFTER UPDATE", "users", "mock_wait()", async () => {
+              const a = settle(pay());
+              await waiting();
+              return Promise.all([a, settle(del(uid))]);
+            })
+          : await withTrigger("BEFORE DELETE", "users", "mock_wait()", async () => {
+              const b = settle(del(uid));
+              await waiting();
+              const a = settle(pay());
+              return Promise.all([a, b]);
+            });
+      assert.equal(d.e, undefined, `${name}: the deletion: ${d.e}`);
+      assert.equal(d.v!.status, 200, name);
+      assert.equal(p.e, undefined, `${name}: the payment: ${p.e}`);
+      assert.equal(await userThere(uid), 0, name);
+      const [o] = await rows<{ status: string; user_id: string | null; hyp_transaction_id: string | null }>(
+        sql`SELECT status, user_id, hyp_transaction_id FROM payment_orders WHERE id = ${order}`,
+      );
+      assert.deepEqual([o!.status, o!.user_id, o!.hyp_transaction_id], ["paid", null, `mock-txn-${k}`], name);
+      assert.equal((await deadlocks()) - before, 0, `${name}: no lock conflict`);
+      console.log(`ok: 5. ${name}: both finish, no lock conflict, the order kept as paid`);
+    }
+  }
+
+  // ── 6. An ordinary edit doesn't hold a result back ────────────────────
+  {
+    const uid = await account(8);
+    const x = await campaign(8, uid);
+    // Another contact still waits: the result doesn't complete the campaign (that write does wait for the edit).
+    await db.execute(sql`INSERT INTO campaign_contacts (campaign_id, user_id, phone_number) VALUES (${x.c}, ${uid}, '+15550100008')`);
+    const other = postgres(url!, { max: 1, prepare: false });
+    const seen = await other.begin(async (tx) => {
+      await tx`UPDATE users SET display_name = 'Edited' WHERE id = ${uid}`;
+      await tx`UPDATE campaigns SET name = 'Edited' WHERE id = ${x.c}`;
+      const r = settle(result(x));
+      const late = new Promise<"waits">((ok) => setTimeout(() => ok("waits"), 5000));
+      return { r, first: await Promise.race([r.then(() => "answered" as const), late]) };
+    });
+    await other.end();
+    const r = await seen.r;
+    assert.equal(seen.first, "answered", "the result waited for the edit");
+    assert.equal(r.e, undefined, `the result: ${r.e}`);
+    assert.equal(r.v!.status, 200);
+    console.log("ok: 6. a campaign result doesn't wait for an ordinary edit of the account or of the campaign");
+  }
+}
+
+main()
+  .then(() => process.exit(0))
+  .catch((e) => {
+    console.error(e);
+    process.exit(1);
+  });

@@ -4,7 +4,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireInternalSecret } from "@/lib/api/auth-guards";
 import { parseJsonBody } from "@/lib/api/request-parsing";
 import { db } from "@/lib/db";
-import { campaignCalls, campaignContacts, campaigns } from "@/lib/db/schema";
+import { campaignCalls, campaignContacts, campaigns, users } from "@/lib/db/schema";
 import { CALL_OUTCOMES, type CallOutcome } from "@/lib/campaigns/constants";
 import { campaignCallRow } from "@/lib/campaigns/campaign-call-row";
 import { captureMode } from "@/lib/campaigns/capture-mode";
@@ -117,7 +117,13 @@ export async function POST(req: NextRequest) {
   // try N+1's own result is then the late one). Needs a result later than the
   // release delay plus a relaunch. Closed when the worker's message says which
   // try it belongs to (pinned as case 8 of campaign-result-late-db).
+  // LOCK ORDER: the account's row, the campaign's, then the contact's, as the
+  // deletion of an account or of a campaign takes them. The insert below takes
+  // the same two locks (campaign_calls references both rows); taken only
+  // there, after the contact's, the two transactions would wait for each other.
   const taken = await db.transaction(async (tx) => {
+    await tx.select({ id: users.id }).from(users).where(eq(users.id, campaign.userId)).for("key share");
+    await tx.select({ id: campaigns.id }).from(campaigns).where(eq(campaigns.id, campaignId)).for("key share");
     const [locked] = await tx
       .select({ status: campaignContacts.status, attempts: campaignContacts.attempts })
       .from(campaignContacts)
