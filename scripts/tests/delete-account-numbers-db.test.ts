@@ -85,6 +85,7 @@ const OTHER = id(0xda8); // h: the account that holds the number afterwards
 const GONE1 = id(0xda9); // h
 const GONE2 = id(0xdaa); // h
 const GONE3 = id(0xdac); // h
+const GONE4 = id(0xdaf); // h
 const LOST = id(0xdab); // d: the connection lost at the commit
 
 type Json = Record<string, unknown> & { error?: string };
@@ -221,6 +222,7 @@ async function main() {
     [GONE1, "reception", "active"],
     [GONE2, "reception", "active"],
     [GONE3, "reception", "active"],
+    [GONE4, "reception", "active"],
     [LOST, "reception", "active"],
   ] as const) {
     await db.execute(sql`INSERT INTO users (id, email, password_hash, role, subscription_plan, subscription_status, subscription_period, paid_until, trial_ends_at, email_verified, locale, site, products)
@@ -473,6 +475,28 @@ async function main() {
     assert.equal(alerts.length - had, alerted, "an alert when nothing was released");
     if (alerted) assert.ok(alerts.at(-1)!.key.startsWith("connector_number_kept:") && !alerts.at(-1)!.body.includes(e164));
   }
+  // A row already closed never hides a number still held; a reference that is not Twilio's is told, not called released.
+  const closed = async (uid: string, e164: string, sid: string, status: string, released: boolean) =>
+    db.execute(sql`INSERT INTO connector_number_claims (user_id, site, idempotency_key, e164, country_code, provider, twilio_sid, status, created_at, released_at, phone_number_id)
+      VALUES (${uid}, 'reception', ${`closed-${sid}`}, ${e164}, 'IL', 'twilio', ${sid}, ${status}, now() - interval '30 days', ${released ? sql`now() - interval '20 days'` : sql`NULL`}, (SELECT id FROM phone_numbers WHERE phone_number = ${e164}))`);
+  for (const [n, sid] of [[916, "PNmockdelacct0916"], [917, "PNmockdelacct0917"], [918, "PNmockdelacct0918"], [919, "mock-elsewhere-0919"]] as const) await older(GONE4, IL(n), sid);
+  await closed(GONE4, IL(916), "PNmockdelacct0916", "released", true);
+  await closed(GONE4, IL(917), "PNmockdelacct0917", "failed", true);
+  await closed(id(0xdfd), IL(918), "PNmockdelacct0918", "released", true);
+  as(GONE4);
+  callsBefore = fake.calls.length;
+  const toldBefore = alerts.length;
+  assert.equal((await deleteAccount(GONE4)).status, 200);
+  assert.deepEqual(
+    fake.calls.slice(callsBefore).filter((l) => l.startsWith("release ")).sort(),
+    ["release PNmockdelacct0916", "release PNmockdelacct0917", "release PNmockdelacct0918"],
+    "a closed row, ours or not, does not hide a number still held",
+  );
+  assert.equal(alerts.length - toldBefore, 1, "one alert, for the reference that is not Twilio's");
+  assert.match(alerts.at(-1)!.subject, /not a Twilio reference/);
+  assert.ok(alerts.at(-1)!.body.includes("mock-elsewhere-0919") && !alerts.at(-1)!.body.includes(IL(919)));
+  console.log("ok: h. a closed row hides no number; a reference that is not Twilio's is told");
+
   // Bought by the other account while ours is being released.
   await older(GONE3, IL(913), "PNmockdelacct0913");
   as(GONE3);

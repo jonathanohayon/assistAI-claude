@@ -263,6 +263,7 @@ async function heldElsewhere(c: ClaimRow): Promise<{ number: boolean; line: bool
  * "kept" = another account of ours holds the number: nothing was called.
  */
 async function giveBack(c: ClaimRow): Promise<"given back" | "kept"> {
+  if (notTwilios(c)) return "kept";
   if ((await heldElsewhere(c)).number) return "kept";
   const provider = await numberClaimDeps.provider(c.provider as ProviderKind);
   await provider.release(c.twilioSid);
@@ -270,13 +271,21 @@ async function giveBack(c: ClaimRow): Promise<"given back" | "kept"> {
   return "given back";
 }
 
-/** One admin alert: a claim closed without a release, its number being another row's. */
+/**
+ * A reference typed by an admin (internal-restore-admin-google) may not be
+ * Twilio's: Twilio would answer "not found", which reads as released.
+ */
+const notTwilios = (c: ClaimRow): boolean => c.provider === "twilio" && ofDeletedAccount(c) && !c.twilioSid.startsWith("PN");
+
+/** One admin alert: a claim closed without a release, its number being another row's or its reference not Twilio's. */
 const alertKept = (c: ClaimRow) =>
   numberClaimDeps
     .alert({
       key: `connector_number_kept:${c.id}`,
-      subject: "Number not released: another account holds it",
-      body: `Claim ${c.id}, ${numberText(c)}: another account of ours holds this number, so it was not released. Check that this is right.`,
+      subject: notTwilios(c) ? "Number not released: not a Twilio reference" : "Number not released: another account holds it",
+      body: notTwilios(c)
+        ? `Claim ${c.id}, ${numberText(c)}: this reference is not Twilio's, so nothing was released. If the number is still billed, give it back by hand.`
+        : `Claim ${c.id}, ${numberText(c)}: another account of ours holds this number, so it was not released. Check that this is right.`,
       dedupMs: 24 * HOUR_MS,
       severity: "warning",
     })
@@ -565,9 +574,10 @@ export async function releaseAccountClaims(
 /**
  * Inside an account's deletion (lib/release-user.ts), its users row locked:
  * every number it holds becomes a row to release, and none of its rows names
- * it any more (a random id and key each). A connector number has its row; an
- * older one, which only phone_numbers knew, gets one, dated from the number so
- * that the daily purchase cap does not count it. A number without a provider
+ * it any more (a random id and key each). A connector number has its row; a
+ * number with no row of this account still to settle (an older one, or one
+ * whose row is closed) gets one, dated from the number so that the daily
+ * purchase cap does not count it. A number without a provider
  * reference (mapped by hand) has nothing to release. Returns the rows to
  * release once the deletion is committed; what is missed then, the hourly
  * connector-numbers cleanup releases.
@@ -579,7 +589,7 @@ export async function recordDeletedAccountNumbers(tx: Tx, userId: string): Promi
     SELECT p.user_id, u.site, ${deletedAccountKeySql()}, regexp_replace(p.phone_number, '^whatsapp:', ''), p.country_code, 'twilio', p.twilio_sid, 'releasing', p.created_at
       FROM phone_numbers p JOIN users u ON u.id = p.user_id
      WHERE p.user_id = ${userId} AND p.twilio_sid <> ''
-       AND NOT EXISTS (SELECT 1 FROM connector_number_claims k WHERE k.phone_number_id = p.id OR k.twilio_sid = p.twilio_sid)`);
+       AND NOT EXISTS (SELECT 1 FROM connector_number_claims k WHERE k.user_id = p.user_id AND k.twilio_sid = p.twilio_sid AND k.status IN ('pending', 'unknown', 'active', 'releasing'))`);
   const rows = await tx
     .update(C)
     .set({
