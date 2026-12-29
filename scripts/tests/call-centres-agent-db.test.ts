@@ -8,7 +8,6 @@
 // Only a 127.0.0.1/localhost URL is accepted. Mock data only (example.com).
 
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 
 import { full, largest, sale, VOICE } from "./lib/call-centres-agent-samples";
 
@@ -52,7 +51,6 @@ async function main() {
   const { db } = await import("../../lib/db");
   const { newSession } = await import("../../lib/call-centres-api/session-token");
   const { MAX_AGENT_BODY_BYTES } = await import("../../lib/call-centres-api/agent-input");
-  const { openingRules, openingSentence } = await import("../../lib/call-centres-api/opening");
   const store = await import("../../lib/call-centres-api/agent");
   const { passwordFingerprint } = await import("../../lib/auth/password-fingerprint");
   const { handleOutboundTestConfig } = await import("../../lib/agent/session-config/outbound-test");
@@ -146,7 +144,6 @@ async function main() {
     for (const pausing of [-1, 1.5, "1", true, [], {}, 1e300]) assert.deepEqual(await save(ONE, sale(), pausing), refused("invalid_request"), `pausing ${JSON.stringify(pausing)}`);
     assert.deepEqual(await save(ONE, sale({ purpose: "x" })), refused("invalid_agent"));
     assert.deepEqual(await save(ONE, full({ questions: [...(full().questions as object[]), {}] })), refused("question_invalid", 400, { question: 5 }));
-    for (const over of [{ companyName: "Exemple\nJardins" }, { companyName: "Exemple {{name}}" }, { companyName: "\ue000" }, { greeting: "g".repeat(751) }]) assert.deepEqual(await save(ONE, full(over)), refused("invalid_agent"), JSON.stringify(over).slice(0, 60));
     for (const bad of ["a\0b", "a\ud83c"]) assert.deepEqual(await save(ONE, sale({ objective: bad })), refused("invalid_agent"));
     assert.equal(await appAgents(ONE), 0, "nothing was saved");
     assert.deepEqual(await read(ONE), NONE, "an agent made elsewhere is not the app's");
@@ -188,80 +185,24 @@ async function main() {
   }
 
   // ── 3. What a call would read ──────────────────────────────────────────
-  const FR = "Bonjour, je suis une intelligence artificielle, l’assistant vocal de l’entreprise Exemple Jardins.";
-  const EN = "Hello, I’m an artificial intelligence, Exemple Jardins’s voice assistant.";
-  {
-    // Every route that prepares a call or a test, for one saved agent: the sentence first, exactly.
-    const ROUTES = {
-      campaign: await import("../../app/api/agent/campaign-config/route"),
-      test: await import("../../app/api/agent/outbound-test-config/route"),
-      session: await import("../../app/api/agent/session-config/route"),
-    };
-    const serve = async (route: keyof typeof ROUTES, query: string) => {
-      const res = await ROUTES[route].GET(new NextRequest(`https://x.example.com/?${query}`, { headers: { "x-internal-secret": INTERNAL } }));
-      assert.equal(res.status, 200, `${route} ${query}`);
-      return (await res.json()) as Row & { greetingInstructions: string; instructions: string };
-    };
-    const [campaign, contact] = [0xe01, 0xe02].map(id);
-    await db.execute(sql`INSERT INTO campaigns (id, user_id, name) VALUES (${campaign}, ${ONE}, 'Mock')`);
-    await db.execute(sql`INSERT INTO campaign_contacts (id, campaign_id, user_id, phone_number, contact_name) VALUES (${contact}, ${campaign}, ${ONE}, '+33100000001', 'Dana')`);
-    const column = async (agentId: string) => (await rows(sql`SELECT greeting FROM outbound_agents WHERE id = ${agentId}`))[0].greeting;
-    for (const [language, companyName, sentence] of [
-      ["fr", "Exemple Jardins", FR], ["fr", "Autre Exemple", FR.replace("Exemple Jardins", "Autre Exemple")], ["en", "Autre Exemple", EN.replace("Exemple Jardins", "Autre Exemple")], ["en", "Exemple Jardins", EN],
-    ] as const) {
-      for (const [greeting, heard, blank] of [[null, "", ""], ["Une minute ?", " Une minute ?", " Une minute ?"], ["Je parle à {{name}} ?", " Je parle à Dana ?", " Je parle à  ?"]] as const) {
-        const saved = agentOf(await save(ONE, sale({ language, companyName, greeting })));
-        assert.equal(saved.greeting, greeting);
-        assert.equal(agentOf(await read(ONE)).greeting, greeting, "the owner's words, never the sentence");
-        const stored = await column(String(saved.id));
-        assert.equal(stored, greeting === null ? sentence : `${sentence} ${greeting}`);
-        await save(ONE, sale({ language, companyName, greeting }));
-        assert.equal(await column(String(saved.id)), stored, "saved twice: said once");
-        await db.execute(sql`UPDATE campaigns SET agent_id = ${String(saved.id)} WHERE id = ${campaign}`);
-        for (const [route, query, rest] of [
-          ["campaign", `campaignId=${campaign}&contactId=${contact}`, heard], ["session", `origin=campaign&campaignId=${campaign}&contactId=${contact}`, heard],
-          ["test", `agentId=${saved.id}`, blank], ["session", `origin=outbound_test&agentId=${saved.id}`, blank],
-        ] as const) {
-          const said = await serve(route, query);
-          assert.equal(said.greetingInstructions, sentence + rest, `${route}, ${language}`);
-          assert.ok(said.instructions.includes(openingRules(sentence)), `${route}, ${language}: the rules, whole`);
-        }
-      }
-    }
-    // The table shared with the app (its hash: call-centres-ai-sentence.test.ts), through the save, then as a test call reads it.
-    const table = JSON.parse(readFileSync(new URL("./fixtures/ai-greeting.json", import.meta.url), "utf8")) as {
-      greetings: { language: string; name: string; greeting: string; said: string }[];
-      refused: { because: string; greeting: string }[];
-      refusedNames: { because: string; name: string }[];
-    };
-    for (const { language, name, greeting, said } of table.greetings) {
-      const saved = agentOf(await save(ONE, sale({ language, companyName: name, greeting })));
-      assert.deepEqual([saved.greeting, await column(String(saved.id))], [greeting || null, said]);
-      assert.equal((await serve("test", `agentId=${saved.id}`)).greetingInstructions, said);
-    }
-    for (const { because, greeting } of table.refused) assert.deepEqual(await save(ONE, sale({ greeting })), refused("invalid_agent"), because);
-    for (const { because, name } of table.refusedNames) assert.deepEqual(await save(ONE, sale({ companyName: name })), refused("invalid_agent"), because);
-    await db.execute(sql`DELETE FROM campaigns WHERE id = ${campaign}`);
-    console.log("ok: every config of a call or a test starts with the fixed sentence, in both languages");
-  }
   {
     const a = agentOf(await save(ONE, full()));
     const c = await config(String(a.id));
     const said = String(c.instructions);
     assert.deepEqual(
       { voice: c.voice, language: c.primaryLanguage, greeting: c.greetingInstructions, name: c.agentName, noise: c.noiseReductionLevel },
-      { voice: "cedar", language: "fr", greeting: `${FR} Bonjour, ici Exemple Jardins.`, name: "Marc", noise: 3 },
+      { voice: "cedar", language: "fr", greeting: "Bonjour, ici Exemple Jardins.", name: "Marc", noise: 3 },
     );
     for (const part of ["Tu t'appelles Marc", "Entreprise : Exemple Jardins", "Création de jardins.", "Ouvert le samedi.", "Reste bref.", "Ne dis jamais :\nUn prix."]) assert.ok(said.includes(part), part);
     const en = await config(String(agentOf(await save(ONE, sale({ language: "en", voice: { ...VOICE, voiceId: "dana" } }))).id));
-    assert.deepEqual([en.voice, en.primaryLanguage, en.greetingInstructions, en.agentName], ["coral", "en", EN, "Dana"]);
+    assert.deepEqual([en.voice, en.primaryLanguage, en.greetingInstructions, en.agentName], ["coral", "en", "", "Dana"]);
 
     // The longest texts reach a test and a campaign's call whole, with what the core adds around them.
     const text = (name: string, n: number) => Array.from({ length: n / 10 }, (_, i) => `${name}${String(i).padStart(9, "0")}`).join("");
     const [companyName, offer, knowledge, instructions, neverSay] = [text("c", 120), text("o", 2000), text("k", 12_000), text("i", 4000), text("n", 2000)];
     const longest = String(agentOf(await save(ONE, full({ companyName, offer, neverSay, advanced: { ...(full().advanced as Row), knowledge, instructions } }))).id);
     const stored = (await rows(sql`SELECT knowledge, instructions FROM outbound_agents WHERE id = ${longest}`))[0] as { knowledge: string; instructions: string };
-    assert.deepEqual([stored.knowledge.length, stored.instructions.length], [14_167, 6018 + 2 + openingRules(openingSentence("fr", companyName)!).length]);
+    assert.deepEqual([stored.knowledge.length, stored.instructions.length], [14_167, 6018]);
     const { handleCampaignConfig } = await import("../../lib/agent/session-config/campaign");
     const [campaign, contact] = [0xd01, 0xd02].map(id);
     await db.execute(sql`INSERT INTO campaigns (id, user_id, name, agent_id) VALUES (${campaign}, ${ONE}, 'Mock', ${longest})`);

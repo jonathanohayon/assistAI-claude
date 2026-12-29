@@ -4,14 +4,12 @@
 //                `app`. lib/mission/store.ts reads this shape as "never set"
 //                and refuses it in a save, so the two never mix. The
 //                dashboard does not edit such an agent;
-//   the columns  what a call reads: language, voice, spoken name, and three
-//                texts made here on each save:
-//                  greeting      the fixed sentence (./opening.ts), then the
-//                                owner's greeting;
+//   the columns  what a call reads: language, voice, greeting, spoken name,
+//                and two texts made here on each save:
 //                  knowledge     the company, what a sale offers, then the
 //                                owner's knowledge;
-//                  instructions  the owner's instructions, what the agent
-//                                must never say, then the sentence's rules.
+//                  instructions  the owner's instructions, then what the
+//                                agent must never say.
 // The objective, success rule and questions are in no column: a call reads
 // them from its campaign.
 
@@ -25,7 +23,6 @@ import { catalogueIdForSlug, slugForVoice } from "@/lib/voice/voice-slugs";
 import { personalityToRealtime } from "@/lib/voice-tuning";
 
 import { withKeys, type AgentInput, type AgentQuestion, type Language } from "./agent-input";
-import { openingRules, openingSentence, openingThenGreeting } from "./opening";
 
 const VERSION = 1;
 
@@ -34,8 +31,6 @@ export type Agent = AgentInput & { id: string; updatedAt: string; questions: Age
 
 type Written = Pick<AgentInput, "companyName" | "offer" | "goal" | "purpose" | "objective" | "successRule" | "neverSay" | "advanced"> & {
   questions: AgentQuestion[];
-  /** The owner's own greeting. Absent: the greeting column is read in its place. */
-  greeting?: string | null;
 };
 export type AppMission = Written & { version: typeof VERSION; app: typeof APP_MARK };
 
@@ -69,7 +64,7 @@ export function agentFromRow(row: OutboundAgent): Agent {
       keyTerms: v.keyTerms,
       pronunciations: v.pronunciations,
     },
-    greeting: m.greeting !== undefined ? m.greeting : row.greeting || null,
+    greeting: row.greeting === "" ? null : row.greeting,
     neverSay: m.neverSay,
     advanced: m.advanced,
   };
@@ -95,8 +90,6 @@ function updatesOf(result: { error: unknown } | { updates: Record<string, unknow
 export function rowFromAgent(input: AgentInput, held: OutboundAgent | null) {
   const { language, voice, greeting, advanced } = input;
   const label = LABELS[language];
-  const opening = openingSentence(language, input.companyName);
-  if (opening === null) throw new Error("agent without its first sentence");
   const personality = { vitesse: advanced?.speed ?? 5, creativite: advanced?.creativity ?? 5, reactivite: advanced?.reactivity ?? 5 };
 
   const { voiceId, ...listening } = voice;
@@ -111,7 +104,7 @@ export function rowFromAgent(input: AgentInput, held: OutboundAgent | null) {
   const spokenName = advanced?.spokenName.trim() || voiceName(catalogueIdForSlug(voiceId) ?? "") || "";
   const personaColumns = updatesOf(
     outboundPersonaUpdates(
-      { personaConfig: { name: spokenName, primaryLanguage: language, greeting: { mode: "custom", text: openingThenGreeting(opening, greeting ?? "") } } },
+      { personaConfig: { name: spokenName, primaryLanguage: language, greeting: { mode: greeting === null ? "auto" : "custom", text: greeting ?? "" } } },
       { agentName: held?.agentName ?? null, language: held?.language ?? null, greeting: held?.greeting ?? null, personaConfig: held?.personaConfig ?? null },
       false,
     ),
@@ -127,7 +120,6 @@ export function rowFromAgent(input: AgentInput, held: OutboundAgent | null) {
     objective: input.objective,
     successRule: input.successRule,
     questions: withKeys(input.questions, held ? writtenOf(held.mission).questions : []),
-    greeting,
     neverSay: input.neverSay,
     advanced,
   };
@@ -141,7 +133,7 @@ export function rowFromAgent(input: AgentInput, held: OutboundAgent | null) {
       advanced?.knowledge ?? "",
     ),
     knowledgeSources: advanced?.knowledgeUrls ?? [],
-    instructions: paragraphs(advanced?.instructions ?? "", input.neverSay === null ? "" : label.neverSay + input.neverSay.trim(), openingRules(opening)),
+    instructions: paragraphs(advanced?.instructions ?? "", input.neverSay === null ? "" : label.neverSay + input.neverSay.trim()),
     mission,
   };
 }

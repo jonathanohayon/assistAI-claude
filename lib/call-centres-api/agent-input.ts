@@ -8,8 +8,6 @@ import { EXTRACTION_SCHEMA_MAX_FIELDS } from "@/lib/campaigns/constants";
 import { VOICE_SLUGS } from "@/lib/voice/public";
 import { outboundVoiceFromWire } from "@/lib/voice/voice-slugs";
 
-import { isSpokenGreeting, companyNameToSay } from "./spoken-text";
-
 export const LANGUAGES = ["fr", "en"] as const;
 export type Language = (typeof LANGUAGES)[number];
 export const CALL_PURPOSES = ["sell_or_qualify", "confirm_or_remind", "survey", "other"] as const;
@@ -33,12 +31,11 @@ export const AGENT_LIMITS = {
   pronunciations: { items: 50, termChars: 40, sayAsChars: 80 },
   knowledgeUrls: 10,
   dial: { min: 1, max: 10 },
-  // Not in the contract. At least what the app's form accepts; the spoken name
-  // is lib/persona/contract.ts's, and its 1000 characters for a greeting also
-  // hold the fixed sentence with the longest company name (./opening.ts).
+  // Not in the contract. At least what the app's form accepts; the greeting
+  // and the spoken name are lib/persona/contract.ts's.
   companyName: 120,
   offer: 2000,
-  greeting: 750,
+  greeting: 1000,
   neverSay: 2000,
   spokenName: 80,
   // The dashboard's limits for an outbound agent. Refused above, never cut.
@@ -186,7 +183,7 @@ export function checkAgentInput(input: Record<string, unknown>): AgentCheck {
   const L = AGENT_LIMITS;
   if (!isText(companyName) || !isText(offer) || !isText(objective) || !isText(successRule)) return refuse("invalid_agent");
   if (!Array.isArray(input.questions) || !(goal === null || (isObject(goal) && typeof goal.kind === "string"))) return refuse("invalid_agent");
-  if (companyNameToSay(companyName) === null || companyName.length > L.companyName || offer.length > L.offer) return refuse("invalid_agent");
+  if (isBlank(companyName) || companyName.length > L.companyName || offer.length > L.offer) return refuse("invalid_agent");
   if (!isOneOf(language, LANGUAGES) || !isOneOf(purpose, CALL_PURPOSES)) return refuse("invalid_agent");
   if (objective.length > L.objective) return refuse("objective_too_long");
   if (successRule.length > L.successRule) return refuse("success_rule_too_long");
@@ -217,7 +214,7 @@ export function checkAgentInput(input: Record<string, unknown>): AgentCheck {
   const voice = readVoice(input.voice);
   if (!voice) return refuse("invalid_agent");
   if (!voiceOffered(voice.voiceId)) return refuse("voice_not_available");
-  if (!(greeting === null || (isTextUpTo(greeting, L.greeting) && isSpokenGreeting(greeting))) || !(neverSay === null || isTextUpTo(neverSay, L.neverSay))) return refuse("invalid_agent");
+  if (!(greeting === null || isTextUpTo(greeting, L.greeting)) || !(neverSay === null || isTextUpTo(neverSay, L.neverSay))) return refuse("invalid_agent");
   const advanced = input.advanced === null ? null : readAdvanced(input.advanced);
   if (input.advanced !== null && !advanced) return refuse("invalid_agent");
 

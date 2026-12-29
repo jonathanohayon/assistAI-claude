@@ -4,7 +4,6 @@
 import { EXTRACTION_SCHEMA_MAX_FIELDS, MAX_CONTACTS_PER_IMPORT } from "@/lib/campaigns/constants";
 
 import { AVAILABLE_GOALS, LANGUAGES, type AgentGoal, type Language } from "./agent-input";
-import { OPENINGS } from "./opening";
 
 /** The most calls to one contact in a campaign of this app. The shared rules (lib/campaigns/validate.ts) allow one more. */
 export const MAX_TRIES = 4;
@@ -39,8 +38,8 @@ export type Options = {
   maxImportRows: number;
   callingLimits: CallingLimits;
   outcomes: (typeof LEAD_OUTCOMES)[number][];
-  /** What every call says first. One text per language, each with exactly one "{company}". */
-  opening: Record<Language, string>;
+  /** One text per language, each with exactly one "{company}". No opening is served yet: null. */
+  opening: Record<Language, string> | null;
 };
 
 export const OPTIONS: Options = {
@@ -51,5 +50,5 @@ export const OPTIONS: Options = {
   maxImportRows: MAX_CONTACTS_PER_IMPORT,
   callingLimits: CALLING_LIMITS,
   outcomes: [...LEAD_OUTCOMES],
-  opening: OPENINGS,
+  opening: null,
 };
