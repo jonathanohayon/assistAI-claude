@@ -133,15 +133,15 @@ export async function issueSignupCode(
       event: sent.ok ? (kind === "resend" ? "verification_resent" : "verification_email_sent") : "verification_email_failed",
       message: sent.ok
         ? isDevFallback
-          ? `[DEV] Code envoyé à ${email} : ${verif.code} (no email sender configured, no real email sent)`
-          : `Code envoyé à ${email}`
+          ? `[DEV] Code envoyé : ${verif.code} (no email sender configured, no real email sent)`
+          : "Code envoyé"
         : "Verification code: send failed",
       level: sent.ok ? (isDevFallback ? "warn" : "info") : "error",
       userId,
       metadata: {
         fallback: sent.fallback,
         // Server-side log only; never in a response.
-        error: sent.error,
+        error: sent.error?.replaceAll(email, "[email]"),
         devCode: isDevFallback ? verif.code : undefined,
       },
     });
