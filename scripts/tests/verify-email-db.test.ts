@@ -195,6 +195,57 @@ async function main() {
     console.log("every refusal: the same number of writes, one compare");
   }
 
+  // ── The limit is the count written before the answer, not the later void ──
+  {
+    const { verifyEmailCode } = await import("../../lib/verify-code");
+    const { default: bcrypt } = await import("bcryptjs");
+    const code = "424242";
+    const hash = await bcrypt.hash(code, 10);
+    const waiting = async (email: string) => {
+      const [u] = await rows(sql`INSERT INTO users (email, password_hash) VALUES (${email}, '') RETURNING id`);
+      await db.execute(sql`INSERT INTO email_verifications (user_id, code_hash, expires_at) VALUES (${u.id}, ${hash}, now() + interval '15 minutes')`);
+      return String(u.id);
+    };
+    const row = async (id: string) => {
+      const [r] = await rows(sql`SELECT attempts, consumed_at IS NOT NULL AS used FROM email_verifications WHERE user_id = ${id}`);
+      return [Number(r.attempts), r.used];
+    };
+    const counting = codeCompare.compare;
+    let real = 0; // compares against the account's own code
+    codeCompare.compare = (a, b) => {
+      if (b === hash) real++;
+      return counting(a, b);
+    };
+    const never: (() => Promise<void>)[] = [];
+    const hold = async (t: () => Promise<void>) => void never.push(t);
+
+    // The void is not written yet, or never (the program stopped): the right code is refused.
+    const one = await waiting("limit-one@example.com");
+    for (let i = 0; i < MAX_ATTEMPTS; i++) assert.equal((await verifyEmailCode(one, "111111", hold)).ok, false);
+    assert.equal(never.length, 1);
+    assert.deepEqual(await row(one), [MAX_ATTEMPTS, false], "five tries counted, the void not written");
+    assert.deepEqual(await verifyEmailCode(one, code, hold), { ok: false, reason: "no_code" }, "6th try, the right code");
+    assert.equal(real, MAX_ATTEMPTS, "the 6th try is never compared with the code");
+    assert.deepEqual(await row(one), [MAX_ATTEMPTS, true], "and it voids the code itself");
+    await never[0](); // the late void changes nothing
+    assert.deepEqual(await row(one), [MAX_ATTEMPTS, true]);
+
+    // Together: 20 at once, then at the last try left; no void written by any of them.
+    real = 0;
+    const many = await waiting("limit-many@example.com");
+    await Promise.all(Array.from({ length: 20 }, () => verifyEmailCode(many, "111111", hold)));
+    assert.equal(real, MAX_ATTEMPTS, "20 together: five compared");
+    assert.equal((await verifyEmailCode(many, code, hold)).ok, false);
+    real = 0;
+    const last = await waiting("limit-last@example.com");
+    for (let i = 0; i < MAX_ATTEMPTS - 1; i++) await verifyEmailCode(last, "111111", hold);
+    const end = await Promise.all(["111111", code, code, code, code, code].map((c) => verifyEmailCode(last, c, hold)));
+    assert.equal(real, MAX_ATTEMPTS, "one try left, six together: one compared");
+    assert.ok(end.filter((r) => r.ok).length <= 1);
+    codeCompare.compare = counting;
+    console.log("the limit holds before, during and without the void");
+  }
+
   // ── 5 wrong tries VOID the code ───────────────────────────────────────────
   await resetLimits();
   const voidCode = codes.get("void@example.com")!;
