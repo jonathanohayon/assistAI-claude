@@ -116,22 +116,17 @@ async function main() {
 
   // ── 3. Source guard: the literal path only in policy.ts ───────────────
   const LITERAL = ["reset", "password"].join("-");
-  // One API route has the same last word: its full path is not the page's.
-  const API_ROUTE = `/api/internal/call-centres/v1/auth/${LITERAL}`;
-  const namesPage = (src: string) => src.replace(new RegExp(`${API_ROUTE}(?![\\w/-])`, "g"), "").includes(LITERAL);
-  assert.ok(!namesPage(`"${API_ROUTE}"`) && !namesPage(API_ROUTE), "that exact path is set aside");
-  for (const other of [`${API_ROUTE} /${LITERAL}`, `${API_ROUTE}-page`, `${API_ROUTE}/page`, `${API_ROUTE}s`]) assert.ok(namesPage(other), `nothing else is: ${other}`);
   const found: string[] = [];
   const walk = (dir: string) => {
     for (const name of readdirSync(dir)) {
       if (name === "node_modules" || name.startsWith(".")) continue;
       const p = join(dir, name);
       if (statSync(p).isDirectory()) walk(p);
-      else if (/\.(ts|tsx|mjs|js|json|sh)$/.test(name) && namesPage(readFileSync(p, "utf8"))) found.push(p);
+      else if (/\.(ts|tsx|mjs|js|json|sh)$/.test(name) && readFileSync(p, "utf8").includes(LITERAL)) found.push(p);
     }
   };
   for (const d of ["app", "lib", "components", "i18n", "messages", "scripts"]) walk(d);
-  for (const f of ["proxy.ts", "next.config.ts", "auth.ts"]) if (namesPage(readFileSync(f, "utf8"))) found.push(f);
+  for (const f of ["proxy.ts", "next.config.ts", "auth.ts"]) if (readFileSync(f, "utf8").includes(LITERAL)) found.push(f);
   assert.deepEqual(found, ["lib/password-reset/policy.ts"], "the reset page path is written in policy.ts only (import RESET_PASSWORD_PATH)");
   console.log("ok: source guard: the reset page path literal lives in lib/password-reset/policy.ts only");
 }

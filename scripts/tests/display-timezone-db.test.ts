@@ -4,11 +4,8 @@
 //      activateWithSetup's ONE transaction):
 //        vox + "America/New_York"  → stored, the sign-up succeeds;
 //        vox + "Mars/Base" / none  → NULL, the sign-up still succeeds;
-//        reception + a zone        → nothing stored (its BOOKING zone);
-//        leads + any zone or none  → Europe/Paris;
-//      and the two other ways an account is verified: a password reset, and an
-//      account that already holds something (`kept`): leads → Europe/Paris
-//      when none is stored, a stored one kept; reception and vox as they were;
+//        reception / leads + a zone → nothing stored (their BOOKING zone,
+//                                     admin-only);
 //   2. GET / PATCH /api/account/time-zone (the routes' own handlers):
 //        vox: GET { timeZone, effective }; PATCH valid → stored (canonical),
 //             null → NULL (effective Europe/Paris); invalid / a body WITHOUT
@@ -126,63 +123,15 @@ async function main() {
   }
   ok("vox set-password: absent / offset / non-string → NULL (200); lowercase → canonical");
 
-  const R1 = id(0xf44);
-  const L1 = id(0xf45);
-  for (const [site, uid, bodies, want] of [
-    ["reception", R1, [{ timeZone: "America/New_York" }], null],
-    ["leads", L1, [{ timeZone: "America/New_York" }, { timeZone: "Mars/Base" }, { timeZone: 7 }, {}], "Europe/Paris"],
-  ] as const) {
-    for (const body of bodies) {
-      await unverified(uid, site, `tz-${site}@example.com`);
-      r = await setPassword(uid, site, body);
-      assert.equal(r.status, 200, `${site}: ${JSON.stringify(r.body)}`);
-      assert.equal(await verified(uid), true);
-      assert.equal(await tzOf(uid), want, `${site} ${JSON.stringify(body)}`);
-    }
-  }
-  ok("set-password: reception → nothing stored; leads → Europe/Paris whatever is sent, absent included");
-
-  // The two other ways an account is verified: a password reset (no zone is
-  // sent), and an account that already holds something, which keeps its row.
-  const { handleResetConfirm } = await import("../../lib/password-reset/confirm");
-  const { resetConfirmDeps } = await import("../../lib/password-reset/deps");
-  const { hashResetToken, newResetToken } = await import("../../lib/password-reset/policy");
-  const resetPassword = async (uid: string, site: Site) => {
-    const token = newResetToken();
-    await db.execute(sql`INSERT INTO password_resets (user_id, token_hash, expires_at) VALUES (${uid}, ${hashResetToken(token)}, now() + interval '30 minutes')`);
-    return handleResetConfirm({ token, newPassword: "mock-display-tz-pass-2" }, nextIp(), {
-      ...resetConfirmDeps, site: async () => site, hashPassword: async (p) => `mock-hash:${p.length}`, log: async () => {},
-    });
-  };
-  for (const [site, uid] of [["reception", R1], ["vox", V1], ["leads", L1]] as const) {
-    for (const inUse of [false, true]) {
-      for (const stored of [null, "Asia/Jerusalem"]) {
-        for (const way of ["set-password", "reset"] as const) {
-          const what = `${site}, ${inUse ? "in use" : "nothing held"}, stored ${stored}, ${way}`;
-          await unverified(uid, site, `tz-${site}@example.com`, stored);
-          if (inUse) await db.execute(sql`UPDATE users SET card_last4 = '4242' WHERE id = ${uid}`);
-          const rest = async () => String((await rows(sql`SELECT md5((to_jsonb(u) - 'time_zone' - 'password_hash' - 'email_verified')::text) AS h FROM users u WHERE id = ${uid}`))[0].h);
-          const before = await rest();
-          r = way === "reset" ? await resetPassword(uid, site) : await setPassword(uid, site, { timeZone: "America/New_York" });
-          assert.equal(r.status, 200, what);
-          assert.equal(await verified(uid), true, what);
-          if (inUse) assert.equal(await rest(), before, `${what}: nothing else of the row moves`);
-          const want = inUse
-            ? (stored ?? (site === "leads" ? "Europe/Paris" : null))
-            : { reception: null, vox: way === "reset" ? null : "America/New_York", leads: "Europe/Paris" }[site];
-          assert.equal(await tzOf(uid), want, what);
-        }
-      }
-    }
-  }
-  // Already verified: only the password changes, on every site.
-  for (const [site, uid] of [["reception", R1], ["vox", V1], ["leads", L1]] as const) {
+  for (const [site, n0] of [["reception", 0xf44], ["leads", 0xf45]] as const) {
+    const uid = id(n0);
     await unverified(uid, site, `tz-${site}@example.com`);
-    await db.execute(sql`UPDATE users SET email_verified = true WHERE id = ${uid}`);
-    assert.equal((await resetPassword(uid, site)).status, 200);
-    assert.equal(await tzOf(uid), null, `${site}: a verified account's zone is not written by a reset`);
+    r = await setPassword(uid, site, { timeZone: "America/New_York" });
+    assert.equal(r.status, 200, `${site}: ${JSON.stringify(r.body)}`);
+    assert.equal(await verified(uid), true);
+    assert.equal(await tzOf(uid), null, `${site}: nothing stored`);
   }
-  ok("a reset and an account in use: leads → Europe/Paris when none is stored; reception and vox as before");
+  ok("reception / leads set-password with a zone → 200, nothing stored (NULL)");
 
   // A refused setup writes nothing, zone included.
   await unverified(V3, "vox", "tz-vox-3@example.com");

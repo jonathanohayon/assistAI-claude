@@ -1,6 +1,6 @@
-// Renders the neutral sign-up's 12 e-mails for reading (VP review of #536):
+// Renders the neutral sign-up's 9 e-mails for reading (VP review of #536):
 // the code e-mail, the owner notice and its Google-only variant, each in
-// fr reception, fr vox, he reception and fr leads. MOCK data only (mock hosts and
+// fr reception, fr vox and he reception. MOCK data only (mock hosts and
 // senders, example.com addresses, the code 123456), through the REAL
 // lib/email.ts functions with Resend faked in-process: nothing is sent.
 // Output: ~/Desktop/aitamara-email-renders-536/ (mode 700), per e-mail

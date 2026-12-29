@@ -1,4 +1,4 @@
-// The 12 sign-up e-mails (the 9 the VP read before #536, and leads'), rendered by the REAL
+// The 9 sign-up e-mails the VP reads before #536 ships, rendered by the REAL
 // lib/email.ts functions over scripts/tests/lib/email-render-harness.ts
 // (Resend faked: nothing is sent; next-intl over messages/*.json), with MOCK
 // env only: example hosts / senders, mock addresses, the mock code 123456.
@@ -9,19 +9,12 @@ import { sentEmails, type SentEmail } from "./email-fake-resend";
 
 import type { Site } from "../../../lib/sites";
 
-/** Mock hosts: every site on its own. */
+/** Mock hosts: reception and vox on DIFFERENT hosts. */
 export const MOCK_HOSTS = { reception: "app.example.test", vox: "vox.example.test", leads: "leads.example.test" } as const;
 export const MOCK_ENV: Record<string, string> = {
   SITE_HOSTS: `reception=${MOCK_HOSTS.reception};leads=${MOCK_HOSTS.leads};vox=${MOCK_HOSTS.vox}`,
   EMAIL_FROM: "Tamara <noreply@app.example.test>",
   EMAIL_FROM_VOX: "Vox Tamara <noreply@vox.example.test>",
-  EMAIL_FROM_LEADS: "Tamara <noreply@leads.example.test>",
-};
-/** The sender of each site's e-mails: with the links, what tells reception and leads apart (one brand). */
-export const MOCK_SENDERS: Readonly<Record<Site, string>> = {
-  reception: MOCK_ENV.EMAIL_FROM,
-  vox: MOCK_ENV.EMAIL_FROM_VOX,
-  leads: MOCK_ENV.EMAIL_FROM_LEADS,
 };
 export const MOCK_CODE = "123456";
 
@@ -40,7 +33,6 @@ export const CASES: ReadonlyArray<{ kind: RenderKind; site: Site; locale: "fr" |
   { kind, site: "reception" as Site, locale: "fr" as const },
   { kind, site: "vox" as Site, locale: "fr" as const },
   { kind, site: "reception" as Site, locale: "he" as const },
-  { kind, site: "leads" as Site, locale: "fr" as const },
 ]);
 
 /** Applies MOCK_ENV (and removes any other site / sender variable). */
@@ -49,7 +41,7 @@ export function applyMockEnv(): void {
   Object.assign(process.env, MOCK_ENV);
 }
 
-/** Renders the 12 e-mails (lib/email.ts loaded lazily, after the harness). */
+/** Renders the 9 e-mails (lib/email.ts loaded lazily, after the harness). */
 export async function renderSignupEmails(): Promise<Render[]> {
   applyMockEnv();
   const se = await import("../../../lib/site-email");
@@ -84,14 +76,11 @@ export function urlsOf(mail: SentEmail): string[] {
  *     html / text (a brand that contains the own one, like "Vox Tamara" for
  *     reception, is looked for in the raw text; any other after the own
  *     brand's occurrences are removed, so "Tamara" inside "Vox Tamara" does
- *     not count for vox; reception and leads share one brand, which tells
- *     nothing between them: the next three do);
- *   - it is not sent from its own site's sender;
- *   - it names another site's host, in a link or not;
+ *     not count for vox);
  *   - a link whose host is not its own site's host (relative links and
  *     mailto: refused too: an e-mail link must be absolute on its site).
  */
-export function isolationProblems(r: Render, brands: Readonly<Record<Site, string>>, hosts: Readonly<Record<Site, string>>, senders: Readonly<Record<Site, string>>): string[] {
+export function isolationProblems(r: Render, brands: Readonly<Record<Site, string>>, hosts: Readonly<Record<Site, string>>): string[] {
   const problems: string[] = [];
   const own = brands[r.site];
   const all = `${r.mail.subject}\n${r.mail.html}\n${r.mail.text}`;
@@ -100,10 +89,6 @@ export function isolationProblems(r: Render, brands: Readonly<Record<Site, strin
     if (site === r.site || brand === own) continue;
     const hay = brand.includes(own) ? all : withoutOwn;
     if (hay.includes(brand)) problems.push(`${r.name}: names ${site}'s brand "${brand}"`);
-  }
-  if (r.mail.from !== senders[r.site]) problems.push(`${r.name}: sent from ${r.mail.from}, not ${senders[r.site]}`);
-  for (const [site, host] of Object.entries(hosts) as [Site, string][]) {
-    if (site !== r.site && all.includes(host)) problems.push(`${r.name}: names ${site}'s host ${host}`);
   }
   if (!all.includes(own)) problems.push(`${r.name}: does not name its own brand "${own}"`);
   for (const u of urlsOf(r.mail)) {

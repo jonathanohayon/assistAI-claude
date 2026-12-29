@@ -6,14 +6,14 @@
 import type { NextRequest, NextResponse } from "next/server";
 
 import { siteEmailMatch, userIdOnSite } from "@/lib/auth/account-lookup";
-import { passwordFingerprint, sessionPasswordValid } from "@/lib/auth/password-fingerprint";
+import { sessionPasswordValid } from "@/lib/auth/password-fingerprint";
 import { accountChanged } from "@/lib/connectors/expected-account";
 import { db } from "@/lib/db";
 import { users } from "@/lib/db/schema";
 
 import { accountChangedAnswer, signedOut } from "./answers";
 import { sessionEnded } from "./ended-sessions";
-import { newSession, readSession, type IssuedSession, type SessionClaims } from "./session-token";
+import { readSession, type SessionClaims } from "./session-token";
 import { CALL_CENTRES_SITE, CALL_CENTRES_TIME_ZONE } from "./site";
 
 /** GET /account's answer. */
@@ -72,17 +72,6 @@ export async function accountOfSession(claims: SessionClaims): Promise<Account |
     locale: u.locale === "en" ? "en" : "fr",
     timeZone: CALL_CENTRES_TIME_ZONE,
   };
-}
-
-/**
- * A new session of the account, bound to `hash`: the password hash that was
- * just compared or set, never one read again after it. null when the other
- * routes would not accept it: only a session that works is handed out.
- */
-export async function openSession(userId: string, hash: string): Promise<IssuedSession | null> {
-  const issued = newSession(userId, passwordFingerprint(hash));
-  const reading = readSession(issued.session);
-  return reading.state === "live" && (await accountOfSession(reading.claims)) ? issued : null;
 }
 
 /**

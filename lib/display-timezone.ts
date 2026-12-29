@@ -20,11 +20,9 @@
 // On a RECEPTION account the column also drives the BOOKING zone (G2). F4 kept it
 // admin-only; since 22/12 its owner sets it through the same settings route
 // (decided by tamaraAlbert, PM). The sign-up still stores nothing there.
-// On a LEADS account the verification stores one zone, the site's
-// (CALL_CENTRES_TIME_ZONE), whatever is sent; no other tenant path writes it.
+// On a LEADS account it stays admin-only: no tenant path writes it.
 
 import { canonicalTimeZone } from "@/lib/account-timezone";
-import { CALL_CENTRES_TIME_ZONE } from "@/lib/call-centres-api/site";
 import type { Site } from "@/lib/sites";
 
 export const SITE_DEFAULT_TIME_ZONE = {
@@ -48,16 +46,14 @@ export function displayTimeZone(user: { timeZone: string | null | undefined; sit
 }
 
 /**
- * What the verification of an account (lib/auth/signup-setup.ts) stores in
- * users.time_zone, from the raw value the sign-up's password step was sent:
+ * What the sign-up's password step stores in users.time_zone from the raw
+ * body value:
  *   vox                → the canonical name, or NULL when absent / invalid /
  *                        not a string (the sign-up NEVER fails on a zone);
- *   leads              → CALL_CENTRES_TIME_ZONE, whatever the value;
- *   reception          → `undefined` = store NOTHING: there the column is the
- *                        BOOKING zone (G2).
+ *   reception / leads  → `undefined` = store NOTHING: there the column is the
+ *                        BOOKING zone, admin-only (G2); the VP decides later.
  */
 export function signupTimeZoneValue(site: Site, raw: unknown): string | null | undefined {
-  if (site === "leads") return CALL_CENTRES_TIME_ZONE;
   if (site !== "vox") return undefined;
   try {
     return canonicalTimeZone(raw);

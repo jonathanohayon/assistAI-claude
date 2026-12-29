@@ -1,7 +1,7 @@
-// The neutral sign-up's 12 e-mails (the code e-mail, the owner notice, its
-// Google-only variant × fr reception, fr vox, he reception, fr leads), rendered by the
+// The neutral sign-up's 9 e-mails (the code e-mail, the owner notice, its
+// Google-only variant × fr reception, fr vox, he reception), rendered by the
 // REAL lib/email.ts functions with MOCK env (scripts/tests/lib/
-// signup-email-renders.ts: each site on its own mock host and sender):
+// signup-email-renders.ts: reception and vox on DIFFERENT mock hosts):
 //   1. each names ONLY its own site's brand (lib/site-email.ts SITE_BRANDS):
 //      a vox e-mail never names reception's brand, and vice versa;
 //   2. every link (each href / src, every bare URL in html and text) is on
@@ -10,7 +10,6 @@
 //      path === lib/auth/sign-in-path.ts forgotPasswordPath(site, locale), a
 //      page that exists in the tree and reads no token; NEVER
 //      RESET_PASSWORD_PATH (the token page); the Google-only notice has none;
-//      Reception and leads share one brand: the sender and the hosts tell them apart;
 //   4. it bites: rendering vox with reception's brand, swapping a link's
 //      host, or pointing the reset link back at the token page (RESET_PASSWORD_PATH) fails.
 // Nothing is sent. Run with:  npx tsx scripts/tests/signup-email-brand-isolation.test.ts
@@ -20,15 +19,15 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 
 async function main() {
-  const { renderSignupEmails, isolationProblems, resetLinkProblems, pageFileOf, urlsOf, MOCK_HOSTS, MOCK_SENDERS, CASES } = await import("./lib/signup-email-renders");
+  const { renderSignupEmails, isolationProblems, resetLinkProblems, pageFileOf, urlsOf, MOCK_HOSTS, CASES } = await import("./lib/signup-email-renders");
   const { SITE_BRANDS } = await import("../../lib/site-email");
   const brands = { ...SITE_BRANDS };
 
   const renders = await renderSignupEmails();
-  assert.equal(renders.length, 12);
+  assert.equal(renders.length, 9);
   assert.deepEqual(renders.map((r) => r.name), CASES.map((c) => `${c.kind}.${c.site}.${c.locale}`));
   for (const r of renders) {
-    assert.deepEqual(isolationProblems(r, brands, MOCK_HOSTS, MOCK_SENDERS), [], r.name);
+    assert.deepEqual(isolationProblems(r, brands, MOCK_HOSTS), [], r.name);
     if (r.kind !== "code") assert.ok(urlsOf(r.mail).length >= 1, `${r.name}: has links to check`);
   }
   // The links are really there and really on two different hosts.
@@ -36,10 +35,7 @@ async function main() {
   const recUrls = renders.filter((r) => r.site === "reception").flatMap((r) => urlsOf(r.mail));
   assert.ok(voxUrls.length > 0 && voxUrls.every((u) => new URL(u).host === MOCK_HOSTS.vox));
   assert.ok(recUrls.length > 0 && recUrls.every((u) => new URL(u).host === MOCK_HOSTS.reception));
-  const leadsUrls = renders.filter((r) => r.site === "leads").flatMap((r) => urlsOf(r.mail));
-  assert.ok(leadsUrls.length > 0 && leadsUrls.every((u) => new URL(u).host === MOCK_HOSTS.leads));
-  assert.equal(new Set(Object.values(MOCK_SENDERS)).size, 3, "three senders");
-  console.log(`ok 1-2. 12 renders: own brand only, every link (${voxUrls.length + recUrls.length + leadsUrls.length}) on its own site's host`);
+  console.log(`ok 1-2. 9 renders: own brand only, every link (${voxUrls.length + recUrls.length}) on its own site's host`);
 
   // ── 3. The reset link: the REQUEST page, never the token page ──────────
   const { forgotPasswordPath, signInPath } = await import("../../lib/auth/sign-in-path");
@@ -70,7 +66,7 @@ async function main() {
   (SITE_BRANDS as Record<string, string>).vox = SITE_BRANDS.reception;
   try {
     const mutant = await renderSignupEmails();
-    const caught = mutant.filter((r) => r.site === "vox").map((r) => isolationProblems(r, brands, MOCK_HOSTS, MOCK_SENDERS));
+    const caught = mutant.filter((r) => r.site === "vox").map((r) => isolationProblems(r, brands, MOCK_HOSTS));
     assert.ok(caught.length === 3 && caught.every((p) => p.length > 0), `mutant (vox with reception's brand) caught: ${JSON.stringify(caught)}`);
   } finally {
     (SITE_BRANDS as Record<string, string>).vox = realVox;
@@ -78,16 +74,16 @@ async function main() {
   // (b) reception naming vox's brand → caught.
   const rec = renders.find((r) => r.name === "owner-notice.reception.fr")!;
   const recMut = { ...rec, mail: { ...rec.mail, text: `${rec.mail.text}\n${SITE_BRANDS.vox}` } };
-  assert.ok(isolationProblems(recMut, brands, MOCK_HOSTS, MOCK_SENDERS).some((p) => p.includes("vox's brand")));
+  assert.ok(isolationProblems(recMut, brands, MOCK_HOSTS).some((p) => p.includes("vox's brand")));
   // (c) a vox link on reception's host (in href only, then in text only) → caught.
   const vox = renders.find((r) => r.name === "owner-notice.vox.fr")!;
   const swap = (s: string) => s.split(MOCK_HOSTS.vox).join(MOCK_HOSTS.reception);
   for (const mail of [{ ...vox.mail, html: swap(vox.mail.html) }, { ...vox.mail, text: swap(vox.mail.text) }]) {
-    assert.ok(isolationProblems({ ...vox, mail }, brands, MOCK_HOSTS, MOCK_SENDERS).some((p) => p.includes(`a link to ${MOCK_HOSTS.reception}`)));
+    assert.ok(isolationProblems({ ...vox, mail }, brands, MOCK_HOSTS).some((p) => p.includes(`a link to ${MOCK_HOSTS.reception}`)));
   }
   // (d) a relative link → caught.
   const rel = { ...vox, mail: { ...vox.mail, html: vox.mail.html.replace(/href="https:\/\/[^/"]+/, 'href="') } };
-  assert.ok(isolationProblems(rel, brands, MOCK_HOSTS, MOCK_SENDERS).some((p) => p.includes("not an absolute URL")));
+  assert.ok(isolationProblems(rel, brands, MOCK_HOSTS).some((p) => p.includes("not an absolute URL")));
   // (e) the reset link pointed back at the TOKEN page (reception fr and he, vox) → caught.
   for (const name of ["owner-notice.reception.fr", "owner-notice.reception.he", "owner-notice.vox.fr"]) {
     const r = renders.find((x) => x.name === name)!;
@@ -103,22 +99,7 @@ async function main() {
     const mail = { ...r.mail, html: r.mail.html.split("/fr/forgot-password").join("/fr/forgot-pass"), text: r.mail.text.split("/fr/forgot-password").join("/fr/forgot-pass") };
     assert.ok(resetLinkProblems({ ...r, mail }, { ...expectFor(r), forgotPath: "/fr/forgot-pass" }).some((x) => x.includes("no page")));
   }
-  // (g) reception and leads swapped (one brand) → caught by the sender on
-  // every e-mail, and by the host alone on every one that has a link.
-  assert.equal(brands.leads, brands.reception, "the case this is for");
-  for (const kind of ["code", "owner-notice", "owner-notice-google"] as const) {
-    const of = (site: string) => renders.find((r) => r.name === `${kind}.${site}.fr`)!;
-    for (const [is, as] of [["reception", "leads"], ["leads", "reception"]] as const) {
-      const swapped = { ...of(as), mail: of(is).mail };
-      const p = isolationProblems(swapped, brands, MOCK_HOSTS, MOCK_SENDERS);
-      assert.ok(p.some((x) => x.includes("sent from")), `${kind}: ${is}'s e-mail as ${as}'s, by its sender`);
-      const senderFixed = { ...swapped, mail: { ...swapped.mail, from: MOCK_SENDERS[as] } };
-      const hostOnly = isolationProblems(senderFixed, brands, MOCK_HOSTS, MOCK_SENDERS);
-      if (kind !== "code") assert.ok(hostOnly.some((x) => x.includes(`a link to ${MOCK_HOSTS[is]}`)), `${kind}: ${is}'s e-mail as ${as}'s, by its links`);
-      else if (is === "leads") assert.ok(hostOnly.some((x) => x.includes("names leads's host")), "the code e-mail, by the address it names");
-    }
-  }
-  console.log("ok 4. mutants caught: reception and leads swapped, vox with reception's brand, reception naming vox, a vox link on reception's host (href / text), a relative link, a reset link back on the token page (RESET_PASSWORD_PATH), a request page that does not exist");
+  console.log("ok 4. mutants caught: vox with reception's brand, reception naming vox, a vox link on reception's host (href / text), a relative link, a reset link back on the token page (RESET_PASSWORD_PATH), a request page that does not exist");
   console.log("signup-email-brand-isolation: all assertions passed");
 }
 

@@ -8,7 +8,7 @@
 //
 // Brand: the PRODUCT name in subjects, bodies and footers, through the
 // explicit {brand} placeholder of messages/*.json (Email.*). Reception's is
-// today's "Tamara" (leads' too), so a reception e-mail is byte-identical. The persona's
+// today's "Tamara", so a reception e-mail is byte-identical. The persona's
 // name (the agent "Tamara", every site) is literal text, never substituted.
 // Only the brand strings change, not the templates (vox's own templates are
 // tamaraHenry's V10).
@@ -16,16 +16,13 @@
 import { emailSenderConfigured, siteEmailSender } from "@/lib/email-sender";
 import type { Site } from "@/lib/sites";
 
+/** Leads' name is PROVISIONAL: Jonathan names the product later; change it here only. */
+const LEADS_BRAND_PROVISIONAL = "Leads Tamara";
+
 export const SITE_BRANDS: Readonly<Record<Site, string>> = {
   reception: "Tamara",
   vox: "Vox Tamara",
-  leads: "Tamara",
-};
-
-/** The name of a site in the ADMIN alerts below, never in a customer's e-mail: no two sites share one. */
-const ADMIN_SITE_NAMES: Readonly<Record<Exclude<Site, "reception">, string>> = {
-  vox: "Vox Tamara",
-  leads: "Leads Tamara",
+  leads: LEADS_BRAND_PROVISIONAL,
 };
 
 /** The product name an account of `site` reads in its e-mails. */
@@ -81,7 +78,7 @@ export async function senderForSite(
   try {
     await siteEmailDeps.alert({
       key: `site4_email_sender_missing:${site}`,
-      subject: `${ADMIN_SITE_NAMES[site]} e-mails refused: no sender configured`,
+      subject: `${siteBrand(site)} e-mails refused: no sender configured`,
       body:
         `An e-mail ("${kind}") to a ${site} account was refused because ${SENDER_VAR[site]} is not set. ` +
         `Every ${site} e-mail is refused until it is (never sent from reception's sender). ` +
@@ -144,7 +141,7 @@ export async function alertSignupSenderMissing(
   try {
     await siteEmailDeps.alert({
       key: `signup_sender_missing:${site}:${day}`,
-      subject: `${ADMIN_SITE_NAMES[site]} sign-ups refused: no sender configured`,
+      subject: `${siteBrand(site)} sign-ups refused: no sender configured`,
       body:
         `${site} ${action} attempted but ${SENDER_VAR[site]} is unset. ` +
         `No ${site} account is created and no code or reset link is sent until it is set ` +

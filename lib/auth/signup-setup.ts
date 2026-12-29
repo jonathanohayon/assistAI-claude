@@ -116,8 +116,7 @@ type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
  * from now), agent_configs to the seed and the per-product trials from now.
  * null = no such unverified account (nothing written). An account that already
  * holds something (lib/auth/account-in-use.ts) is NEVER put back to the seed:
- * verified, the password set, nothing else touched (leads: its zone too, when
- * none is stored). The "New trial
+ * verified, the password set, nothing else touched. The "New trial
  * signup" alert is the caller's, AFTER its commit (alertActivated).
  * ONE TRIAL PER VERIFIED E-MAIL (lib/trial-history.ts): the verified address
  * already had a trial on this site → the same seed, but the trial ALREADY
@@ -144,10 +143,8 @@ export async function verifyAccountInTx(
   if (!row) return null;
 
   const now = new Date();
-  const timeZoneWrite = signupTimeZoneValue(site, opts.timeZone);
   if (await accountInUse(tx, row.id)) {
-    const missingZone = site === "leads" ? { timeZone: sql`coalesce(${users.timeZone}, ${timeZoneWrite})` } : {};
-    await tx.update(users).set({ passwordHash, emailVerified: true, ...missingZone }).where(sql`${users.id} = ${row.id}`);
+    await tx.update(users).set({ passwordHash, emailVerified: true }).where(sql`${users.id} = ${row.id}`);
     const trialEndsAt = row.trial_ends_at ? new Date(row.trial_ends_at) : now;
     return { id: row.id, email: row.email, site, locale: row.locale ?? "fr", trialEndsAt, returningEmail: false, trialDeferredCause: null, kept: true };
   }
@@ -155,6 +152,7 @@ export async function verifyAccountInTx(
   const { returning: returningEmail, deferredCause } = start;
   const trialEndsAt = start.fields.trialEndsAt;
   const locale = row.locale ?? "fr";
+  const timeZoneWrite = signupTimeZoneValue(site, opts.timeZone);
   const door: Door | null = row.door === "reception" || row.door === "sales" || row.door === "connect" ? row.door : null;
   await tx
     .update(users)
@@ -171,11 +169,10 @@ export async function verifyAccountInTx(
       subscriptionPlan: TRIAL_PLAN_KEY,
       products: signupProductsFor(site),
       ...(site === "leads" ? { door: "sales" as const } : {}),
-      // F4: the zone, in THIS transaction (lib/display-timezone.ts): the
-      // browser's on a VOX account (canonical name, or NULL when absent /
-      // invalid: never a refusal), the site's one zone on a LEADS account.
-      // Reception: nothing (the column is its BOOKING zone, G2); seedReset
-      // leaves it NULL.
+      // F4: the browser's zone, in THIS transaction, on a VOX account only
+      // (canonical name, or NULL when absent / invalid: never a refusal).
+      // Reception / leads: nothing from the body (the column is their
+      // BOOKING zone, admin-only, G2); seedReset leaves it NULL.
       ...(timeZoneWrite !== undefined ? { timeZone: timeZoneWrite } : {}),
     })
     .where(sql`${users.id} = ${row.id}`);
