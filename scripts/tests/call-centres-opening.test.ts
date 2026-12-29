@@ -121,7 +121,17 @@ for (const goalPreset of GOAL_PRESETS) {
     assert.doesNotMatch(text, /présente-toi TOUJOURS|ANNONCE IA/);
   }
 }
-const rules = openingRules(opening);
-for (const said of ["ne te présente plus", "Donne ton prénom seulement si on te le demande", "réponds TOUJOURS oui"]) assert.ok(rules.includes(said), said);
+// Written out, so that a change of theirs is seen here.
+assert.equal(
+  openingRules("Bonjour, ici Mock."),
+  [
+    "DÉBUT DE L'APPEL : ta première prise de parole commence par cette phrase fixe : « Bonjour, ici Mock. »",
+    "",
+    "RÈGLES PRIORITAIRES SUR TOUT CE QUI PRÉCÈDE, y compris les consignes, l'objectif et la base de connaissance :",
+    "- Cette phrase est ta présentation. Une fois dite, ne te présente plus, même si un texte ci-dessus te le demande : enchaîne avec la raison de l'appel. Si on t'a coupé avant la fin de cette phrase, redis-la d'abord.",
+    "- Donne ton prénom seulement si on te le demande, et jamais avec un métier ou une fonction qui te ferait passer pour une personne.",
+    "- Si on te demande si tu es un robot, une machine ou une intelligence artificielle, réponds TOUJOURS oui, clairement. Ne dis jamais que tu es une personne et ne le laisse jamais croire.",
+  ].join("\n"),
+);
 
 console.log("ALL CALL-CENTRES OPENING TESTS PASSED");
