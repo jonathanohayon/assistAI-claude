@@ -63,6 +63,15 @@ for (const { language, name, sentence } of SAID) {
   assert.ok(checkAgentInput(sale({ companyName: name, language })).ok, `saved: ${JSON.stringify(name)}`);
 }
 
+// Ordinary company names: saved and said as typed.
+for (const name of ["Dupont & Fils", "Exemple-Jardins", "Exemple (Paris)", "Exemple [Nord]", "L'Exemple", "L’Exemple", "Éclair à Créteil", "Exemple S.A.", "Bœuf & Cie (S.A.R.L.) - Nîmes"]) {
+  const check = checkAgentInput(sale({ companyName: name }));
+  assert.ok(check.ok, name);
+  assert.equal(check.value.companyName, name);
+  assert.equal(named(name), name.endsWith(".") ? FR + name : `${FR}${name}.`);
+  assert.equal(named(name, "en"), `${EN}${name}’s voice assistant.`);
+}
+
 // No sentence: no call.
 const REFUSED = [
   "", "  \n", "\u00a0\u202f", "\u200b\u200d\ufeff", "\u2060 \u00ad", "\u3164", "\u2800", "\ufe0f", "\u0001", "\ue000",
