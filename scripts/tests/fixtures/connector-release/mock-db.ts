@@ -62,7 +62,6 @@ export const db = {
     },
   }),
   delete: refuse("delete"),
-  // number-claims.ts heldElsewhere: no other row holds the number.
-  execute: async () => [{ number: false, line: false }],
+  execute: refuse("execute"),
   transaction: refuse("transaction"),
 };

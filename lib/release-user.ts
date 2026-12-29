@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 
 import { scrubAccountEvents } from "@/lib/events/scrub-account";
-import { recordDeletedAccountNumbers, releaseClaim } from "@/lib/connectors/number-claims";
+import { releaseAccountClaims } from "@/lib/connectors/number-claims";
 import { db } from "@/lib/db";
 import { retryOnLockConflict } from "@/lib/db/retry-lock-conflict";
 import { paymentOrders, phoneNumbers, users } from "@/lib/db/schema";
@@ -17,9 +17,13 @@ export interface ReleaseSummary {
 }
 
 /**
- * Releases an account's older numbers (no connector claim), best effort: the
- * end of a paused trial (app/api/cron/trial-cleanup Phase 3). The account
- * stays; its deletion goes through fullyDeleteUser instead.
+ * Libère TOUS les numéros Twilio d'un user avant de delete sa row DB.
+ * Best-effort : continue même si Twilio renvoie une erreur (le user est
+ * supprimé quand même côté DB, l'admin sera juste alerté qu'un release
+ * a échoué pour audit manuel).
+ *
+ * À appeler AVANT le `db.delete(users)` parce que la cascade DB supprime
+ * les phone_numbers rows et on perd la liste des SID Twilio à libérer.
  */
 export async function releaseAllTwilioNumbersFor(
   userId: string,
@@ -93,79 +97,58 @@ export async function releaseAllTwilioNumbersFor(
 }
 
 /**
- * The deletion did NOT happen: the database refused it, or it never reached
- * its commit. Nothing was deleted, no number was released. Thrown only when
- * that is certain (a connection lost during the commit is not: its own error
- * goes up).
- */
-export class DeletionUndoneError extends Error {
-  constructor(readonly code: string) {
-    super(`account deletion undone (${code})`);
-    this.name = "DeletionUndoneError";
-  }
-}
-
-/** The Postgres code of a refusal by the server, or null (no answer, a server going away, not a database error). */
-function refusalCode(e: unknown): string | null {
-  const own = (e as { code?: unknown } | null)?.code;
-  const code = own ?? (e as { cause?: { code?: unknown } } | null)?.cause?.code;
-  return typeof code === "string" && /^[0-9A-Z]{5}$/.test(code) && !/^(08|57P)/.test(code) ? code : null;
-}
-
-/**
- * Deletes an account. In ONE transaction, its users row locked first:
- *   - its numbers become rows to release, naming nobody
- *     (lib/connectors/number-claims.ts recordDeletedAccountNumbers);
- *   - its events are scrubbed to ids + codes + numbers (#702,
- *     lib/events/scrub.ts): they outlive it (user_id set null);
- *   - its payment orders outlive it too (migration 0079): their one personal
- *     column, raw_response, is nulled;
- *   - the users row goes; the cascade takes agent_configs, calls,
- *     phone_numbers, verifications.
- * The numbers are released AFTER the commit, best effort: what fails (or a
- * crash here) stays recorded and the hourly connector-numbers cleanup retries.
- * Throws DeletionUndoneError when nothing was deleted, for certain.
+ * Suppression complète d'un tenant : libère ses numéros Twilio puis
+ * delete la row users. Cascade DB nettoie agent_configs / calls /
+ * phone_numbers / verifications. payment_orders survive (user_id set null,
+ * raw_response nulled first, migration 0079). Events.userId set null (audit kept),
+ * AFTER they are scrubbed to ids + codes + numbers (#702, lib/events/scrub.ts):
+ * the events follow the calls rows' lifecycle.
+ *
+ * Retourne le résumé (release count + DB delete OK).
  */
 export async function fullyDeleteUser(userId: string): Promise<{
   release: ReleaseSummary;
   email: string | null;
 }> {
-  const release: ReleaseSummary = { releasedCount: 0, failedCount: 0, errors: [] };
-  let committing = false;
-  let done: { email: string; toRelease: string[] } | null;
-  try {
-    // ONE TRIAL PER VERIFIED E-MAIL (lib/trial-history.ts): the account's
-    // e-mail is remembered (keyed hash, per site) while the users row is still
-    // there to read. Never throws: a failure alerts and the deletion goes on.
-    await recordTrialHistory(userId, "deletion");
-    // Run again when Postgres stops it for a lock conflict with another
-    // transaction (lib/db/retry-lock-conflict.ts): database work only.
-    done = await retryOnLockConflict(() =>
-      db.transaction(async (tx) => {
-        committing = false;
-        const [target] = await tx.select({ email: users.email }).from(users).where(eq(users.id, userId)).for("update");
-        if (!target) return null;
-        const toRelease = await recordDeletedAccountNumbers(tx, userId);
-        await scrubAccountEvents(tx, userId);
-        await tx.update(paymentOrders).set({ rawResponse: null }).where(eq(paymentOrders.userId, userId));
-        await tx.delete(users).where(eq(users.id, userId));
-        committing = true;
-        return { email: target.email, toRelease };
-      }),
-      undefined,
-      // A count and a code: never the account.
-      (failed, code) => console.warn(`[account-deletion] try ${failed} stopped (${code}), trying again`),
-    );
-  } catch (e) {
-    const code = refusalCode(e);
-    if (committing && !code) throw e;
-    throw new DeletionUndoneError(code ?? "not committed");
+  const [target] = await db
+    .select({ email: users.email })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
+  if (!target) {
+    return { release: { releasedCount: 0, failedCount: 0, errors: [] }, email: null };
   }
-  if (!done) return { release, email: null };
-  for (const claimId of done.toRelease) {
-    const r = await releaseClaim(claimId).catch(() => "failed" as const);
-    if (r === "released") release.releasedCount++;
-    else release.failedCount++;
-  }
-  return { release, email: done.email };
+  // -1. ONE TRIAL PER VERIFIED E-MAIL (lib/trial-history.ts): the account's
+  // e-mail is remembered (keyed hash, per site) BEFORE anything is released
+  // or deleted, while the users row is still there to read. Never throws:
+  // a failure (no key, a DB error) alerts and the deletion goes on.
+  await recordTrialHistory(userId, "deletion");
+  // 0. The connector-claim numbers first, through the claim's own release
+  // path (lib/connectors/number-claims.ts releaseAccountClaims: provider +
+  // LiveKit, claim "released"; a failure stays "releasing" + an admin alert,
+  // retried by the connector-numbers cleanup: the claim rows outlive the
+  // account). Their phone_numbers rows are gone after it, so step 1 skips them.
+  await releaseAccountClaims(userId, "account_deleted");
+  // 1. Libère Twilio AVANT le DB delete (sinon les rows phone_numbers
+  // disparaissent en cascade et on perd les SID).
+  const release = await releaseAllTwilioNumbersFor(userId);
+  // 2. #702: the account's EVENTS lose every personal field and their free
+  // text BEFORE the users row goes (they outlive it: user_id set null), then
+  // the users row (the cascade cleans the rest), in ONE transaction: never an
+  // account deleted with its events unscrubbed, nor scrubbed but kept.
+  // The account's PAYMENT ORDERS outlive it too (migration 0079: user_id
+  // ON DELETE SET NULL): our record of what was paid keeps amount, currency,
+  // status, transaction id, plan / period and dates. Their one personal
+  // column, raw_response (the provider's payload: card digits, payer name),
+  // is nulled here first, in the same transaction.
+  // Run again when Postgres stops it for a lock conflict with another
+  // transaction (lib/db/retry-lock-conflict.ts): this step only, never 0 or 1.
+  await retryOnLockConflict(() =>
+    db.transaction(async (tx) => {
+      await scrubAccountEvents(tx, userId);
+      await tx.update(paymentOrders).set({ rawResponse: null }).where(eq(paymentOrders.userId, userId));
+      await tx.delete(users).where(eq(users.id, userId));
+    }),
+  );
+  return { release, email: target.email };
 }

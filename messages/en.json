@@ -1783,7 +1783,6 @@
     "errEmailMismatch": "The entered email doesn't match.",
     "errNetwork": "Network error",
     "errStatus": "Error {status}",
-    "errDeletionUndone": "The deletion didn't go through. Nothing was deleted. Try again.",
     "deletingButton": "Deleting…",
     "confirmDeleteButton": "Confirm deletion",
     "cancelButton": "Cancel",

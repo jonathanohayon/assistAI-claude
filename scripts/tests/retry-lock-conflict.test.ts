@@ -19,10 +19,8 @@ async function main() {
   loop.cause = loop;
   assert.equal(isLockConflict(loop), false, "a cause that points at itself ends");
 
-  const told: string[] = [];
   const play = async (errors: unknown[]) => {
     const waits: number[] = [];
-    told.length = 0;
     let tries = 0;
     const out = await retryOnLockConflict(
       async () => {
@@ -31,7 +29,6 @@ async function main() {
         return "done";
       },
       async (ms) => void waits.push(ms),
-      (failed, code) => void told.push(`${failed} ${code}`),
     ).then(
       (v) => ({ v }),
       (e: unknown) => ({ e }),
@@ -40,7 +37,6 @@ async function main() {
   };
   assert.deepEqual(await play([]), { out: { v: "done" }, tries: 1, waits: [] });
   assert.deepEqual(await play([pg("40P01"), wrapped("40001")]), { out: { v: "done" }, tries: 3, waits: [50, 150] });
-  assert.deepEqual(told, ["1 40P01", "2 40001"], "each new try is told, with its code");
   const last = pg("40P01");
   assert.deepEqual(
     await play([pg("40P01"), pg("40P01"), pg("40P01"), last]),
@@ -49,7 +45,6 @@ async function main() {
   );
   const other = pg("23503");
   assert.deepEqual(await play([other]), { out: { e: other }, tries: 1, waits: [] }, "another error is thrown at once");
-  assert.deepEqual(told, []);
   assert.deepEqual(await play([pg("40P01"), other]), { out: { e: other }, tries: 2, waits: [50] });
   console.log("ok: retry on a lock conflict only, 4 tries at most, the last error kept");
 }

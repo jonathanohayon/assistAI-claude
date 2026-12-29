@@ -113,7 +113,6 @@ import {
   claimEventUserId,
   failedUnreleasedSql,
   noteFailedAttempt,
-  removeSettledDeletionRows,
   numberClaimDeps,
   PENDING_STALE_AFTER_MS,
   releaseClaim,
@@ -577,7 +576,7 @@ export async function reportClaimPurchaseFailure(
   // server log: log the claim and the stage only, never the text.
   console.error(`[connector-numbers] claim ${claimId} ${result.stage} failed`);
   if (result.stage === "rollback" && !result.released) {
-    await alertReleaseFailed(claimId, { e164: result.purchased.phoneNumber, twilioSid: result.purchased.sid }, "A connector number purchase was rolled back but its release failed.");
+    await alertReleaseFailed(claimId, result.purchased.phoneNumber, "A connector number purchase was rolled back but its release failed.");
   }
 }
 
@@ -599,8 +598,6 @@ export type CleanupSummary = {
   unknownRetry: number;
   failedReleased: number;
   failedRetry: number;
-  /** Deleted accounts' rows removed, nothing being left to release. */
-  recordsRemoved: number;
 };
 
 /**
@@ -761,7 +758,6 @@ export async function runConnectorNumberCleanup(now: Date = new Date()): Promise
     unknownRetry: 0,
     failedReleased: 0,
     failedRetry: 0,
-    recordsRemoved: 0,
   };
   const C = connectorNumberClaims;
 
@@ -847,7 +843,5 @@ export async function runConnectorNumberCleanup(now: Date = new Date()): Promise
     if ((await retryFailedRelease(c.id)) === "released") out.failedReleased++;
     else out.failedRetry++;
   }
-
-  out.recordsRemoved = await removeSettledDeletionRows();
   return out;
 }

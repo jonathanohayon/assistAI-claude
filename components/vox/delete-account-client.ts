@@ -15,7 +15,7 @@ export type DeleteAccountFetch = (input: string, init?: RequestInit) => Promise<
 
 /** What the server answered. Every outcome but "ok" keeps the confirm open with its sentence.
  *  "account_changed": another account is open in this browser, nothing was deleted;
- *  "generic": another 4xx, or the deletion undone: NOTHING was deleted;
+ *  "generic": another 4xx, so the server refused and NOTHING was deleted;
  *  "unconfirmed": a 5xx, a non-4xx oddity, a network error or a timeout: the
  *  server may have deleted the account and the answer was lost. */
 export type DeleteAccountOutcome = "ok" | "mismatch" | "forbidden" | "session" | "account_changed" | "generic" | "unconfirmed";
@@ -45,9 +45,7 @@ export function deleteAccountOutcome(status: number, body: Record<string, unknow
   if (status === 403) return "forbidden";
   if (status === 401) return "session";
   if (status === 409 && body.error === "account_changed") return "account_changed";
-  // The server says the database undid it: nothing was deleted.
-  if (body.error === "deletion_undone") return "generic";
-  // Else only a 4xx PROVES nothing was deleted; anything else may hide a deletion.
+  // Only a 4xx PROVES nothing was deleted; anything else may hide a deletion.
   if (status >= 400 && status < 500) return "generic";
   return "unconfirmed";
 }

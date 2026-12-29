@@ -2,7 +2,6 @@ import { eq } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
 
 import { parseTimeZoneWrite } from "@/lib/account-timezone";
-import { recordSafeErrorDetail } from "@/lib/api/safe-error";
 import { requireAdmin } from "@/lib/api/auth-guards";
 import { parseJsonBody } from "@/lib/api/request-parsing";
 import { db } from "@/lib/db";
@@ -10,7 +9,7 @@ import { users } from "@/lib/db/schema";
 import { FREE_UNLIMITED_PAID_UNTIL } from "@/lib/free-unlimited";
 import { logEvent } from "@/lib/logger";
 import { isValidPlanKey } from "@/lib/plans";
-import { DeletionUndoneError, fullyDeleteUser } from "@/lib/release-user";
+import { fullyDeleteUser } from "@/lib/release-user";
 import { offerOfPlan, siteAllows, WRONG_SITE } from "@/lib/site-offers";
 import { accountSite } from "@/lib/site-url";
 
@@ -153,17 +152,11 @@ export async function DELETE(
   // SITE8: the site is read before the row goes (the response carries it).
   const [before] = await db.select({ site: users.site }).from(users).where(eq(users.id, userId)).limit(1);
 
-  // The numbers are released once the deletion is committed, best effort: a
-  // failed release stays recorded and is retried hourly (lib/release-user.ts).
-  let deleted: Awaited<ReturnType<typeof fullyDeleteUser>>;
-  try {
-    deleted = await fullyDeleteUser(userId);
-  } catch (e) {
-    if (!(e instanceof DeletionUndoneError)) throw e;
-    await recordSafeErrorDetail({ code: "deletion_undone", route: "admin/users", error: e, userId });
-    return NextResponse.json({ error: "La suppression n'a pas abouti. Rien n'a été supprimé. Réessayez." }, { status: 500 });
-  }
-  const { release, email } = deleted;
+  // fullyDeleteUser libère les numéros Twilio AVANT de delete la row DB
+  // (sinon la cascade phone_numbers efface les SID Twilio nécessaires).
+  // Best-effort sur le release : on log les échecs mais on supprime quand
+  // même côté DB pour pas laisser de tenant orphelin.
+  const { release, email } = await fullyDeleteUser(userId);
   if (!email) {
     return NextResponse.json({ error: "user introuvable" }, { status: 404 });
   }

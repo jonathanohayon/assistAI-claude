@@ -44,7 +44,7 @@ export function DeleteAccountSection({ email }: DeleteAccountSectionProps) {
           error?: string;
         };
         if (!res.ok || !data.ok) {
-          setError(data.error === "deletion_undone" ? t("errDeletionUndone") : data.error ?? t("errStatus", { status: res.status }));
+          setError(data.error ?? t("errStatus", { status: res.status }));
           return;
         }
         // Compte supprimé → redirige hors-app

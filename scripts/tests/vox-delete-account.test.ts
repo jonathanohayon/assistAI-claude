@@ -114,7 +114,6 @@ async function answersAreRight(client: Client, l: VoxLocale): Promise<boolean> {
     [401, { error: "unauthorized" }, "session"],
     [404, { error: "user not found" }, "generic"],
     [429, { error: "too many" }, "generic"],
-    [500, { error: "deletion_undone" }, "generic"],
     [500, "nope", "unconfirmed"],
     [502, {}, "unconfirmed"],
     [200, { ok: false }, "unconfirmed"],
@@ -149,11 +148,10 @@ async function sentenceFor(client: Client, l: VoxLocale, fetchImpl: realClient.D
   return alert ? text(alert[1]).trim() : "";
 }
 
-/** 404 / 429 / a deletion undone → « Rien n'a été supprimé »; another 500 / a rejected fetch → the unconfirmed sentence, NEVER « Rien ». */
+/** 404 / 429 → « Rien n'a été supprimé »; 500 / a rejected fetch → the unconfirmed sentence, NEVER « Rien ». */
 async function nothingClaimOnlyOn4xx(client: Client, l: VoxLocale): Promise<boolean> {
   const nothing = l === "fr" ? "Rien n'a été supprimé" : "Nothing was deleted";
   const e = del(l).errors as Record<string, string>;
-  if ((await sentenceFor(client, l, recorder(500, { error: "deletion_undone" }).fetchImpl)) !== e.generic) return false;
   for (const status of [404, 429]) if ((await sentenceFor(client, l, recorder(status, {}).fetchImpl)) !== e.generic) return false;
   const lost: realClient.DeleteAccountFetch[] = [
     recorder(500, { error: "boom" }).fetchImpl,
