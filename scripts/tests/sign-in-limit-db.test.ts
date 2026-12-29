@@ -114,6 +114,17 @@ async function pure() {
     assert.deepEqual(t.hashes, [SIGN_IN_DUMMY_HASH]);
     assert.equal(bcrypt.getRounds(SIGN_IN_DUMMY_HASH), 12, "the dummy hash has the cost of every stored hash (bcrypt.hash(…, 12))");
   }
+  // A character the database cannot hold: an unknown address, without a lookup.
+  for (const email of ["own\0er@example.com", `${OWNER_EMAIL}\0`]) {
+    const t = fake({});
+    t.deps.findUser = async () => assert.fail("no lookup");
+    assert.equal(await credentialsAuthorize({ email, password: P }, t.deps, req("192.0.2.1")), null);
+    assert.deepEqual(t.calls, ["reserve", "compare"], "the same path as an unknown address");
+    assert.deepEqual(t.hashes, [SIGN_IN_DUMMY_HASH]);
+    const l = fake({ reserve: "limited" });
+    await rejectsLimited(credentialsAuthorize({ email, password: P }, l.deps, req("192.0.2.1")), "limited like any other");
+    assert.deepEqual(l.calls, ["reserve"]);
+  }
   // The dummy hash never signs anyone in, even an account without a password.
   {
     const t = fake({ user: { id: "g1", email: "google@example.com", passwordHash: "" } });
@@ -199,6 +210,7 @@ async function pure() {
     const unknown = await post(fake({ user: null }).deps, "nobody@example.com", P);
     assert.equal(wrong, "302 http://localhost/login?error=CredentialsSignin&code=credentials");
     assert.equal(unknown, wrong, "unknown address = wrong password, byte for byte");
+    assert.equal(await post(fake({}).deps, "own\0er@example.com", P), wrong, "an unusual character = wrong password, byte for byte");
     // A Google-only address (no password): exactly what a wrong password gets.
     const g = fake({ user: { id: "g1", email: "google@example.com", passwordHash: "" } });
     const w = fake({});
@@ -408,6 +420,30 @@ async function dbPart() {
     assert.equal(await login("ghost-2@example.com", "x", "198.51.100.25"), null, "the same address from another IP still compares");
     assert.equal(compares, 11);
     console.log("ok: unknown-address pairs: 10 → the 11th refused with 0 compares");
+  }
+
+  // ── Unusual characters: an unknown address, on each site ────────────────
+  {
+    const answers: unknown[] = [];
+    for (const [n, site] of (["reception", "vox"] as const).entries()) {
+      const d: CredentialsAuthorizeDeps = { ...deps, site: async () => site };
+      for (const [i, email] of ["own\0er@example.com", `${OWNER_EMAIL}\0`, "own\u0001er@example.com", "own\ud800er@example.com", "josé@example.com", "owner@localhost"].entries()) {
+        const IP = `203.0.113.${10 * (n + 1) + i}`;
+        compares = 0;
+        comparedHashes.length = 0;
+        answers.push(await login(email, P, IP, {}, d));
+        assert.deepEqual([compares, comparedHashes], [1, [SIGN_IN_DUMMY_HASH]], `${site} ${i}: one compare, the dummy one`);
+        assert.equal((await ipCount(IP)).length, 1, `${site} ${i}: counted on the IP`);
+      }
+      const IP = `203.0.113.${100 + n}`;
+      compares = 0;
+      for (let i = 0; i < 10; i++) assert.equal(await login("own\0er@example.com", `x-${i}`, IP, {}, d), null);
+      await assert.rejects(login("own\0er@example.com", "x", IP, {}, d), isLimited, `${site}: the 11th, limited`);
+      assert.equal(compares, 10);
+    }
+    assert.ok(answers.every((a) => a === null), "the answer of a wrong password");
+    assert.deepEqual(await login(OWNER_EMAIL, P, "203.0.113.110"), { id: OWNER, email: OWNER_EMAIL }, "an ordinary sign-in is unchanged");
+    console.log("ok: unusual characters in the address: the unknown-address answer, counted, on reception and vox");
   }
 
   // ── A concurrent burst cannot run more compares than the limit ─────────
