@@ -10,7 +10,7 @@ import {
 } from "@/lib/db/schema";
 import { logEvent } from "@/lib/logger";
 import { resolveTargetUserId } from "@/lib/campaigns/scope";
-import { campaignForBrowser, managedCampaignRefusal } from "@/lib/campaigns/managed-campaign";
+import { campaignForBrowser, contactForBrowser, managedCampaignRefusal } from "@/lib/campaigns/managed-campaign";
 import { outboundCampaignsGate } from "@/lib/campaigns/plan-gate";
 import { withoutToolsStore } from "@/lib/tools/store";
 import { withoutMissionStore } from "@/lib/mission/store";
@@ -59,12 +59,12 @@ export async function GET(req: NextRequest, ctx: Ctx) {
     1000,
   );
 
-  const contacts = await db
+  const contacts = (await db
     .select()
     .from(campaignContacts)
     .where(eq(campaignContacts.campaignId, id))
     .orderBy(desc(campaignContacts.createdAt))
-    .limit(limit);
+    .limit(limit)).map(contactForBrowser);
 
   const [counts] = await db
     .select({

@@ -217,6 +217,76 @@ async function main() {
     assert.deepEqual([await open(id(1)), await open(id(2))], [0, 168]);
     console.log("ok: the shared dialler takes none of the app's contacts at any hour, and serves the campaign beside");
   }
+  // ── 6. The count of wrong texts ────────────────────────────────────────
+  {
+    const { setAside } = await import("../../lib/call-centres-api/dial-check");
+    const { callingHours, name, tries, captureFields } = mock(1, "running");
+    const change = (day: number) => call("POST", `campaigns/${id(1)}`, ONE, { campaign: { name, tries, captureFields, callingHours: { ...callingHours, days: [day] } } });
+    const set = (to: string) => db.execute(sql`UPDATE campaigns SET status = ${to} WHERE id = ${id(1)}`);
+    const made = async () => {
+      await kit.wipe();
+      await kit.plant(ONE, mock(1, "running", 5));
+      const ids = ((await db.execute(sql`SELECT id FROM campaign_contacts ORDER BY phone_number`)) as unknown as { id: string }[]).map((c) => c.id);
+      await db.execute(sql`UPDATE campaign_contacts SET status = 'claimed', attempts = 1, claimed_at = now() WHERE id IN (${ids[0]}, ${ids[1]}, ${ids[2]})`);
+      return ids;
+    };
+    const count = async () => (await stored(1)).call_window.wrongTexts;
+
+    // Paused, its hours changed, held and lifted between the second and the third: all is kept.
+    const [a, b, c] = await made();
+    await setAside(ONE, id(1), a);
+    await setAside(ONE, id(1), b);
+    const progress = async () => ((await call("GET", `campaigns/${id(1)}`, ONE)).json.campaign as Row).progress;
+    assert.deepEqual(await progress(), { callableTotal: 5, called: 1, done: 2, remaining: 2, held: 0, inCall: 1 });
+    assert.equal((await call("POST", `campaigns/${id(1)}/state`, ONE, { action: "pause" })).status, 200);
+    assert.deepEqual(await inApp(1), ["paused", null]);
+    assert.equal((await change(4)).status, 200);
+    for (const action of ["pause", "lift"]) assert.equal((await act(id(1), ADMIN, action)).status, 200);
+    assert.deepEqual(await count(), [a, b]);
+    for (const viewer of [ONE, ADMIN]) assert.ok(!JSON.stringify([await ask(list, "GET", "", viewer), await ask(one, "GET", id(1), viewer)]).includes("wrongTexts"));
+    await set("running");
+    await setAside(ONE, id(1), c);
+    assert.deepEqual(await inApp(1), ["paused", "call_text_wrong"]);
+    assert.deepEqual([await count(), ((await stored(1)).call_window.hours as Row).days], [undefined, [4]]);
+    assert.deepEqual(await progress(), { callableTotal: 5, called: 0, done: 0, remaining: 5, held: 0, inCall: 0 }, "the three wait again");
+    // Its answer is the one of any paused campaign.
+    assert.deepEqual(await call("POST", `campaigns/${id(1)}/state`, ONE, { action: "resume" }), { status: 409, json: { error: "activation_needed" } });
+
+    // Their place among those who wait is no date to show.
+    const placed = (await db.execute(sql`SELECT count(*)::int AS n FROM campaign_contacts WHERE next_attempt_at < '2000-01-01'`))[0] as { n: number };
+    assert.equal(placed.n, 3);
+    const soon = new Date(Date.now() + 3_600_000).toISOString();
+    const [, , , d] = ((await db.execute(sql`SELECT id FROM campaign_contacts ORDER BY phone_number`)) as unknown as { id: string }[]).map((x) => x.id);
+    await db.execute(sql`UPDATE campaign_contacts SET next_attempt_at = ${soon}::timestamptz WHERE id = ${d}`);
+    for (const route of [one, live]) {
+      const { json } = await ask(route, "GET", id(1), ADMIN);
+      assert.deepEqual((json.contacts as Row[]).map((x) => x.nextAttemptAt).filter(Boolean), [soon]);
+    }
+    for (const path of ["campaigns?limit=5", `campaigns/${id(1)}`, `campaigns/${id(1)}/shared-contacts`]) assert.ok(!JSON.stringify((await call("GET", path, ONE)).json).includes("1970-"));
+
+    // Another reason that was there stays; a campaign that is over gets none.
+    for (const [state, before, after] of [["paused", "offer_changed", "offer_changed"], ["completed", null, undefined]] as const) {
+      const three = (await made()).slice(0, 3);
+      await set(state);
+      if (before) await db.execute(sql`UPDATE campaigns SET call_window = call_window || ${JSON.stringify({ pausedBecause: before })}::jsonb`);
+      for (const contact of three) await setAside(ONE, id(1), contact);
+      assert.deepEqual([(await stored(1)).status, (await stored(1)).call_window.pausedBecause], [state, after]);
+    }
+
+    // Counted at the same time as a change of the hours: both are there.
+    await made();
+    await set("paused");
+    let changed: ReturnType<typeof change> | null = null;
+    await db.transaction(async (tx) => {
+      await tx.execute(sql`UPDATE campaigns SET call_window = call_window || '{"wrongTexts": ["x"]}'::jsonb WHERE id = ${id(1)}`);
+      changed = change(5);
+      for (let i = 0; i < 200 && (await db.execute(sql`SELECT 1 FROM pg_stat_activity WHERE wait_event_type = 'Lock'`)).length === 0; i++) await new Promise((r) => setTimeout(r, 25));
+    });
+    assert.equal((await changed!).status, 200);
+    assert.deepEqual([await count(), ((await stored(1)).call_window.hours as Row).days], [["x"], [5]]);
+    console.log("ok: the count of wrong texts lasts through every change, and its pause says why");
+  }
+
   console.log("ALL CALL-CENTRES BRAKE DB TESTS PASSED");
 }
 

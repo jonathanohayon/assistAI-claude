@@ -13,7 +13,7 @@ import {
   type CallWindow,
   type DispatchTick,
 } from "@/lib/campaigns/live";
-import { campaignForBrowser } from "@/lib/campaigns/managed-campaign";
+import { campaignForBrowser, contactForBrowser } from "@/lib/campaigns/managed-campaign";
 import { dispatchMode } from "@/lib/campaigns/dispatch-mode";
 import { campaignEventsWhere, eventContactId } from "@/lib/campaigns/live-events";
 import { eventRowForBrowser } from "@/lib/event-display";
@@ -117,7 +117,7 @@ export async function GET(req: NextRequest, ctx: Ctx) {
       callState: c.callState,
       callStateAt: c.callStateAt?.toISOString() ?? null,
       attempts: c.attempts,
-      nextAttemptAt: c.nextAttemptAt?.toISOString() ?? null,
+      nextAttemptAt: contactForBrowser(c).nextAttemptAt?.toISOString() ?? null,
     }))
     .sort((a, b) => contactRank(a.status, a.callState) - contactRank(b.status, b.callState));
 

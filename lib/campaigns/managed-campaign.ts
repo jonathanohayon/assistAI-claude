@@ -23,9 +23,13 @@ export const managedCampaignRefusal = (campaign: Pick<Campaign, "callWindow">): 
  */
 export function campaignForBrowser<T extends Pick<Campaign, "callWindow">>(campaign: T): T & { managedInApp?: true; pausedByAdmin?: boolean } {
   if (!isAppWindow(campaign.callWindow)) return campaign;
-  const { brake, ...callWindow } = campaign.callWindow as Campaign["callWindow"] & { brake?: unknown };
+  const { brake, wrongTexts: _, ...callWindow } = campaign.callWindow as Campaign["callWindow"] & { brake?: unknown; wrongTexts?: unknown };
   return { ...campaign, callWindow, managedInApp: true, pausedByAdmin: brake !== undefined };
 }
+
+/** A contact as a browser gets it: a date before 2000 only says its place among those who wait (lib/campaigns/claim.ts). */
+export const contactForBrowser = <T extends { nextAttemptAt: Date | null }>(contact: T): T =>
+  contact.nextAttemptAt && contact.nextAttemptAt.getTime() < Date.UTC(2000, 0) ? { ...contact, nextAttemptAt: null } : contact;
 
 /** The admin acting for the account (?asUserId, checked by resolveTargetUserId), or null for its owner. */
 async function adminFor(accountId: string): Promise<string | null> {
