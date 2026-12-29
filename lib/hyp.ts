@@ -172,17 +172,29 @@ export async function createPaymentUrl(input: CreatePaymentInput): Promise<strin
  */
 export async function verifyPayment(
   search: string,
-): Promise<{ ok: boolean; ccode: string | null; raw: Record<string, string> }> {
+): Promise<{ ok: boolean; ccode: string | null; raw: Record<string, string>; answered: boolean }> {
   const { Masof, PassP, KEY } = creds();
   const back = readHypReturn(search);
-  if (!back) return { ok: false, ccode: null, raw: {} };
+  if (!back) return { ok: false, ccode: null, raw: {}, answered: true };
 
   const ours = new URLSearchParams({ action: "APISign", What: "VERIFY", KEY, PassP, Masof });
-  const res = await fetch(`${HYP_BASE_URL}?${ours.toString()}&${back.forwarded}`);
+  const res = await fetch(`${HYP_BASE_URL}?${ours.toString()}&${back.forwarded}`, { signal: AbortSignal.timeout(VERIFY_TIMEOUT_MS) });
   const answer = Object.fromEntries(new URLSearchParams((await res.text()).trim()));
 
   const authentic = res.ok && answer.CCode === "0";
-  if (!authentic) return { ok: false, ccode: answer.CCode ?? null, raw: answer };
+  if (!authentic) return { ok: false, ccode: answer.CCode ?? null, raw: answer, answered: res.ok && !!answer.CCode };
   const ccode = back.fields.CCode;
-  return { ok: ccode === "0", ccode, raw: { ...back.fields, ...answer, CCode: ccode } };
+  return { ok: ccode === "0", ccode, raw: { ...back.fields, ...answer, CCode: ccode }, answered: true };
+}
+
+/** The customer waits for it, twice at most (askProvider). */
+const VERIFY_TIMEOUT_MS = 6000;
+
+/** verifyPayment, asked once more when the provider gives no answer (unreachable, too slow, an error page). Null = still none. */
+export async function askProvider(search: string): Promise<Awaited<ReturnType<typeof verifyPayment>> | null> {
+  for (let tries = 0; tries < 2; tries++) {
+    const verify = await verifyPayment(search).catch(() => null);
+    if (verify?.answered) return verify;
+  }
+  return null;
 }

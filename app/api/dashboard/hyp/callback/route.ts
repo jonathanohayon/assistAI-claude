@@ -4,16 +4,18 @@ import { NextRequest, NextResponse } from "next/server";
 import { nextPaidUntil, validateHypReturn } from "@/lib/billing-activation";
 import type { Period } from "@/lib/billing-pricing";
 import { db } from "@/lib/db";
+import { databaseFault } from "@/lib/db/fault";
 import { paymentOrders, users } from "@/lib/db/schema";
 import { sendSubscriptionConfirmationEmail } from "@/lib/email";
 import { auditCode } from "@/lib/events/audit-events";
-import { extractCardFromVerify, verifyPayment } from "@/lib/hyp";
+import { askProvider, extractCardFromVerify } from "@/lib/hyp";
 import { logEvent } from "@/lib/logger";
 import { accountBillingPathLocalized, SIGNED_OUT_PAYMENT, signedOutPaymentPath } from "@/lib/site-paths";
 import { resolveSite } from "@/lib/site-resolve";
 import { accountSite } from "@/lib/site-url";
 import { activateProductsOrder } from "@/lib/order-activation";
-import { alertRefusedPayment, alertSecondPayment, answerToKeep, markOrderFailed } from "@/lib/payment-return";
+import { alertRefusedPayment, alertSecondPayment, answerToKeep, closeWithoutAccount, lockAccountThenOrder, markOrderFailed } from "@/lib/payment-return";
+import { PAYMENT_BEING_CHECKED, PAYMENT_UNDER_REVIEW, reportPaymentNotSaved, reportPaymentNotConfirmed, retryPassingFault, transactionAlreadyUsed } from "@/lib/payment-save";
 import { isUuid } from "@/lib/uuid";
 import { HYP_CCODE_SUCCESS, reportPaymentForDeletedAccount } from "@/lib/payment-deleted-account";
 
@@ -24,13 +26,63 @@ export const dynamic = "force-dynamic";
 // (re-select FOR UPDATE + garde unique sur hyp_transaction_id), puis on
 // redirige vers la page billing avec un flag de statut.
 export async function GET(req: NextRequest) {
-  const url = new URL(req.url);
-  const params = Object.fromEntries(url.searchParams.entries());
+  const seen: Seen = { asked: false, confirmed: false };
+  try {
+    return await handleReturn(req, seen);
+  } catch (e) {
+    // What the provider says decides the answer; it is asked here when it
+    // was not yet.
+    const { code } = databaseFault(e);
+    const url = new URL(req.url);
+    const orderId = url.searchParams.get("Order") ?? "";
+    const locale = localeOf(Object.fromEntries(url.searchParams.entries()));
+    const billing = (q: string) => breakOut(accountBillingPathLocalized(resolveSite(req.headers).site, locale) + q);
+    if (!seen.asked) {
+      const verify = await askProvider(url.search);
+      if (!verify?.ok && saysPaid(url.searchParams.get("CCode"))) {
+        await reportPaymentNotConfirmed(orderId, verify ? "not_authentic" : "no_answer");
+        return billing(PAYMENT_UNDER_REVIEW);
+      }
+      if (verify?.ok && (!verify.raw.Order || verify.raw.Order === orderId)) Object.assign(seen, { confirmed: true, amount: verify.raw.Amount });
+    }
+    // A closed code.
+    if (!seen.confirmed) throw new Error(`payment return failed (${code})`);
+    await reportPaymentNotSaved(orderId, seen.amount, code);
+    return billing(`${PAYMENT_BEING_CHECKED}&order=${orderId}`);
+  }
+}
+
+/** What this return knows so far: the provider was asked; it confirmed the payment of THIS order. */
+type Seen = { asked: boolean; confirmed: boolean; amount?: string };
+
+/** The return itself says « paid »: a claim, until the provider confirms it. */
+const saysPaid = (ccode: string | null | undefined): boolean => ccode === HYP_CCODE_SUCCESS;
+
+function localeOf(params: Record<string, string>): string {
   // Whitelist stricte de la locale : elle est interpolée dans l'URL de
   // redirection, donc une valeur arbitraire (ex: "//evil.com") serait un
   // open-redirect. On retombe sur "fr" si la valeur n'est pas connue.
   const rawLocale = params.locale || "fr";
-  const locale = ["fr", "he", "en"].includes(rawLocale) ? rawLocale : "fr";
+  return ["fr", "he", "en"].includes(rawLocale) ? rawLocale : "fr";
+}
+
+function breakOut(target: string) {
+  const html =
+    '<!doctype html><html><head><meta charset="utf-8"></head><body><script>' +
+    "var t=" +
+    JSON.stringify(target) +
+    ";try{(window.top||window).location.replace(t);}catch(e){window.location.replace(t);}" +
+    "</script></body></html>";
+  return new NextResponse(html, {
+    status: 200,
+    headers: { "content-type": "text/html; charset=utf-8" },
+  });
+}
+
+async function handleReturn(req: NextRequest, seen: Seen): Promise<NextResponse> {
+  const url = new URL(req.url);
+  const params = Object.fromEntries(url.searchParams.entries());
+  const locale = localeOf(params);
 
   // Le paiement tourne dans une iframe (popup sur le dashboard). Au retour HYP
   // on est donc DANS l'iframe : on renvoie une mini-page qui casse vers le
@@ -43,18 +95,8 @@ export async function GET(req: NextRequest) {
   // billing page (lib/site-paths.ts).
   const site = resolveSite(req.headers).site;
   const billing = (q: string) => breakOut(accountBillingPathLocalized(site, locale) + q);
-  function breakOut(target: string) {
-    const html =
-      '<!doctype html><html><head><meta charset="utf-8"></head><body><script>' +
-      "var t=" +
-      JSON.stringify(target) +
-      ";try{(window.top||window).location.replace(t);}catch(e){window.location.replace(t);}" +
-      "</script></body></html>";
-    return new NextResponse(html, {
-      status: 200,
-      headers: { "content-type": "text/html; charset=utf-8" },
-    });
-  }
+
+  const signedOut = (outcome: Parameters<typeof signedOutPaymentPath>[2]) => breakOut(signedOutPaymentPath(site, locale, outcome));
 
   // Annulation explicite (cancelUrl de HYP) — pas de paiement à vérifier.
   if (params.cancelled === "1") return billing("?payment=cancelled");
@@ -64,7 +106,7 @@ export async function GET(req: NextRequest) {
   // would throw → a 500): it is an unknown order, today's plain failed return.
   if (!orderId || !isUuid(orderId)) return billing("?payment=failed");
 
-  const [row] = await db
+  const [row] = await retryPassingFault(() => db
     .select({
       id: paymentOrders.id,
       userId: paymentOrders.userId,
@@ -79,7 +121,7 @@ export async function GET(req: NextRequest) {
     })
     .from(paymentOrders)
     .where(eq(paymentOrders.id, orderId))
-    .limit(1);
+    .limit(1));
   if (!row) return billing("?payment=failed");
   // user_id NULL = the account was deleted (migration 0079: the order row
   // outlives it as a payment record). Nothing to activate: never verified
@@ -93,7 +135,7 @@ export async function GET(req: NextRequest) {
   if (row.userId === null) {
     await reportPaymentForDeletedAccount(row, params);
     const outcome = params.CCode === HYP_CCODE_SUCCESS ? SIGNED_OUT_PAYMENT.accountGone : SIGNED_OUT_PAYMENT.failed;
-    return breakOut(signedOutPaymentPath(site, locale, outcome));
+    return signedOut(outcome);
   }
   const order = { ...row, userId: row.userId };
 
@@ -102,12 +144,13 @@ export async function GET(req: NextRequest) {
   }
   const period: Period = order.period;
 
-  const verify = await verifyPayment(url.search);
+  seen.asked = true;
+  const verify = await askProvider(url.search);
   const now = new Date();
 
   // Not confirmed by HYP (a declined card, or a return we can't trust): the
   // order keeps its state, so a payment confirmed later still counts.
-  if (!verify.ok) {
+  if (!verify?.ok) {
     if (order.status === "paid") return billing("?paid=1");
     await logEvent({
       source: "auth",
@@ -115,9 +158,12 @@ export async function GET(req: NextRequest) {
       message: "subscription_payment_failed",
       level: "warn",
       userId: order.userId,
-      metadata: { orderId, ccode: auditCode(verify.ccode) },
+      metadata: { orderId, ccode: auditCode(verify?.ccode ?? null) },
     });
-    return billing("?payment=failed");
+    // ?payment=failed is for a return that says itself that nothing was paid.
+    if (!saysPaid(params.CCode)) return billing("?payment=failed");
+    await reportPaymentNotConfirmed(orderId, verify ? "not_authentic" : "no_answer");
+    return billing(PAYMENT_UNDER_REVIEW);
   }
 
   // Défense en profondeur : HYP renvoie l'Order qu'il a réellement validé.
@@ -135,8 +181,11 @@ export async function GET(req: NextRequest) {
       // Audit row: a closed code, never HYP's echoed value.
       metadata: { orderId, reason: "order_mismatch" },
     });
-    return billing("?payment=failed");
+    await alertRefusedPayment(order, verify.raw, "order_mismatch");
+    return billing(PAYMENT_UNDER_REVIEW);
   }
+
+  Object.assign(seen, { confirmed: true, amount: verify.raw.Amount });
 
   const check = validateHypReturn(
     {
@@ -170,38 +219,26 @@ export async function GET(req: NextRequest) {
       metadata: { orderId, reason },
     });
     await alertRefusedPayment(order, verify.raw, reason ?? "unknown");
-    return billing("?payment=failed");
+    return billing(PAYMENT_UNDER_REVIEW);
   }
 
   // P4: a multi-line order (products NOT NULL) is activated by its own code
   // (lib/order-activation.ts), after the SAME checks above. A legacy order
   // (products NULL) continues below, unchanged.
   if (order.products != null) {
-    return billing(
-      await activateProductsOrder({ order, period, verifyRaw: verify.raw, now, locale }),
-    );
+    const outcome = await activateProductsOrder({ order, period, verifyRaw: verify.raw, now, locale });
+    return outcome === null ? signedOut(SIGNED_OUT_PAYMENT.accountGone) : billing(outcome);
   }
 
   const txnId = verify.raw.Id ?? null;
 
   try {
-    const result = await db.transaction(async (tx) => {
-      const [order2] = await tx
-        .select({ status: paymentOrders.status })
-        .from(paymentOrders)
-        .where(eq(paymentOrders.id, order.id))
-        .for("update");
-      if (order2?.status === "paid") {
-        return { already: true };
-      }
+    const result = await retryPassingFault(() => db.transaction(async (tx) => {
+      const locked = await lockAccountThenOrder(tx, order.userId, order.id);
+      if (!locked) return "no_account" as const;
+      if (locked.status === "paid") return "already" as const;
 
-      const [user] = await tx
-        .select({ paidUntil: users.paidUntil })
-        .from(users)
-        .where(eq(users.id, order.userId))
-        .limit(1);
-
-      const newPaidUntil = nextPaidUntil(user?.paidUntil, now, period);
+      const newPaidUntil = nextPaidUntil(locked.paidUntil, now, period);
 
       // Capture token récurrent + carte masquée si HYP les renvoie (HK=True).
       // Stockage seul — la recharge auto par token reste gated (Phase D).
@@ -237,21 +274,19 @@ export async function GET(req: NextRequest) {
         })
         .where(eq(paymentOrders.id, order.id));
 
-      return { already: false };
-    });
+      return "paid" as const;
+    }));
 
-    if (result.already) {
+    if (result === "no_account") {
+      await closeWithoutAccount(order, verify.raw);
+      return signedOut(SIGNED_OUT_PAYMENT.accountGone);
+    }
+    if (result === "already") {
       await alertSecondPayment(order, verify.raw);
       return billing("?paid=1");
     }
   } catch (err) {
-    const code = (err as { code?: string })?.code;
-    const msg = err instanceof Error ? err.message : String(err);
-    if (
-      code === "23505" ||
-      msg.includes("hyp_transaction_id") ||
-      msg.includes("duplicate")
-    ) {
+    if (transactionAlreadyUsed(err)) {
       // La transaction HYP a déjà servi pour une autre commande : replay.
       await logEvent({
         source: "auth",
@@ -261,7 +296,8 @@ export async function GET(req: NextRequest) {
         userId: order.userId,
         metadata: { orderId, txnId: auditCode(txnId) },
       });
-      return billing("?payment=failed");
+      await alertRefusedPayment(order, verify.raw, "transaction_already_used");
+      return billing(PAYMENT_UNDER_REVIEW);
     }
     throw err;
   }
