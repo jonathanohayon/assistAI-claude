@@ -20,3 +20,9 @@ export const accountChangedAnswer = () => answer({ error: "account_changed" }, 4
 export const rateLimited = (retryAfterSec = DEFAULT_RETRY_AFTER_SEC) =>
   answer({ error: "rate_limited" }, 429, { "Retry-After": String(retryAfterSec) });
 export const unavailable = () => answer({ error: "unavailable" }, 503);
+
+/** The answer to a shared handler's refusal, or null when it accepted. */
+export function refusalOf(r: { status: number; body: Record<string, unknown>; retryAfterSec?: number }): NextResponse | null {
+  if (r.status === 200) return null;
+  return r.status === 429 ? rateLimited(r.retryAfterSec) : answer({ error: r.body.error }, r.status);
+}

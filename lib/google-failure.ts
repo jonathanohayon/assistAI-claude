@@ -79,6 +79,69 @@ export function classifyGoogleFailure(error: unknown, resource: GoogleResource):
   return "unknown";
 }
 
+/**
+ * Google's reason words an admin may read beside the outcome: a FIXED list. A
+ * word that is not here is stored as "other", never as it came.
+ */
+export const KNOWN_GOOGLE_REASONS: ReadonlySet<string> = new Set([
+  ...NETWORK_CODES,
+  ...QUOTA_REASONS,
+  ...OUR_PROJECT_REASONS,
+  ...PERMISSION_REASONS,
+  ...NOT_FOUND_REASONS,
+  ...["invalid_grant", "invalid_client", "unauthorized_client", "UNAUTHENTICATED", "authError"],
+  ...["badRequest", "invalid", "required", "INVALID_ARGUMENT", "failedPrecondition", "FAILED_PRECONDITION", "conflict", "deleted", "ABORTED"],
+  ...["backendError", "internalError", "INTERNAL", "UNAVAILABLE", "DEADLINE_EXCEEDED"],
+]);
+
+/** The error classes an admin may read when the failure is not Google's. */
+const KNOWN_ERROR_CLASSES = new Set(["TypeError", "RangeError", "SyntaxError", "ReferenceError"]);
+/** A Postgres code: five characters, the first two one of its error classes. */
+const DATABASE_CODE = /^(?:0[01238ABFLPZ9]|10|2[0-8BDF]|3[489BDF]|4[024]|5[34578]|72|F0|HV|P0|XX)[A-Z0-9]{3}$/;
+
+/**
+ * What a failure that says nothing of Google's is: the database's code or the
+ * error's class, on the error or its cause, only as listed above; else "other".
+ */
+function errorKind(error: unknown): string {
+  const levels = [obj(error), obj(obj(error)?.cause)];
+  const code = levels.map((l) => str(l?.code)).find((c) => c !== undefined && DATABASE_CODE.test(c));
+  return code ?? levels.map((l) => str(l?.name)).find((n) => n !== undefined && KNOWN_ERROR_CLASSES.has(n)) ?? "other";
+}
+
+export type GoogleFailureFacts = { outcome: GoogleOutcome; googleStatus?: number; googleReason?: string; errorKind?: string };
+
+/**
+ * What an event keeps of a failed Google call: the outcome, the HTTP status
+ * (a number) and Google's reason word when it is a known one ("other" when it
+ * is not; absent when there is none). The most precise known word wins: a
+ * listed reason, then the token endpoint's, then the general status. With
+ * neither a status nor a word (a bug of ours, the database): `errorKind`.
+ */
+export function googleFailureFacts(error: unknown, resource: GoogleResource): GoogleFailureFacts {
+  const e = obj(error);
+  const response = obj(e?.response);
+  const httpStatus = response?.status;
+  const { status, reasons, tokenError } = reasonsOf(obj(response?.data));
+  const words = [str(e?.code), str(obj(e?.cause)?.code)].filter((w) => w !== undefined && NETWORK_CODES.has(w));
+  words.push(...reasons, tokenError, status);
+  const said = words.filter((w): w is string => Boolean(w));
+  const known = said.find((w) => KNOWN_GOOGLE_REASONS.has(w));
+  const isStatus = typeof httpStatus === "number" && Number.isInteger(httpStatus) && httpStatus >= 100 && httpStatus <= 599;
+  return {
+    outcome: classifyGoogleFailure(error, resource),
+    ...(isStatus ? { googleStatus: httpStatus } : {}),
+    ...(!isStatus && said.length === 0 ? { errorKind: errorKind(error) } : {}),
+    ...(said.length > 0 ? { googleReason: known ?? "other" } : {}),
+  };
+}
+
+/** The same facts in one line: "unknown (403 accessNotConfigured)". */
+export function googleFailureLine({ outcome, googleStatus, googleReason, errorKind: kind }: GoogleFailureFacts): string {
+  const more = [googleStatus, googleReason, kind].filter((v) => v !== undefined).join(" ");
+  return more ? `${outcome} (${more})` : outcome;
+}
+
 /** The outcomes the tenant console shows (the customer's side). */
 export function isTheirsGoogleOutcome(v: unknown): v is (typeof GOOGLE_THEIRS_OUTCOMES)[number] {
   return typeof v === "string" && (GOOGLE_THEIRS_OUTCOMES as readonly string[]).includes(v);

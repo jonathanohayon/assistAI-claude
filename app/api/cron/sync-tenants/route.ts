@@ -4,7 +4,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireInternalSecret } from "@/lib/api/auth-guards";
 import { db } from "@/lib/db";
 import { users } from "@/lib/db/schema";
-import { classifyGoogleFailure } from "@/lib/google-failure";
+import { googleFailureFacts, googleFailureLine } from "@/lib/google-failure";
 import { logEvent } from "@/lib/logger";
 import { syncTenantCalendarToSheet } from "@/lib/sync-tenant";
 import { syncClientVisits } from "@/lib/loyalty-sync";
@@ -73,17 +73,16 @@ export async function GET(req: NextRequest) {
         });
       }
     } catch (e) {
-      const msg = e instanceof Error ? e.message : "sync failed";
+      const facts = googleFailureFacts(e, "sheet"); // closed codes only, never the error's text
       notSynced.failed++;
       counts.totalErrors++;
       await logEvent({
         source: "sync",
         event: "tenant_sync_failed",
-        message: `Sync ${t.id} crashed : ${msg.slice(0, 200)}`,
+        message: `Sync ${t.id} crashed : ${googleFailureLine(facts)}`,
         level: "error",
         userId: t.id,
-        // outcome (W2): classified from the status / reason code of the error, never its text.
-        metadata: { error: msg, outcome: classifyGoogleFailure(e, "sheet") },
+        metadata: { ...facts },
       });
     }
 

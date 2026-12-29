@@ -21,7 +21,7 @@ import { accountTimeZone } from "@/lib/account-timezone";
 import { accountRule, CLIENTS_HEADERS, CLIENTS_SHEET_TITLE, newRowNumber, upsertClient } from "@/lib/clients-sheet";
 import { ensureSheet } from "@/lib/sheets-helpers";
 import { getTenantGoogleClients } from "@/lib/google";
-import { classifyGoogleFailure, type GoogleOutcome, type GoogleResource } from "@/lib/google-failure";
+import { googleFailureFacts, googleFailureLine, type GoogleOutcome, type GoogleResource } from "@/lib/google-failure";
 
 /** Replaceable in tests. */
 export const syncTenantDeps = { getTenantGoogleClients };
@@ -36,16 +36,17 @@ export interface SyncTenantResult {
   errors: string[];
   /**
    * W2: the FIRST Google failure, classified from its status / reason code
-   * (lib/google-failure.ts), never from errors[]' text. The tenant console
+   * (lib/google-failure.ts), never from the error's text. The tenant console
    * shows it when it is the customer's side (sheet_not_found, …).
    */
   outcome?: GoogleOutcome;
 }
 
-/** Records one failure: its text in errors[] (admin only), the first one's outcome. */
+/** Records one failure: its step and closed facts in errors[], the first one's in `outcome`. Never the error's text. */
 function fail(result: SyncTenantResult, step: string, e: unknown, resource: GoogleResource) {
-  result.errors.push(`${step}: ${(e as Error).message}`);
-  if (!result.outcome) result.outcome = classifyGoogleFailure(e, resource);
+  const facts = googleFailureFacts(e, resource);
+  result.errors.push(`${step}: ${googleFailureLine(facts)}`);
+  if (!result.outcome) result.outcome = facts.outcome;
 }
 
 /**
