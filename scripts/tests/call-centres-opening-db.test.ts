@@ -254,6 +254,15 @@ async function main() {
     for (const [, error] of [await start(owner, theirs), await phone(owner, theirs), await browser(owner, good)]) assert.notEqual(error, "opening_unavailable", "not this refusal for the app's own agent");
     await db.execute(sql`UPDATE campaigns SET status = 'archived'`);
   }
+  {
+    const [who, other] = [await account("leads"), await account("reception")];
+    const theirs = await ended(other, await older(other));
+    const before = await stored();
+    assert.deepEqual(await start(who, theirs), [404, "not_found"], "another account's campaign is not started");
+    assert.deepEqual(await phone(who, theirs), [404, "not_found"], "nor tried");
+    assert.equal(await stored(), before);
+  }
+  console.log("ok: another account's campaign is not found");
   console.log("ok: an older agent, or none, is refused at the start, the test call and the browser test");
 
   // ── 7. Reception and vox: the statements of before, no more ────────────
