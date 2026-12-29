@@ -31,8 +31,10 @@ export type SafeErrorCode = (typeof SAFE_ERROR_CODES)[number];
  *   dial_failed  → campaigns/[id]/test-call (campaign-launch.tsx: testCallError)
  *   parse_failed → campaigns/[id]/import (contacts-import-step.tsx: createError)
  *   scan_error   → campaigns/learn (KnowledgeBrick.tsx: its error flag)
+ *   deletion_undone → an account's deletion the database undid: nothing was
+ *                     deleted (delete-account-section.tsx, vox delete-account-client.ts)
  */
-export const ROUTE_ERROR_CODES = ["dial_failed", "parse_failed", "scan_error"] as const;
+export const ROUTE_ERROR_CODES = ["dial_failed", "parse_failed", "scan_error", "deletion_undone"] as const;
 export type RouteErrorCode = (typeof ROUTE_ERROR_CODES)[number];
 
 /** Any fixed code a route may put in `{ error: <code> }` through lib/api/safe-error.ts. */

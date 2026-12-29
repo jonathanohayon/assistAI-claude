@@ -32,6 +32,12 @@ export function claimConnectorId(row: { connectorId: string | null; idempotencyK
   return i < 0 ? null : row.idempotencyKey.slice(i + 1) || null;
 }
 
+/** The key of a deleted account's rows (one random id each): it names nobody, and links to no connector. */
+const DELETED_KEY = "deleted-";
+export const deletedAccountKeySql = (): SQL => sql`${DELETED_KEY} || gen_random_uuid()`;
+export const ofDeletedAccount = (row: { idempotencyKey: string }): boolean => row.idempotencyKey.startsWith(DELETED_KEY);
+export const ofDeletedAccountSql = (): SQL => like(connectorNumberClaims.idempotencyKey, `${DELETED_KEY}%`);
+
 /** SQL: this account's claims made with this client key, in either form. */
 export function claimKeyWhere(userId: string, key: string): SQL {
   const C = connectorNumberClaims;

@@ -9,7 +9,7 @@
 //   1. a "releasing" claim whose users row is GONE, the provider release
 //      failing → a connector_number_release_failed row with user_id NULL and
 //      metadata { claimId, accountId }; the claim stays releasing; the admin
-//      alert names the claim id AND the number, never the account;
+//      alert names the claim id and the provider's reference, never the account;
 //   2. the provider succeeding (next run) → a connector_number_released row
 //      the same way (user_id NULL, { claimId, accountId }), the claim released;
 //   3. a LIVE account's release in the same run → user_id = the account, no
@@ -144,9 +144,9 @@ async function main() {
   const alert = alerts.find((a) => a.key === `connector_number_release_failed:${failClaim}`);
   assert.ok(alert, "one release-failed admin alert");
   assert.ok(alert.body.includes(failClaim), "the alert names the claim id");
-  assert.ok(alert.body.includes(E164[GONE_FAIL]), "the alert names the number");
-  assert.ok(!alert.body.includes(GONE_FAIL) && !alert.body.includes("@") && !alert.body.includes(SID[GONE_FAIL]), "no account id, e-mail or SID in the alert");
-  console.log("ok: a deleted account's failed release → event row (user_id NULL, { claimId, accountId }) + the alert names the number");
+  assert.ok(alert.body.includes(SID[GONE_FAIL]), "the alert names the provider's reference");
+  assert.ok(!alert.body.includes(GONE_FAIL) && !alert.body.includes("@") && !alert.body.includes(E164[GONE_FAIL]), "no account id, e-mail or whole number in the alert");
+  console.log("ok: a deleted account's failed release → event row (user_id NULL, { claimId, accountId }) + the alert names the provider's reference");
 
   // ── 2 + 3. Next run, the provider succeeding: gone and live accounts ─
   const okClaim = await addReleasingClaim(GONE_OK);
