@@ -243,7 +243,7 @@ async function sendOwnerNotice(
       event: sent.ok ? "signup_owner_notice_sent" : "signup_owner_notice_failed",
       message: sent.ok ? "Owner notice sent (sign-up attempt on an existing account)" : "Owner notice: send failed",
       userId,
-      metadata: { googleOnly, fallback: sent.fallback, error: sent.error },
+      metadata: { googleOnly, fallback: sent.fallback, error: sent.error?.replaceAll(email, "[email]") },
     });
   } catch {
     await deps
