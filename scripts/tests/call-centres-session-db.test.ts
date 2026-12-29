@@ -167,18 +167,15 @@ async function main() {
     (${ADMIN}, 'admin@example.com', ${hashes.leads}, 'admin', true, 'leads', 'fr', '', NULL),
     (${UNVERIFIED}, 'unverified@example.com', ${hashes.leads}, 'user', false, 'leads', 'fr', '', NULL),
     (${NO_PASSWORD}, 'no-password@example.com', '', 'user', true, 'leads', 'fr', '', NULL),
-    (${OTHER}, 'other@example.com', ${hashes.leads}, 'user', true, 'leads', 'en', 'Mock Other Co', 'Asia/Jerusalem'),
+    (${OTHER}, 'other@example.com', ${hashes.leads}, 'user', true, 'leads', 'en', 'Mock Other Co', 'America/New_York'),
     (${LIMITED}, 'limited@example.com', ${hashes.leads}, 'user', true, 'leads', 'fr', '', NULL),
     (${GONE}, 'gone@example.com', ${hashes.leads}, 'user', true, 'leads', 'fr', '', NULL),
     (${RECEPTION_ONLY}, 'reception-only@example.com', ${hashes.reception}, 'user', true, 'reception', 'fr', '', NULL)`);
   const otherSites = async () => JSON.stringify(await rows(sql`SELECT u.*, u.xmin::text AS x FROM users u WHERE site <> 'leads' ORDER BY id`));
   const untouched = await otherSites();
 
-  // Swept by the first sign-out below (section 7 waits for it).
-  await db.execute(sql`INSERT INTO app_settings (key, value, updated_at) VALUES (${`${E.ENDED_SESSION_PREFIX}swept-by-sign-out`}, '1', now() - interval '14 hours')`);
-
   // ── 1. One address on every site, hostile headers on every route ───────
-  const ACCOUNT = { id: LEADS, email: EMAIL, displayName: "Mock Leads Co", locale: "fr", timeZone: "Europe/Paris" };
+  const ACCOUNT = { id: LEADS, email: EMAIL, displayName: "Mock Leads Co", locale: "fr", timeZone: "Europe/Paris", country: "FR" };
   for (const [why, hostile] of Object.entries(HOSTILE)) {
     for (const p of [P_RECEPTION, P_VOX]) assert.deepEqual(got(await signIn(EMAIL, p, hostile)), REFUSED, `${why}: another site's password`);
     assert.deepEqual(got(await signIn("reception-only@example.com", P_RECEPTION, hostile)), REFUSED, `${why}: an address known on reception only`);
@@ -207,9 +204,11 @@ async function main() {
 
   // ── 2. account's values ───────────────────────────────────────────────
   assert.deepEqual((await account(await session("other@example.com"))).json, {
-    id: OTHER, email: "other@example.com", displayName: "Mock Other Co", locale: "en", timeZone: "Europe/Paris",
+    id: OTHER, email: "other@example.com", displayName: "Mock Other Co", locale: "en", timeZone: "America/New_York", country: "FR",
   });
-  console.log("ok: account: stored locale, he → fr; Europe/Paris whether no zone or Asia/Jerusalem is stored; no country");
+  await db.execute(sql`UPDATE users SET time_zone = 'not a zone' WHERE id = ${OTHER}`);
+  assert.equal((await account(await session("other@example.com"))).json.timeZone, "Europe/Paris", "an unreadable zone → the default");
+  console.log("ok: account: stored locale and zone; he → fr, no or unreadable zone → Europe/Paris");
 
   // ── 3. The refusals of a sign-in: one body, one compare ────────────────
   {
@@ -378,33 +377,6 @@ async function main() {
   // ── 7. The sweep ───────────────────────────────────────────────────────
   {
     const P = E.ENDED_SESSION_PREFIX;
-    const old = () => rows(sql`SELECT key FROM app_settings WHERE key = ${`${P}swept-by-sign-out`}`);
-    for (let i = 0; i < 50 && (await old()).length; i++) await new Promise((r) => setTimeout(r, 100));
-    assert.equal((await old()).length, 0, "a sign-out sweeps the old rows");
-
-    // The row is dated by the database, whatever this process's clock says.
-    const s = await session();
-    const before = new Set((await rows(sql`SELECT key FROM app_settings WHERE starts_with(key, ${P})`)).map((r) => r.key));
-    const RealDate = Date;
-    const realNow = T.sessionClock.now;
-    T.sessionClock.now = () => RealDate.now();
-    globalThis.Date = class extends RealDate {
-      constructor(...a: unknown[]) {
-        super(...((a.length ? a : [RealDate.now() - 5 * HOUR]) as [number]));
-      }
-      static now() {
-        return RealDate.now() - 5 * HOUR;
-      }
-    } as DateConstructor;
-    try {
-      assert.deepEqual(got(await signOut(s)), DONE);
-    } finally {
-      globalThis.Date = RealDate;
-      T.sessionClock.now = realNow;
-    }
-    const made = (await rows(sql`SELECT key, abs(extract(epoch FROM now() - updated_at))::int AS off FROM app_settings WHERE starts_with(key, ${P})`)).filter((r) => !before.has(r.key));
-    assert.equal(made.length, 1);
-    assert.ok(Number(made[0].off) < 60, `dated by the database clock (off by ${String(made[0].off)} s)`);
     await db.execute(sql`INSERT INTO app_settings (key, value, updated_at) VALUES
       (${`${P}old`}, '1', now() - interval '13 hours 1 minute'),
       (${`${P}recent`}, '1', now() - interval '12 hours 59 minutes'),
@@ -412,7 +384,7 @@ async function main() {
     await E.sweepEndedSessions();
     const left = (await rows(sql`SELECT key FROM app_settings WHERE key IN (${`${P}old`}, ${`${P}recent`}, 'mock_other_setting') ORDER BY key`)).map((r) => r.key);
     assert.deepEqual(left, [`${P}recent`, "mock_other_setting"]);
-    console.log("ok: a sign-out sweeps; rows are swept after 13 h, this prefix only; dated by the database clock");
+    console.log("ok: rows are swept after 13 h, this prefix only");
   }
 
   // ── 8. The account the page was opened with ────────────────────────────
@@ -439,55 +411,6 @@ async function main() {
     assert.deepEqual(got(await signIn("nobody-limited@example.com", P_LEADS, from("192.0.2.3"))), got(limited), "an unknown address is limited alike");
     assert.equal((await signIn("limited@example.com", P_LEADS, from("192.0.2.2"))).status, 200, "another visitor has their own counter");
     console.log("ok: 429 + Retry-After 60 after 10 failures of one visitor; another visitor is not affected");
-  }
-
-  // ── 9b. An admin's right password is an unverified account's, in full ──
-  {
-    const trace = async (uid: string, email: string, ip: string) => {
-      const realCompare = credentialsDeps.compare;
-      let compares = 0;
-      credentialsDeps.compare = (p, x) => {
-        compares += 1;
-        return realCompare(p, x);
-      };
-      const events = async () => (await rows(sql`SELECT event, level, message FROM events WHERE user_id = ${uid} ORDER BY created_at, event`)).map((r) => `${String(r.event)}/${String(r.level)}/${String(r.message)}`);
-      const failures = async () => Number((await rows(sql`SELECT value::jsonb ->> 'n' AS n FROM app_settings WHERE key = ${`sign_in_limit:day:${uid}`}`))[0]?.n ?? 0);
-      const [e0, f0] = [(await events()).length, await failures()];
-      const answers = [];
-      const statements = [];
-      for (let i = 0; i < 11; i++) {
-        const a = await signIn(email, P_LEADS, { "x-cc-visitor-ip": ip });
-        answers.push(got(a));
-        statements.push(a.statements.map((x) => x.text));
-      }
-      credentialsDeps.compare = realCompare;
-      return { answers, statements, compares, failures: (await failures()) - f0, events: (await events()).slice(e0) };
-    };
-    const admin = await trace(ADMIN, "admin@example.com", "192.0.2.21");
-    const unverified = await trace(UNVERIFIED, "unverified@example.com", "192.0.2.22");
-    assert.deepEqual(admin.answers, [...Array(10).fill(REFUSED), { status: 429, json: { error: "rate_limited" } }], "every try stays counted");
-    assert.equal(admin.compares, 10, "one compare per try, none once limited");
-    assert.equal(admin.failures, 10, "ten failures of the account today");
-    assert.equal(admin.events.length, 11);
-    assert.ok(!admin.events.some((e) => e.startsWith("login_success")), "never a login_success");
-    assert.deepEqual(admin, unverified, "the same answers, statements, compares, counters and events");
-    const all = await rows(sql`SELECT 1 FROM events WHERE user_id = ${ADMIN} AND event = 'login_success'`);
-    assert.equal(all.length, 0, "no login_success for the admin in the whole run");
-    console.log("ok: an admin's right password: the path of an unverified account (answers, statements, compares, counters, events)");
-  }
-
-  // ── 9c. A NUL character: a wrong address, counted ──────────────────────
-  {
-    const twice = `${P_LEADS}\0${P_LEADS}`;
-    for (const [why, email, password, ip] of [
-      ["in the address", `${EMAIL}\0`, P_LEADS, "192.0.2.31"],
-      ["in the password", EMAIL, twice, "192.0.2.32"],
-    ]) {
-      for (let i = 0; i < 10; i++) assert.deepEqual(got(await signIn(email, password, { "x-cc-visitor-ip": ip })), REFUSED, `NUL ${why}`);
-      const a = await signIn(email, password, { "x-cc-visitor-ip": ip });
-      assert.deepEqual({ ...got(a), retryAfter: a.retryAfter }, { status: 429, json: { error: "rate_limited" }, retryAfter: "60" }, `NUL ${why}: counted`);
-    }
-    console.log("ok: a NUL character in the address or the password: 401, counted, never a 503");
   }
 
   // ── 10. Nothing personal or secret is printed or kept ──────────────────

@@ -12,7 +12,7 @@
 // Then, as a route needs them: visitorHeaders and readJsonObject here,
 // requireAccount in ./account.ts.
 
-import { isIPv4, isIPv6 } from "node:net";
+import { isIP } from "node:net";
 
 import type { NextRequest, NextResponse } from "next/server";
 
@@ -59,31 +59,13 @@ export function callCentresRoute(handler: (req: NextRequest) => Promise<NextResp
 }
 
 /**
- * One spelling per IP address, or null when `ip` is not one: an IPv6 is
- * lower-cased and compressed, an IPv4 mapped into IPv6 (::ffff:192.0.2.1) is
- * that IPv4. A zone id (fe80::1%eth0) is refused: it names an interface of
- * one machine, not a visitor.
- */
-function canonicalIp(ip: string): string | null {
-  if (isIPv4(ip)) return ip;
-  if (!isIPv6(ip) || ip.includes("%")) return null;
-  // The URL parser writes every IPv6 in its canonical form, between brackets.
-  const v6 = new URL(`http://[${ip}]/`).hostname.slice(1, -1);
-  const mapped = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(v6);
-  if (!mapped) return v6;
-  const [high, low] = [parseInt(mapped[1], 16), parseInt(mapped[2], 16)];
-  return [high >> 8, high & 255, low >> 8, low & 255].join(".");
-}
-
-/**
  * The headers handed to a shared handler: a new set holding only x-real-ip,
- * the visitor's address given by the caller, in its one spelling (the limits
- * per IP count on it).
+ * the visitor's address given by the caller (the limits per IP count on it).
  * Missing or not one IP address: 400, so visitors never share a counter.
  */
 export function visitorHeaders(req: NextRequest): { ok: true; handed: Headers } | { ok: false; response: NextResponse } {
-  const ip = canonicalIp(req.headers.get("x-cc-visitor-ip") ?? "");
-  if (!ip) return { ok: false, response: invalidRequest() };
+  const ip = req.headers.get("x-cc-visitor-ip") ?? "";
+  if (isIP(ip) === 0) return { ok: false, response: invalidRequest() };
   return { ok: true, handed: new Headers({ "x-real-ip": ip }) };
 }
 

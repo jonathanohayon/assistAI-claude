@@ -4,8 +4,6 @@
 import type { Site } from "@/lib/sites";
 
 export const CALL_CENTRES_SITE: Site = "leads";
-/** The time zone of every account of this site, whatever its row stores. */
-export const CALL_CENTRES_TIME_ZONE = "Europe/Paris";
 
 /**
  * A handler's production dependencies with `site` replaced by the constant.
