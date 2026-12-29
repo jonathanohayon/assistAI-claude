@@ -162,7 +162,7 @@ function readVoice(v: unknown): AgentVoice | null {
 }
 
 /** Offered by its name slug, and with a stored form for outbound calls. */
-const voiceOffered = (slug: string) => VOICE_SLUGS.includes(slug) && outboundVoiceFromWire(slug) !== null;
+export const voiceOffered = (slug: string) => VOICE_SLUGS.includes(slug) && outboundVoiceFromWire(slug) !== null;
 
 const isWebAddress = (v: unknown): v is string => isTextUpTo(v, AGENT_LIMITS.knowledgeUrl) && /^https?:\/\//i.test(v) && URL.canParse(v);
 
