@@ -105,11 +105,17 @@ export class DeletionUndoneError extends Error {
   }
 }
 
-/** The Postgres code of a refusal by the server, or null (no answer, a server going away, not a database error). */
+/**
+ * The Postgres code of a refusal by the server, or null (no answer, a server
+ * going away, not a database error). Only an error the server SENT has a
+ * severity: a socket's code can look like Postgres's (EPIPE).
+ */
 function refusalCode(e: unknown): string | null {
-  const own = (e as { code?: unknown } | null)?.code;
-  const code = own ?? (e as { cause?: { code?: unknown } } | null)?.cause?.code;
-  return typeof code === "string" && /^[0-9A-Z]{5}$/.test(code) && !/^(08|57P)/.test(code) ? code : null;
+  type Sent = { code?: unknown; severity?: unknown } | null | undefined;
+  for (const x of [e as Sent, (e as { cause?: Sent } | null)?.cause]) {
+    if (x?.severity === "ERROR" && typeof x.code === "string") return /^(08|57P)/.test(x.code) ? null : x.code;
+  }
+  return null;
 }
 
 /**

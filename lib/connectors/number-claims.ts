@@ -258,7 +258,8 @@ async function heldElsewhere(c: ClaimRow): Promise<{ number: boolean; line: bool
  * Gives the claim's number back: the provider's release, then off the LiveKit
  * allow-list. In that order: while the release fails, a number whose account
  * is still there keeps its line. The list knows numbers only, so who holds the
- * number is read AGAIN before the removal (a purchase writes its row first).
+ * number is read AGAIN before the removal (a connector's
+ * purchase writes its row first; the onboarding's, just after the line).
  * Both are idempotent (already gone = done). Throws when either failed.
  * "kept" = another account of ours holds the number: nothing was called.
  */
@@ -321,8 +322,8 @@ export async function releaseClaim(claimId: string): Promise<"released" | "faile
     return "failed";
   }
   await db.transaction(async (tx) => {
-    // The claim, then its number: the order of an account's deletion.
-    await tx.select({ id: connectorNumberClaims.id }).from(connectorNumberClaims).where(eq(connectorNumberClaims.id, c.id)).for("update");
+    // The number, then its claim: the order of every delete of a number (ON
+    // DELETE SET NULL) and of an account's deletion.
     if (c.phoneNumberId) {
       await tx
         .delete(phoneNumbers)
@@ -584,6 +585,8 @@ export async function releaseAccountClaims(
  */
 export async function recordDeletedAccountNumbers(tx: Tx, userId: string): Promise<string[]> {
   const C = connectorNumberClaims;
+  // The numbers before their claims (releaseClaim's order).
+  await tx.select({ id: phoneNumbers.id }).from(phoneNumbers).where(eq(phoneNumbers.userId, userId)).orderBy(phoneNumbers.id).for("update");
   await tx.execute(sql`
     INSERT INTO connector_number_claims (user_id, site, idempotency_key, e164, country_code, provider, twilio_sid, status, created_at)
     SELECT p.user_id, u.site, ${deletedAccountKeySql()}, regexp_replace(p.phone_number, '^whatsapp:', ''), p.country_code, 'twilio', p.twilio_sid, 'releasing', p.created_at

@@ -86,6 +86,9 @@ const GONE1 = id(0xda9); // h
 const GONE2 = id(0xdaa); // h
 const GONE3 = id(0xdac); // h
 const GONE4 = id(0xdaf); // h
+const GONE5 = id(0xdba); // h
+const CUT1 = id(0xdbb); // d
+const CUT2 = id(0xdbc); // d
 const LOST = id(0xdab); // d: the connection lost at the commit
 
 type Json = Record<string, unknown> & { error?: string };
@@ -223,6 +226,9 @@ async function main() {
     [GONE2, "reception", "active"],
     [GONE3, "reception", "active"],
     [GONE4, "reception", "active"],
+    [GONE5, "reception", "active"],
+    [CUT1, "reception", "active"],
+    [CUT2, "reception", "active"],
     [LOST, "reception", "active"],
   ] as const) {
     await db.execute(sql`INSERT INTO users (id, email, password_hash, role, subscription_plan, subscription_status, subscription_period, paid_until, trial_ends_at, email_verified, locale, site, products)
@@ -387,6 +393,22 @@ async function main() {
     await db.execute(sql.raw("DROP TRIGGER mock_undo ON users"));
   }
   assert.deepEqual(fake.calls.slice(callsBefore), []);
+  // Committed, then the socket fails: codes that look like Postgres's, or not.
+  const session = (db as unknown as { session: { transaction: (...x: unknown[]) => Promise<unknown> } }).session;
+  const realTransaction = session.transaction;
+  for (const [uid, n, code] of [[CUT1, 921, "EPIPE"], [CUT2, 922, "ECONNRESET"]] as const) {
+    await older(uid, IL(n), `PNmockdelacct0${n}`);
+    as(uid);
+    session.transaction = async (...a) => {
+      await realTransaction.apply(session, a);
+      throw Object.assign(new Error("mock: write"), { code });
+    };
+    await assert.rejects(deleteAccount(uid), (e: Error) => e.name !== "DeletionUndoneError", `${code} after the commit: never "undone"`);
+    session.transaction = realTransaction;
+    assert.equal(await userExists(uid), false);
+  }
+  assert.equal((await cron()).status, 200);
+  assert.deepEqual(fake.calls.slice(callsBefore).filter((c) => c.startsWith("release ")).sort(), ["release PNmockdelacct0921", "release PNmockdelacct0922"], "the hourly cleanup gives their numbers back");
   as(UNDONE);
   callsBefore = fake.calls.length;
   assert.equal((await deleteAccount(UNDONE)).status, 200, "the next try goes through");
@@ -496,6 +518,15 @@ async function main() {
   assert.match(alerts.at(-1)!.subject, /not a Twilio reference/);
   assert.ok(alerts.at(-1)!.body.includes("mock-elsewhere-0919") && !alerts.at(-1)!.body.includes(IL(919)));
   console.log("ok: h. a closed row hides no number; a reference that is not Twilio's is told");
+
+  await older(GONE5, IL(920), "PNmockdelacct0920");
+  await closed(id(0xdfc), IL(920), "PNmockdelacct0920", "active", false);
+  as(GONE5);
+  callsBefore = fake.calls.length;
+  const toldActive = alerts.length;
+  assert.equal((await deleteAccount(GONE5)).status, 200);
+  assert.deepEqual([fake.calls.slice(callsBefore), alerts.length - toldActive], [[], 1], "another account's live claim on it: kept, and told");
+  await db.execute(sql`DELETE FROM connector_number_claims WHERE user_id = ${id(0xdfc)}`);
 
   // Bought by the other account while ours is being released.
   await older(GONE3, IL(913), "PNmockdelacct0913");

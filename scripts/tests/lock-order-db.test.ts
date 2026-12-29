@@ -17,7 +17,9 @@
 //      payment (a plan order and a products order): both finish, no lock
 //      conflict, the account gone, the order kept as paid.
 //   6. a campaign result while an ordinary edit of the account and of the
-//      campaign is not committed yet: it doesn't wait for it.
+//      campaign is not committed yet: it doesn't wait for it;
+//   7. a number deleted elsewhere (its claim follows, ON DELETE SET NULL)
+//      beside its release, and beside the account's deletion: no lock conflict.
 // Without the account's and the campaign's locks first in campaign-result, 1
 // is RED (a lock conflict); without the retry, 3 and 4 are RED. 2 and 5 are controls.
 // With a stronger lock (FOR UPDATE) in campaign-result, 6 is RED.
@@ -293,6 +295,43 @@ async function main() {
       console.log(`ok: 5. ${name}: both finish, no lock conflict, the order kept as paid`);
     }
   }
+
+  // ── 7. A number deleted elsewhere, beside its release or the deletion ──
+  const { releaseClaim } = await import("../../lib/connectors/number-claims");
+  for (const [k, what] of [
+    [71, "its release"],
+    [72, "the account's deletion"],
+  ] as const) {
+    const uid = await account(k);
+    const [num, claim] = [id(0x4000 + k), id(0x5000 + k)];
+    const e164 = `+155501000${k}`;
+    const SID = `PNmocklockorder${k}`;
+    await db.execute(sql`INSERT INTO phone_numbers (id, user_id, phone_number, label, twilio_sid) VALUES (${num}, ${uid}, ${e164}, 'Mock', ${SID})`);
+    await db.execute(sql`INSERT INTO connector_number_claims (id, user_id, site, idempotency_key, e164, country_code, provider, twilio_sid, phone_number_id, status)
+      VALUES (${claim}, ${uid}, 'reception', ${`mock-${k}`}, ${e164}, 'US', 'twilio', ${SID}, ${num}, 'releasing')`);
+    (fake.owned ??= []).push({ sid: SID, phoneNumber: e164, friendlyName: "mock" });
+    const before = await deadlocks();
+    const other = postgres(url!, { max: 1, prepare: false });
+    const { started } = await other.begin(async (tx) => {
+      await tx`SET LOCAL deadlock_timeout = '30s'`; // so ours is the one stopped
+      await tx`SELECT id FROM phone_numbers WHERE id = ${num} FOR UPDATE`;
+      const started = settle<unknown>(k === 71 ? releaseClaim(claim) : del(uid).then((r) => r.status));
+      let held = 0;
+      for (let i = 0; i < 300 && !held; i++) {
+        held = await n(sql`SELECT count(*)::int AS n FROM pg_stat_activity WHERE wait_event_type = 'Lock'`);
+        if (!held) await new Promise((r) => setTimeout(r, 10));
+      }
+      assert.ok(held, `presence: ${what} waits for the number`);
+      await tx`DELETE FROM phone_numbers WHERE id = ${num}`;
+      return { started };
+    });
+    const r = await started;
+    await other.end();
+    assert.deepEqual([r.e, r.v], [undefined, k === 71 ? "released" : 200], what);
+    assert.equal((await deadlocks()) - before, 0, `${what}: no lock conflict`);
+    assert.deepEqual((await rows<{ status: string }>(sql`SELECT status FROM connector_number_claims WHERE id = ${claim}`)).map((x) => x.status), ["released"]);
+  }
+  console.log("ok: 7. a number deleted elsewhere beside its release or its account's deletion: no lock conflict");
 
   // ── 6. An ordinary edit doesn't hold a result back ────────────────────
   {
