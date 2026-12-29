@@ -88,9 +88,9 @@ export const addressLimiterKey = (site: Site, email: string): string =>
 export const normaliseEmail = (raw: unknown): string =>
   typeof raw === "string" ? raw.trim().toLowerCase() : "";
 
-/** Same bar the signup form already used (an "@"), plus a sane length, and only characters the database can hold. */
+/** Same bar the signup form already used (an "@"), plus a sane length. */
 export const isPlausibleEmail = (email: string): boolean =>
-  email.length >= 3 && email.length <= 320 && email.includes("@") && !/[\s\0]/.test(email);
+  email.length >= 3 && email.length <= 320 && email.includes("@") && !/\s/.test(email);
 
 // The per-address HMAC key of the code cap and the owner notice. It lives
 // with the other AUTH_SECRET-derived keys (lib/auth/signup-address-key.ts).
