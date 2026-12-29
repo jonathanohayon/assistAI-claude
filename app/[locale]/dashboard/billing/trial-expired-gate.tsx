@@ -11,7 +11,7 @@ import { currencySymbol, resolvePrice, type PlanPricingMap } from "@/lib/plan-pr
 import { paymentHold, showsRecentOrder } from "@/lib/payment-return-state";
 import { type Plan, type PlanKey } from "@/lib/plans";
 
-import { PaymentHoldNotice, RecentOrderNotice } from "./payment-notices";
+import { PaymentHoldNotice, PaymentResultLine, RecentOrderNotice } from "./payment-notices";
 
 type Period = "monthly" | "annual";
 
@@ -256,6 +256,13 @@ export function TrialExpiredGate({
               )}
             </div>
 
+            {(address.payment === "failed" || address.payment === "cancelled") && (
+              <div className="mt-5 text-center">
+                <PaymentResultLine kind={address.payment === "failed" ? "err" : "info"}>
+                  {t(address.payment === "failed" ? "paymentFailed" : "paymentCancelled")}
+                </PaymentResultLine>
+              </div>
+            )}
             {showsRecentOrder(recentOrder, address) && (
               <div className="mt-5 text-center">
                 <RecentOrderNotice />

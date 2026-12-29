@@ -1,6 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import type { ReactNode } from "react";
 
 import type { PaymentHold } from "@/lib/payment-return-state";
 
@@ -23,6 +24,25 @@ export function PaymentHoldNotice({ hold, supportUrl }: { hold: PaymentHold; sup
         </a>
       )}
     </div>
+  );
+}
+
+/** What the payment page answered: paid, failed or cancelled. One look on the billing page and on the gate over it. */
+export function PaymentResultLine({ kind, children }: { kind: "ok" | "err" | "info"; children: ReactNode }) {
+  return (
+    <p
+      role="status"
+      data-payment-result={kind}
+      className={`rounded-xl border px-4 py-2.5 text-xs ${
+        kind === "ok"
+          ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+          : kind === "err"
+            ? "border-red-200 bg-red-50 text-red-700"
+            : "border-[var(--color-border)] bg-white text-[var(--color-muted-foreground)]"
+      }`}
+    >
+      {children}
+    </p>
   );
 }
 

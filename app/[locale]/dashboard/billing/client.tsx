@@ -22,7 +22,7 @@ import { classifyChange } from "@/lib/subscription";
 
 import { paymentHold, showsRecentOrder } from "@/lib/payment-return-state";
 
-import { PaymentHoldNotice, RecentOrderNotice } from "./payment-notices";
+import { PaymentHoldNotice, PaymentResultLine, RecentOrderNotice } from "./payment-notices";
 import { closedCheckoutView, renewTarget, renewalView, type RenewalView } from "./renewal-view";
 
 import { DeleteAccountSection } from "../settings/delete-account-section";
@@ -319,18 +319,7 @@ export function BillingClient({
   return (
     <div className="mt-8 flex flex-col gap-10">
       {flash && (
-        <p
-          role="status"
-          className={`rounded-xl border px-4 py-2.5 text-xs ${
-            flash.kind === "ok"
-              ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-              : flash.kind === "err"
-                ? "border-red-200 bg-red-50 text-red-700"
-                : "border-[var(--color-border)] bg-white text-[var(--color-muted-foreground)]"
-          }`}
-        >
-          {flash.msg}
-        </p>
+        <PaymentResultLine kind={flash.kind}>{flash.msg}</PaymentResultLine>
       )}
       {hold && <PaymentHoldNotice hold={hold} supportUrl={supportUrl} />}
       {recentOrder && <RecentOrderNotice />}

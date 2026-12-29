@@ -85,6 +85,15 @@ for (const l of ["fr", "en", "he"] as const) {
     assert.ok(text(recent).includes(M.recentOrder) && recent.includes(`>${M.gateSelect}<`), `${at}: the question, and the pay buttons stay`);
     assert.ok(!gate("payment=cancelled", { ...over, recentOrder: true }).includes("data-recent-order"), `${at}: not after a cancelled payment`);
     assert.ok(!gate("", over).includes("data-recent-order"), `${at}: no recent order, no question`);
+    // A failed or cancelled payment: the billing page's own line, and the pay buttons stay.
+    const line = (html: string) => /<p role="status" data-payment-result=[\s\S]*?<\/p>/.exec(html)?.[0] ?? null;
+    for (const [payment, said] of [["failed", M.paymentFailed], ["cancelled", M.paymentCancelled]] as const) {
+      const html = gate(`payment=${payment}`, over);
+      assert.ok(line(html) && text(line(html)!).includes(said), `${at} ${payment}: said on the gate`);
+      assert.equal(line(html), line(page(`payment=${payment}`)), `${at} ${payment}: the same line as the billing page`);
+      assert.ok(html.includes(`>${M.gateSelect}<`), `${at} ${payment}: the pay buttons stay`);
+    }
+    for (const query of ["", "payment=checking", "payment=review", "payment=other"]) assert.equal(line(gate(query, over)), null, `${at} ${query}: no result line`);
   }
 }
 console.log("  ✓ the billing page and the gate say the same thing, and hold no pay button meanwhile");
