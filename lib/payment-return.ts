@@ -14,7 +14,8 @@ import { and, eq, ne, sql, type SQL } from "drizzle-orm";
 
 import { alertAdmins } from "@/lib/alerts";
 import { db } from "@/lib/db";
-import { paymentOrders } from "@/lib/db/schema";
+import { paymentOrders, users } from "@/lib/db/schema";
+import { reportConfirmedPaymentWithoutAccount } from "@/lib/payment-deleted-account";
 
 const DEDUP_MS = 24 * 60 * 60 * 1000;
 
@@ -39,6 +40,26 @@ const ACCOUNTING_FIELDS = ["CCode", "Id", "Amount", "Coin"] as const;
 export function answerToKeep(raw: Raw): SQL {
   const accounting = Object.fromEntries(ACCOUNTING_FIELDS.flatMap((k) => (/^[\w.-]{1,64}$/.test(raw[k] ?? "") ? [[k, raw[k]]] : [])));
   return sql`CASE WHEN ${paymentOrders.userId} IS NULL THEN ${JSON.stringify(accounting)}::jsonb ELSE ${JSON.stringify(raw)}::jsonb END`;
+}
+
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+/**
+ * The first step of recording a payment: the account's row, THEN the order's,
+ * both locked. Every transaction that takes both takes the account first
+ * (lib/release-user.ts too). Null = no account.
+ */
+export async function lockAccountThenOrder(tx: Tx, userId: string, orderId: string): Promise<{ paidUntil: Date | null; status: string | undefined } | null> {
+  const [account] = await tx.select({ paidUntil: users.paidUntil }).from(users).where(eq(users.id, userId)).for("update");
+  if (!account) return null;
+  const [order] = await tx.select({ status: paymentOrders.status }).from(paymentOrders).where(eq(paymentOrders.id, orderId)).for("update");
+  return { paidUntil: account.paidUntil, status: order?.status };
+}
+
+/** A confirmed payment whose order has no account: the order is closed, one alert. */
+export async function closeWithoutAccount(order: Order, raw: Raw): Promise<void> {
+  await markOrderFailed(order.id, raw);
+  await reportConfirmedPaymentWithoutAccount(order, raw);
 }
 
 /** Closes an order as failed, unless it is paid. */

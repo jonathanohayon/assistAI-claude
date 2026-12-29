@@ -14,8 +14,8 @@ import { accountBillingPathLocalized, SIGNED_OUT_PAYMENT, signedOutPaymentPath }
 import { resolveSite } from "@/lib/site-resolve";
 import { accountSite } from "@/lib/site-url";
 import { activateProductsOrder } from "@/lib/order-activation";
-import { alertRefusedPayment, alertSecondPayment, answerToKeep, markOrderFailed } from "@/lib/payment-return";
-import { PAYMENT_BEING_CHECKED, PAYMENT_UNDER_REVIEW, reportPaymentNotSaved, reportPaymentUnanswered, retryPassingFault, transactionAlreadyUsed } from "@/lib/payment-save";
+import { alertRefusedPayment, alertSecondPayment, answerToKeep, closeWithoutAccount, lockAccountThenOrder, markOrderFailed } from "@/lib/payment-return";
+import { PAYMENT_BEING_CHECKED, PAYMENT_UNDER_REVIEW, reportPaymentNotSaved, reportPaymentNotConfirmed, retryPassingFault, transactionAlreadyUsed } from "@/lib/payment-save";
 import { isUuid } from "@/lib/uuid";
 import { HYP_CCODE_SUCCESS, reportPaymentForDeletedAccount } from "@/lib/payment-deleted-account";
 
@@ -39,8 +39,8 @@ export async function GET(req: NextRequest) {
     const billing = (q: string) => breakOut(accountBillingPathLocalized(resolveSite(req.headers).site, locale) + q);
     if (!seen.asked) {
       const verify = await askProvider(url.search);
-      if (!verify && saysPaid(url.searchParams.get("CCode"))) {
-        await reportPaymentUnanswered(orderId);
+      if (!verify?.ok && saysPaid(url.searchParams.get("CCode"))) {
+        await reportPaymentNotConfirmed(orderId, verify ? "not_authentic" : "no_answer");
         return billing(PAYMENT_UNDER_REVIEW);
       }
       if (verify?.ok && (!verify.raw.Order || verify.raw.Order === orderId)) Object.assign(seen, { confirmed: true, amount: verify.raw.Amount });
@@ -96,6 +96,8 @@ async function handleReturn(req: NextRequest, seen: Seen): Promise<NextResponse>
   const site = resolveSite(req.headers).site;
   const billing = (q: string) => breakOut(accountBillingPathLocalized(site, locale) + q);
 
+  const signedOut = (outcome: Parameters<typeof signedOutPaymentPath>[2]) => breakOut(signedOutPaymentPath(site, locale, outcome));
+
   // Annulation explicite (cancelUrl de HYP) — pas de paiement à vérifier.
   if (params.cancelled === "1") return billing("?payment=cancelled");
 
@@ -133,7 +135,7 @@ async function handleReturn(req: NextRequest, seen: Seen): Promise<NextResponse>
   if (row.userId === null) {
     await reportPaymentForDeletedAccount(row, params);
     const outcome = params.CCode === HYP_CCODE_SUCCESS ? SIGNED_OUT_PAYMENT.accountGone : SIGNED_OUT_PAYMENT.failed;
-    return breakOut(signedOutPaymentPath(site, locale, outcome));
+    return signedOut(outcome);
   }
   const order = { ...row, userId: row.userId };
 
@@ -145,12 +147,6 @@ async function handleReturn(req: NextRequest, seen: Seen): Promise<NextResponse>
   seen.asked = true;
   const verify = await askProvider(url.search);
   const now = new Date();
-
-  // No answer: the order keeps its state.
-  if (!verify && order.status !== "paid" && saysPaid(params.CCode)) {
-    await reportPaymentUnanswered(orderId);
-    return billing(PAYMENT_UNDER_REVIEW);
-  }
 
   // Not confirmed by HYP (a declined card, or a return we can't trust): the
   // order keeps its state, so a payment confirmed later still counts.
@@ -164,7 +160,10 @@ async function handleReturn(req: NextRequest, seen: Seen): Promise<NextResponse>
       userId: order.userId,
       metadata: { orderId, ccode: auditCode(verify?.ccode ?? null) },
     });
-    return billing("?payment=failed");
+    // ?payment=failed is for a return that says itself that nothing was paid.
+    if (!saysPaid(params.CCode)) return billing("?payment=failed");
+    await reportPaymentNotConfirmed(orderId, verify ? "not_authentic" : "no_answer");
+    return billing(PAYMENT_UNDER_REVIEW);
   }
 
   // Défense en profondeur : HYP renvoie l'Order qu'il a réellement validé.
@@ -182,7 +181,8 @@ async function handleReturn(req: NextRequest, seen: Seen): Promise<NextResponse>
       // Audit row: a closed code, never HYP's echoed value.
       metadata: { orderId, reason: "order_mismatch" },
     });
-    return billing("?payment=failed");
+    await alertRefusedPayment(order, verify.raw, "order_mismatch");
+    return billing(PAYMENT_UNDER_REVIEW);
   }
 
   Object.assign(seen, { confirmed: true, amount: verify.raw.Amount });
@@ -226,31 +226,19 @@ async function handleReturn(req: NextRequest, seen: Seen): Promise<NextResponse>
   // (lib/order-activation.ts), after the SAME checks above. A legacy order
   // (products NULL) continues below, unchanged.
   if (order.products != null) {
-    return billing(
-      await activateProductsOrder({ order, period, verifyRaw: verify.raw, now, locale }),
-    );
+    const outcome = await activateProductsOrder({ order, period, verifyRaw: verify.raw, now, locale });
+    return outcome === null ? signedOut(SIGNED_OUT_PAYMENT.accountGone) : billing(outcome);
   }
 
   const txnId = verify.raw.Id ?? null;
 
   try {
     const result = await retryPassingFault(() => db.transaction(async (tx) => {
-      const [order2] = await tx
-        .select({ status: paymentOrders.status })
-        .from(paymentOrders)
-        .where(eq(paymentOrders.id, order.id))
-        .for("update");
-      if (order2?.status === "paid") {
-        return { already: true };
-      }
+      const locked = await lockAccountThenOrder(tx, order.userId, order.id);
+      if (!locked) return "no_account" as const;
+      if (locked.status === "paid") return "already" as const;
 
-      const [user] = await tx
-        .select({ paidUntil: users.paidUntil })
-        .from(users)
-        .where(eq(users.id, order.userId))
-        .limit(1);
-
-      const newPaidUntil = nextPaidUntil(user?.paidUntil, now, period);
+      const newPaidUntil = nextPaidUntil(locked.paidUntil, now, period);
 
       // Capture token récurrent + carte masquée si HYP les renvoie (HK=True).
       // Stockage seul — la recharge auto par token reste gated (Phase D).
@@ -286,10 +274,14 @@ async function handleReturn(req: NextRequest, seen: Seen): Promise<NextResponse>
         })
         .where(eq(paymentOrders.id, order.id));
 
-      return { already: false };
+      return "paid" as const;
     }));
 
-    if (result.already) {
+    if (result === "no_account") {
+      await closeWithoutAccount(order, verify.raw);
+      return signedOut(SIGNED_OUT_PAYMENT.accountGone);
+    }
+    if (result === "already") {
       await alertSecondPayment(order, verify.raw);
       return billing("?paid=1");
     }
@@ -304,7 +296,8 @@ async function handleReturn(req: NextRequest, seen: Seen): Promise<NextResponse>
         userId: order.userId,
         metadata: { orderId, txnId: auditCode(txnId) },
       });
-      return billing("?payment=failed");
+      await alertRefusedPayment(order, verify.raw, "transaction_already_used");
+      return billing(PAYMENT_UNDER_REVIEW);
     }
     throw err;
   }

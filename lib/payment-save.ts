@@ -51,13 +51,14 @@ export async function reportPaymentNotSaved(orderId: string, confirmedAmount: st
   });
 }
 
-/** One alert: the order, to look up at the provider. Never throws. */
-export async function reportPaymentUnanswered(orderId: string): Promise<void> {
-  console.error(`[payment] order ${orderId}: no answer from the provider`);
+/** One alert: the order, to look up at the provider, and why (a closed code). Never throws. */
+export async function reportPaymentNotConfirmed(orderId: string, reason: "no_answer" | "not_authentic"): Promise<void> {
+  console.error(`[payment] order ${orderId}: not confirmed (${reason})`);
+  const said = reason === "no_answer" ? "HYP did not answer when asked to confirm" : "HYP did not recognise this return when asked to confirm";
   await alertAdmins({
-    key: `payment_unanswered:${orderId}`,
-    subject: "A payment is NOT confirmed: the provider did not answer",
-    body: `Order ${orderId}. The customer came back from the payment page, but HYP did not answer when asked to confirm. The payment is NOT confirmed and nothing was activated. Look the order up at HYP: if it was paid, activate it by hand or refund it.`,
+    key: `payment_not_confirmed:${orderId}`,
+    subject: "A payment is NOT confirmed: look it up at HYP",
+    body: `Order ${orderId} (${reason}). The customer came back from the payment page as paid, but ${said}. The payment is NOT confirmed and nothing was activated. Look the order up at HYP: if it was paid, activate it by hand or refund it.`,
     dedupMs: 24 * 60 * 60 * 1000,
     withoutDatabase: true,
   });

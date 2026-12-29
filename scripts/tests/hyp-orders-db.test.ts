@@ -713,9 +713,9 @@ async function main() {
       const a = await open();
       const waiting = await one(a.id);
       const xUser = (await userRow(uid)).xmin;
-      assert.equal(await back(a.id, null), "failed");
+      assert.equal(await back(a.id, null), "review");
       assert.equal(await back(a.id, { CCode: "33", Id: "mock-declined", Amount: a.amount }), "failed");
-      assert.equal(await back(a.id, { CCode: "0", Id: "mock-other", Order: id(0xee), Amount: a.amount }), "failed");
+      assert.equal(await back(a.id, { CCode: "0", Id: "mock-other", Order: id(0xee), Amount: a.amount }), "review");
       assert.deepEqual(await one(a.id), waiting, `${kind}: a waiting order changed`);
       assert.equal((await userRow(uid)).xmin, xUser, `${kind}: the account changed`);
       assert.deepEqual(
@@ -727,7 +727,7 @@ async function main() {
         ],
         `${kind}: closed codes only`,
       );
-      assert.equal(alertsFor(a.id).length, 0, `${kind}: nothing was paid, nobody is alerted`);
+      assert.deepEqual(alertsFor(a.id).map((m) => /NOT confirmed/.test(m.subject) && m.text.includes("(not_authentic)")), [true], `${kind}: one alert`);
 
       // The payment confirmed after them counts.
       const txn = `mock-first-${kind}`;
@@ -742,14 +742,14 @@ async function main() {
       assert.equal(await back(a.id, { CCode: "33", Id: "mock-declined", Amount: a.amount }), "paid");
       assert.equal(await back(a.id, { CCode: "0", Id: "mock-other", Order: id(0xee), Amount: a.amount }), "paid");
       assert.equal(await back(a.id, { CCode: "0", Id: txn, Amount: a.amount }), "paid");
-      assert.equal(alertsFor(a.id).length, 0, `${kind}: the same transaction again is no second payment`);
+      assert.equal(alertsFor(a.id).length, 1, `${kind}: the same transaction again is no second payment`);
       // Another transaction on it: one alert, however many returns.
       assert.equal(await back(a.id, { CCode: "0", Id: "mock-second", Amount: a.amount }), "paid");
       assert.equal(await back(a.id, { CCode: "0", Id: "mock-second", Amount: a.amount }), "paid");
       assert.deepEqual(await one(a.id), paid, `${kind}: a paid order changed`);
       assert.equal((await userRow(uid)).xmin, xPaid, `${kind}: a second payment touched the account`);
       assert.equal((await events(a.id)).length, evPaid, `${kind}: a return that changes nothing is logged`);
-      const second = alertsFor(a.id);
+      const second = alertsFor(a.id).slice(1);
       assert.deepEqual(second.map((m) => /paid twice/.test(m.subject)), [true], kind);
 
       // Confirmed after the order's 30 minutes: refused as before, and one alert.
@@ -832,7 +832,8 @@ async function main() {
       assert.equal(await back(stays.id, answer), "paid", "the same return later activates it");
       assert.equal(await orderIsPaid(uid, stays.id), true);
       assert.equal(await orderIsPaid(id(0xee), stays.id), false, "for its own account only");
-      assert.equal(await back(down.id, { ...answer }), "failed", "a transaction already on another order");
+      assert.equal(await back(down.id, { ...answer }), "review", "a transaction already on another order");
+      assert.ok(alertsFor(down.id).at(-1)!.text.includes("(transaction_already_used)"));
       assert.deepEqual((await events(down.id)).map((e) => e.event), ["subscription_payment_duplicate"]);
       // The provider gives no answer: asked twice, ?payment=review, one alert.
       const silent = await open();
