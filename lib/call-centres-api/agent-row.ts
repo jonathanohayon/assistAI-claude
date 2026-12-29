@@ -2,7 +2,8 @@
 //
 //   mission      what its owner wrote that no column holds as such, marked
 //                `app`. lib/mission/store.ts reads this shape as "never set"
-//                and refuses it in a save, so the two never mix;
+//                and refuses it in a save, so the two never mix. The
+//                dashboard does not edit such an agent;
 //   the columns  what a call reads: language, voice, greeting, spoken name,
 //                and two texts made here on each save:
 //                  knowledge     the company, what a sale offers, then the
@@ -13,6 +14,7 @@
 // them from its campaign.
 
 import type { OutboundAgent } from "@/lib/db/schema";
+import { CALL_CENTRES_APP_MARK as APP_MARK } from "@/lib/mission/store";
 import { outboundPersonaUpdates } from "@/lib/persona/store";
 import { outboundVoiceConfigUpdates } from "@/lib/voice/route-writes";
 import { currentOutboundVoice } from "@/lib/voice/store";
@@ -22,7 +24,6 @@ import { personalityToRealtime } from "@/lib/voice-tuning";
 
 import { withKeys, type AgentInput, type AgentQuestion, type Language } from "./agent-input";
 
-export const APP_MARK = "call-centres";
 const VERSION = 1;
 
 /** The agent as the app reads it. */

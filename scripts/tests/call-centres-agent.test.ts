@@ -6,6 +6,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 
+import { planOutboundAgentPatch } from "../../lib/outbound-agents/patch";
 import { AGENT_LIMITS as L, checkAgentInput, MAX_AGENT_BODY_BYTES, withKeys, type AgentInput, type AgentQuestion } from "../../lib/call-centres-api/agent-input";
 import { agentFromRow, rowFromAgent } from "../../lib/call-centres-api/agent-row";
 import { PURPOSE_DEFAULTS } from "../../lib/call-centres-api/purpose-defaults";
@@ -106,6 +107,14 @@ const without = (o: Record<string, unknown>, key: string) => Object.fromEntries(
     }
   }
 
+  // The app reads an agent back with these same limits: change them there first.
+  assert.deepEqual(L, {
+    objective: 4000, successRule: 4000, questions: 20, questionLabel: 120, questionOptions: 20, questionOption: 60,
+    noiseReduction: { min: 1, max: 10 }, patience: { min: 1, max: 5 }, dial: { min: 1, max: 10 },
+    keyTerms: { items: 50, chars: 40 }, pronunciations: { items: 50, termChars: 40, sayAsChars: 80 }, knowledgeUrls: 10,
+    companyName: 120, offer: 2000, greeting: 1000, neverSay: 2000, spokenName: 80, instructions: 8000, knowledge: 20_000, knowledgeUrl: 2000,
+  });
+
   // Each length: at the limit, and one over. An emoji counts for two, as in the app.
   const texts: [string, number, (t: string) => Record<string, unknown>, string][] = [
     ["companyName", 120, (t) => sale({ companyName: t }), "invalid_agent"],
@@ -191,6 +200,7 @@ for (const id of ["", "Liat", "marin", "voice-101", "voice-201", "constructor", 
   assert.equal(b.knowledge, "Company: Exemple Jardins");
   assert.deepEqual([b.instructions, b.greeting, b.language, b.agentName], ["", "", "en", "Liat"]);
   const read = agentFromRow(b);
+  assert.equal(read.language, "en");
   assert.deepEqual([read.offer, read.greeting, read.neverSay, read.advanced], ["Unused", null, null, null]);
   assert.equal(row(sale({ voice: { ...VOICE, voiceId: "noam" } })).agentName, "Noam", "without a name: its voice's");
   for (const speed of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) {
@@ -201,6 +211,18 @@ for (const id of ["", "Liat", "marin", "voice-101", "voice-201", "constructor", 
   const persona = a.personaConfig as Record<string, unknown>;
   const kept = row(sale(), { ...a, personaConfig: { ...persona, aiDisclosure: { enabled: true, text: "" } } } as OutboundAgent);
   assert.deepEqual((kept.personaConfig as { aiDisclosure: unknown }).aiDisclosure, { enabled: true, text: "" });
+
+  const engine = row(sale(), { ...a, voiceConfig: { ...(a.voiceConfig as object), engine: "openai" } } as OutboundAgent);
+  assert.equal((a.voiceConfig as { engine: unknown }).engine, "auto");
+  assert.equal((engine.voiceConfig as { engine: unknown }).engine, "openai");
+
+  // ── The dashboard edits any agent but the app's ──
+  for (const isAdmin of [false, true]) {
+    for (const body of [{}, { name: "x" }, { mission: null }, { mission: { kind: "qualify_lead" } }, { voiceConfig: { patience: 1 } }]) {
+      assert.deepEqual(planOutboundAgentPatch(body, a, isAdmin), { error: { status: 409, body: { error: "managed_in_app" } } }, JSON.stringify(body));
+    }
+    for (const mission of [null, { version: 1, kind: "qualify_lead", cold: true }]) assert.ok("set" in planOutboundAgentPatch({ name: "x" }, { ...a, mission }, isAdmin));
+  }
 
   // ── The shared readers of the same column ──
   assert.equal(currentAgentMission(a.mission), null, "the app's shape reads as never set");

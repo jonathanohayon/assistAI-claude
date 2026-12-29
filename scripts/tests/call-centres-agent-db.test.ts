@@ -247,7 +247,50 @@ async function main() {
     console.log("ok: another site, a deleted account and an unreadable agent: nothing read, nothing written");
   }
 
-  // ── 6. The agents the app did not make ──────────────────────────────────
+  // ── 6. The dashboard's own route, and an account deleted while its save waits ──
+  {
+    const { PATCH } = (await import("../../app/api/dashboard/outbound-agents/[id]/route")) as unknown as {
+      PATCH: (r: InstanceType<typeof NextRequest>, c: { params: Promise<{ id: string }> }) => Promise<Response>;
+    };
+    const patch = async (agentId: string, body: object) => {
+      ambient.session = { user: { id: ADMIN } };
+      const res = await PATCH(new NextRequest(`https://x.example.com/?asUserId=${ONE}`, { method: "PATCH", body: JSON.stringify(body) }), { params: Promise.resolve({ id: agentId }) });
+      return { status: res.status, json: (await res.json()) as Row };
+    };
+    const long = full({ advanced: largest().advanced, neverSay: "Un prix." });
+    const saved = agentOf(await save(ONE, long));
+    const served = async () => JSON.stringify({ ...(await config(String(saved.id))), updatedAt: null });
+    const before = await served();
+    for (const body of [{}, { name: "x" }, { mission: null }, { mission: { kind: "qualify_lead" } }]) assert.deepEqual(await patch(String(saved.id), body), refused("managed_in_app", 409));
+    const { writeTools } = await import("../../lib/tools/write");
+    const tools = async (agentId: string) => JSON.stringify((await rows(sql`SELECT tools_config, updated_at FROM outbound_agents WHERE id = ${agentId}`))[0]);
+    const toolsBefore = await tools(String(saved.id));
+    assert.deepEqual(await writeTools(ONE, String(saved.id), {}), { ok: false, status: 409, body: { error: "managed_in_app" } });
+    assert.equal(await tools(String(saved.id)), toolsBefore);
+    assert.deepEqual(agentOf(await read(ONE)), saved);
+    assert.equal(await served(), before);
+    // Any other agent of the account: edited as before.
+    await db.execute(sql`INSERT INTO outbound_agents (id, user_id, name) VALUES (${id(0xb03)}, ${ONE}, 'Mock')`);
+    const edited = await patch(id(0xb03), { agentName: "Renamed", mission: { kind: "qualify_lead" } });
+    assert.deepEqual([edited.status, (edited.json.agent as Row).agentName], [200, "Renamed"]);
+
+    assert.deepEqual(await writeTools(ONE, id(0xb03), {}), { ok: true });
+
+    let waiting: Promise<Answer> | undefined;
+    await db.transaction(async (tx) => {
+      await tx.execute(sql`DELETE FROM users WHERE id = ${TWO}`);
+      waiting = save(TWO, sale());
+      for (let i = 0; ; i++) {
+        if ((await rows(sql`SELECT 1 FROM pg_stat_activity WHERE wait_event_type = 'Lock'`)).length) break;
+        assert.ok(i < 200, "the save waits for the account");
+        await new Promise((r) => setTimeout(r, 25));
+      }
+    });
+    assert.deepEqual(await waiting, refused("signed_out", 401));
+    console.log("ok: the dashboard does not edit the app's agent; an account deleted during a save is signed out");
+  }
+
+  // ── 7. The agents the app did not make ──────────────────────────────────
   assert.equal(await others(), untouched);
   console.log(`ok: ${missions.length + 1} agents made elsewhere: same rows, same missions read, same session config served`);
   console.log("ALL CALL-CENTRES AGENT DB TESTS PASSED");

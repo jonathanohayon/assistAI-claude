@@ -64,6 +64,13 @@ export function agentMissionUpdates(
   return { updates: { mission: p.value } };
 }
 
+/** The mark, in the same column, of an agent made in the call-centres app (lib/call-centres-api/agent-row.ts). */
+export const CALL_CENTRES_APP_MARK = "call-centres";
+
+/** Such an agent is one whole, written by the app only: the dashboard does not edit it (it can delete it). */
+export const isCallCentresAppAgent = (stored: unknown): boolean =>
+  typeof stored === "object" && stored !== null && (stored as { app?: unknown }).app === CALL_CENTRES_APP_MARK;
+
 /** A row without the mission store: for every route that spreads an outbound_agents row. */
 export function withoutMissionStore<T extends Record<string, unknown>>(row: T): Omit<T, "mission"> {
   const { mission: _m, ...rest } = row;

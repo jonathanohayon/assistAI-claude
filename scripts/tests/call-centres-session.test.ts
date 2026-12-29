@@ -213,6 +213,10 @@ async function main() {
   assert.equal(sized(100).length, 100);
   assert.ok((await readJsonObject(bodyReq(sized(MAX_BODY_BYTES)))).ok, "at the limit");
   assert.ok(!(await readJsonObject(bodyReq(sized(MAX_BODY_BYTES + 1)))).ok, "one byte over");
+  const raw = (...bytes: number[]) => new Uint8Array([...Buffer.from('{"a":"'), ...bytes, ...Buffer.from('"}')]);
+  assert.ok((await readJsonObject(bodyReq(raw(0xc3, 0xa9)))).ok, "UTF-8");
+  assert.ok(!(await readJsonObject(bodyReq(new Uint8Array([0xef, 0xbb, 0xbf, ...Buffer.from("{}")])))).ok, "a byte order mark is not JSON");
+  for (const bytes of [[0xc3, 0x28], [0xff], [0xed, 0xa0, 0x80]]) assert.ok(!(await readJsonObject(bodyReq(raw(...bytes)))).ok, `not UTF-8: ${bytes}`);
   // An endless stream with a small announced length: stopped at the limit.
   let sentBytes = 0;
   const endless = new ReadableStream<Uint8Array>({

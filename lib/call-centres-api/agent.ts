@@ -10,9 +10,10 @@ import { and, asc, eq, sql } from "drizzle-orm";
 import { userIdOnSite } from "@/lib/auth/account-lookup";
 import { db } from "@/lib/db";
 import { outboundAgents, users } from "@/lib/db/schema";
+import { CALL_CENTRES_APP_MARK as APP_MARK } from "@/lib/mission/store";
 
 import type { AgentInput } from "./agent-input";
-import { agentFromRow, APP_MARK, rowFromAgent, type Agent } from "./agent-row";
+import { agentFromRow, rowFromAgent, type Agent } from "./agent-row";
 import { CALL_CENTRES_SITE } from "./site";
 
 const theAgentOf = (accountId: string) => and(eq(outboundAgents.userId, accountId), sql`${outboundAgents.mission} ->> 'app' = ${APP_MARK}`);
