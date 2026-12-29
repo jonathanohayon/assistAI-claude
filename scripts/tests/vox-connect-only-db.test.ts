@@ -452,7 +452,7 @@ async function main() {
         assert.notEqual(query, good);
         const n = mock.hypRequests.length;
         const res = await callback.GET(req(`/api/dashboard/hyp/callback?locale=fr&${query}`, { method: "GET" }));
-        assert.match(await res.text(), /payment=failed/);
+        assert.match(await res.text(), /payment=review/);
         assert.equal(mock.hypRequests.length - n, verified, "unsigned: HYP is not asked");
       }
       assert.equal(mock.hypRequests.length, asked + 1);
