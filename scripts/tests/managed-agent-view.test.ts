@@ -33,6 +33,11 @@ async function main() {
     assert.doesNotMatch(html, /<(input|textarea|select|form|b)\b/);
     assert.equal(html.match(/<dt/g)?.length, 4, "an empty text has no row");
   }
+  // The screens around it: opening such an agent shows this page, its deletion leaves it, and no campaign is offered it.
+  const screen = readFileSync("app/[locale]/dashboard/campaigns/agents/agents-workspace.tsx", "utf8");
+  assert.match(screen, /if \(a\.managedInApp\) \{\s*setManaged\(a\);\s*setView\("managed"\);\s*return;/);
+  assert.match(screen, /managed\?\.id === id\) setView\("list"\)/);
+  assert.match(readFileSync("app/[locale]/dashboard/campaigns/campaigns-workspace.tsx", "utf8"), /setAgents\(\(data\.agents \?\? \[\]\)\.filter\(\(a\) => !a\.managedInApp\)\)/);
   console.log("ALL MANAGED-AGENT-VIEW TESTS PASSED");
 }
 

@@ -271,10 +271,15 @@ for (const id of ["", "Liat", "marin", "voice-101", "voice-201", "constructor", 
     "scripts/outbound-tools-check.ts": [1, ""], // a manual check on its own mock agent
   };
   const WRITE = /\.(?:update|insert|delete)\(\s*(?:\w+\.)?outboundAgents\b|\b(?:update|insert\s+into|delete\s+from)\s+(?:"?public"?\.)?"?(?:outbound_agents\b|\$\{\s*(?:\w+\.)?outboundAgents\b)/gi;
+  // The table under another name would hide a write from WRITE.
+  const RENAMED = /\boutboundAgents\s+as\s+\w|\boutboundAgents\s*:\s*\w+\s*\}|(?<![=!<>])=\s*(?:\w+\.)?outboundAgents\s*[;,\n]/;
+  for (const s of ["import { outboundAgents as oa } from", "const t = outboundAgents;", "const { outboundAgents: oa } = schema"]) assert.match(s, RENAMED);
   const found: Record<string, number> = {};
   for (const file of execFileSync("git", ["ls-files", "-co", "--exclude-standard", "app", "lib", "scripts"], { encoding: "utf8" }).split("\n")) {
     if (!/\.(ts|tsx|mjs|js)$/.test(file) || file.startsWith("scripts/tests/") || !existsSync(file)) continue;
-    const n = readFileSync(file, "utf8").match(WRITE)?.length ?? 0;
+    const src = readFileSync(file, "utf8");
+    assert.doesNotMatch(src, RENAMED, `${file}: use outboundAgents under its own name, so that this test sees its writes`);
+    const n = src.match(WRITE)?.length ?? 0;
     if (n) found[file] = n;
   }
   assert.deepEqual(

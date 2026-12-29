@@ -320,6 +320,9 @@ async function main() {
       const none = await count();
       assert.deepEqual(await ask(campaigns.POST, "POST", null, { name: "Mock", agentId: mine }), refused("managed_in_app", 409));
       assert.equal(await count(), none);
+      const theirs = await rows(sql`SELECT id FROM outbound_agents WHERE user_id = ${RECEPTION} LIMIT 1`);
+      const strangers = await ask(campaigns.POST, "POST", null, { name: "Mock", agentId: String(theirs[0].id) });
+      assert.deepEqual([strangers.status, (strangers.json.campaign as Row).agentId], [201, null], "another account's agent is not taken");
       const made = await ask(campaigns.POST, "POST", null, { name: "Mock", agentId: id(0xb03) });
       assert.equal(made.status, 201, JSON.stringify(made.json));
       const c = made.json.campaign as Row;
@@ -348,6 +351,8 @@ async function main() {
     assert.deepEqual(await liveTestDeps.findOutboundAgent(String(saved.id), ONE), { managedInApp: true });
     assert.equal(await liveTestDeps.findOutboundAgent(id(0xb03), ONE), id(0xb03));
     assert.equal(await liveTestDeps.findOutboundAgent(String(saved.id), TWO), null, "another account's agent: not found, never why");
+
+    assert.equal(await liveTestDeps.findOutboundAgent("not-an-id", ONE), null);
 
     // Deleting it stays possible, and the app then has no agent.
     ambient.session = { user: { id: ADMIN } };
