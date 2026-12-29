@@ -63,6 +63,17 @@ for (const value of ["$&", "$1", "$`", "$$", "{{ville}}", "{{name}}", "{{phone}}
   const c = { contactName: value, phoneNumber: value, vars: { ville: "Lyon", autre: value } };
   assert.equal(substituteVars("[{{name}}|{{phone}}|{{autre}}|{{ville}}]", c), `[${value}|${value}|${value}|Lyon]`, value);
 }
+// The same in the whole texts of a call, wherever the name is put.
+for (const contactName of ["Ana", "Élodie & fils", "$&", "{{ville}}", "{{name}}", "{{phone}}"]) {
+  const c = { contactName, phoneNumber: "+33199000001", vars: { ville: "Lyon" } };
+  const text = buildCampaignInstructions({ goalPreset: "custom", objective: "Parler à {{name}} de {{ville}}", persona }, c);
+  assert.ok(text.includes(`\n\nTu appelles ${contactName}.\n\n`), contactName);
+  assert.ok(text.includes(`Parler à ${contactName} de Lyon`), contactName);
+  assert.equal(buildCampaignGreeting({ persona }, c), `Bonjour ${contactName}, à Lyon ?`);
+}
+assert.ok(!buildCampaignInstructions({ goalPreset: "custom", objective: "", persona }, {}).includes("Tu appelles "), "no name, no such line");
+// Stored values that aren't text.
+assert.equal(substituteVars("[{{a}}|{{b}}|{{c}}]", { vars: { a: null, b: 0, c: false } as unknown as Record<string, string> }), "[|0|false]");
 // The contact's own name and phone win over columns called the same.
 assert.equal(substituteVars("{{NAME}}/{{phone}}", { contactName: "", phoneNumber: "+33199000001", vars: { name: "x", Phone: "y" } }), "/+33199000001");
 // A column nobody filled is an unknown variable, not something built in.

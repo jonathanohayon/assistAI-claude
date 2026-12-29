@@ -37,7 +37,8 @@ const varKey = (name: string) => name.trim().toLowerCase();
 
 /**
  * Fills the {{variables}} of a text from the contact, in ONE pass: a column's
- * name is plain text, and what is put in is put in as it is, never read again.
+ * name is plain text (one that holds braces is never found), and what is put
+ * in is put in as it is, never read again.
  * {{name}} and {{phone}} are always the contact's own; of two columns whose
  * names differ only by case, the first wins; an unknown variable stays as
  * written.
@@ -78,7 +79,7 @@ export function buildCampaignInstructions(
     "RÈGLE CLÉ : c'est TOI qui appelles cette personne, ce n'est pas elle qui te contacte. Tu mènes la conversation : tu annonces toi-même la raison de l'appel et tu présentes l'offre. Ne dis JAMAIS « que puis-je faire pour vous », « comment puis-je vous aider » ni aucune formule d'accueil entrant.",
   );
   if (framing) parts.push(framing);
-  if (contact.contactName) parts.push(`Tu appelles ${contact.contactName}.`);
+  if (contact.contactName) parts.push("Tu appelles {{name}}."); // filled below, with the rest
   if (campaign.objective?.trim())
     parts.push(`OBJECTIF DE L'APPEL :\n${campaign.objective.trim()}`);
   // Connaissance métier apprise depuis le(s) site(s) web → l'agent devient
