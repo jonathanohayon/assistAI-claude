@@ -12,7 +12,6 @@ import { dispatchDueJobs } from "@/lib/campaigns/dispatch";
 import type { DispatchMode } from "@/lib/campaigns/dispatch-mode";
 import type { CampaignStatus } from "@/lib/campaigns/constants";
 import { siteOnlyRefusal } from "@/lib/api/site-guard";
-import { managedAgentRefusal } from "@/lib/campaigns/managed-agent";
 import { notTestContactSql } from "@/lib/campaigns/test-contact";
 import { EVENT_FAMILIES, familyEvent } from "@/lib/event-classes";
 
@@ -71,11 +70,6 @@ export async function POST(req: NextRequest, ctx: Ctx) {
       { error: "invalid_transition", from: campaign.status, action },
       { status: 409 },
     );
-
-  if (rule.to === "running") {
-    const managed = await managedAgentRefusal(campaign.agentId);
-    if (managed) return managed;
-  }
 
   const patch: Record<string, unknown> = {
     status: rule.to,

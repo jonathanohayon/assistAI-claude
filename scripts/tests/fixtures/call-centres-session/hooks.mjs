@@ -1,4 +1,4 @@
-// Module hooks for scripts/tests/call-centres-{session,signup,agent}-db.test.ts ONLY (loaded
+// Module hooks for scripts/tests/call-centres-{session,signup}-db.test.ts ONLY (loaded
 // with `tsx --import`). The ambient request state is swapped for doubles that
 // answer with what the test put there AND count every read:
 //   @/auth        → a browser session

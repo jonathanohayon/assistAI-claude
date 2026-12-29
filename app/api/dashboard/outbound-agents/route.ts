@@ -13,7 +13,7 @@ import { db } from "@/lib/db";
 import { campaigns, outboundAgents } from "@/lib/db/schema";
 import { logEvent } from "@/lib/logger";
 import { withoutToolsStore } from "@/lib/tools/store";
-import { managedInAppFlag, withoutMissionStore } from "@/lib/mission/store";
+import { withoutMissionStore } from "@/lib/mission/store";
 import { normalizeAgentFields } from "@/lib/outbound-agents/validate";
 import { siteOnlyRefusal } from "@/lib/api/site-guard";
 
@@ -54,7 +54,6 @@ export async function GET(req: NextRequest) {
       voiceConfig: voiceForViewer(currentOutboundVoice(a.voiceConfig, a), isAdmin),
       personaConfig: currentOutboundPersona(a.personaConfig, a),
       campaignCount: usage.get(a.id) ?? 0,
-      ...managedInAppFlag(a.mission),
     })),
   });
 }

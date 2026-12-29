@@ -649,8 +649,7 @@ export const outboundAgents = pgTable("outbound_agents", {
   toolsConfig: jsonb("tools_config"),
   // Sales mission (M2a, lib/mission/store.ts): { version, kind, cold }.
   // NULL = never set. Stored only: the instructions still come from the
-  // campaign's goal fields. An agent of the call-centres app holds that app's
-  // own shape instead (lib/call-centres-api/agent-row.ts).
+  // campaign's goal fields.
   mission: jsonb("mission"),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()

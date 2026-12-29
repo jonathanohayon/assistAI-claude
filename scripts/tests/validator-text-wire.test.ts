@@ -414,13 +414,7 @@ async function main() {
   // admin) at seed time. Its refusal only THROWS (no response body): the try handler maps any
   // ensureAccount throw to the neutral 503 « unavailable ». Pinned: it never builds a response.
   assert.doesNotMatch(readFileSync(path.join(ROOT, "lib/voice-try/seed.ts"), "utf8"), /NextResponse|Response\.json|fields:\s*\[/, "the try seed never puts a planner refusal in a response");
-  // lib/call-centres-api/agent-row.ts: its input was checked before, so a refusal only THROWS, with
-  // a fixed text (the route answers its neutral 503). Pinned: the refusal's own text goes nowhere.
-  const agentRow = readFileSync(path.join(ROOT, "lib/call-centres-api/agent-row.ts"), "utf8");
-  assert.match(agentRow, /if \(!result \|\| "error" in result\) throw new Error\("agent refused by the shared rules"\);/, "the app's agent: a planner refusal throws a fixed text");
-  assert.doesNotMatch(agentRow, /NextResponse|Response\.json|\.error\b|fields:/, "the app's agent never puts a planner refusal in a response");
-  assert.match(agentRow, /updatesOf\(\s*outboundPersonaUpdates\(/, "the app's agent: the planner's result goes through that throw");
-  assert.deepEqual(contractLibCallers, ["lib/call-centres-api/agent-row.ts", "lib/knowledge/store.ts", "lib/locations-cap.ts", "lib/outbound-agents/patch.ts", "lib/persona/store.ts", "lib/voice-try/seed.ts"], "a NEW lib caller of the persona / sheet planners must be added here (and probed above)");
+  assert.deepEqual(contractLibCallers, ["lib/knowledge/store.ts", "lib/locations-cap.ts", "lib/outbound-agents/patch.ts", "lib/persona/store.ts", "lib/voice-try/seed.ts"], "a NEW lib caller of the persona / sheet planners must be added here (and probed above)");
   console.log(`ok: 4. coverage: ${VALIDATOR_ROUTES.length} routes in GATED, ${routeFiles.length} route files pinned, lib callers pinned; persona/sheet: ${CONTRACT_ROUTES.length} routes, ${contractRouteFiles.length} files`);
 
   // ── 5. Static taint: a validator result's text flowing into a response body ──

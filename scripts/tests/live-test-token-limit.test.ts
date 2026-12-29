@@ -33,7 +33,6 @@ const TENANT = "00000000-0000-4000-8000-0000000000a1";
 const OTHER = "00000000-0000-4000-8000-0000000000b2";
 const ADMIN = "00000000-0000-4000-8000-0000000000ad";
 const AGENT = "00000000-0000-4000-8000-0000000000c3";
-const APP_AGENT = "00000000-0000-4000-8000-0000000000c4"; // made in the call-centres app
 const ROLES: Record<string, string> = { [TENANT]: "user", [OTHER]: "user", [ADMIN]: "admin" };
 const EMAILS: Record<string, string> = { [TENANT]: "owner@example.com", [OTHER]: "other@example.com", [ADMIN]: "admin@example.com" };
 
@@ -87,7 +86,7 @@ function makeWorld(opts:{ configured?: boolean; claim?: LiveTestDeps["claim"]; p
         ledger = d.next;
         return d.result;
       }),
-    findOutboundAgent: async (agentId, userId) => (userId !== TENANT ? null : agentId === APP_AGENT ? { managedInApp: true as const } : agentId === AGENT ? AGENT : null),
+    findOutboundAgent: async (agentId, userId) => (agentId === AGENT && userId === TENANT ? AGENT : null),
     mint: async (input) => {
       minted.push({ userId: input.userId, testAgentId: input.testAgentId });
       return mintLiveTestToken(DUMMY, input);
@@ -314,15 +313,6 @@ async function main() {
       const j = JSON.parse(b) as { error: string };
       assert.ok((LIVE_TEST_ERRORS as readonly string[]).includes(j.error), j.error);
     }
-  }
-
-  // An agent made in the call-centres app is tested there: refused, nothing signed.
-  {
-    const w = makeWorld();
-    const r = await w.post({ agentId: APP_AGENT });
-    assert.deepEqual([r.status, r.json, w.minted, w.claims], [409, { error: "managed_in_app" }, [], []], "nothing counted either");
-    assert.equal((await w.post({ agentId: AGENT })).status, 200);
-    assert.deepEqual(w.minted, [{ userId: TENANT, testAgentId: AGENT }]);
   }
 
   console.log("ALL LIVE-TEST-TOKEN-LIMIT TESTS PASSED");

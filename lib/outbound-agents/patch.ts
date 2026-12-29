@@ -2,7 +2,7 @@
 // columns to store. Moved out of the route handler (M2a) so the gate tests
 // feed the SAME function the handler runs. Pure (no DB).
 
-import { agentMissionUpdates, isCallCentresAppAgent, MANAGED_IN_APP, type MissionWriteError } from "@/lib/mission/store";
+import { agentMissionUpdates, type MissionWriteError } from "@/lib/mission/store";
 import { outboundPersonaAfterLegacy, outboundPersonaUpdates } from "@/lib/persona/store";
 import type { OutboundAgent } from "@/lib/db/schema";
 import { outboundLegacyVoiceFields, outboundVoiceConfigUpdates } from "@/lib/voice/route-writes";
@@ -15,7 +15,6 @@ export function planOutboundAgentPatch(
   agent: OutboundAgent,
   isAdmin: boolean,
 ): { error: AgentPatchError | MissionWriteError } | { set: Record<string, unknown> } {
-  if (isCallCentresAppAgent(agent.mission)) return { error: { status: 409, body: { error: MANAGED_IN_APP } } };
   // `voiceConfig` / `personaConfig` / `mission` are not legacy agent columns
   // for normalizeAgentFields: keep them out.
   const { voiceConfig: _vc, personaConfig: _pc, mission: _m, ...legacyBody } = body;

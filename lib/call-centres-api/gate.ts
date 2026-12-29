@@ -87,9 +87,6 @@ export function visitorHeaders(req: NextRequest): { ok: true; handed: Headers } 
   return { ok: true, handed: new Headers({ "x-real-ip": ip }) };
 }
 
-// Bytes that are not UTF-8 are refused, never replaced.
-const UTF8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
-
 /** The request's JSON object, or 400. Reading stops at `maxBytes`, whatever length was announced. */
 export async function readJsonObject(
   req: NextRequest,
@@ -111,7 +108,7 @@ export async function readJsonObject(
       }
       chunks.push(value);
     }
-    const parsed: unknown = JSON.parse(UTF8.decode(Buffer.concat(chunks)));
+    const parsed: unknown = JSON.parse(Buffer.concat(chunks).toString("utf8"));
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return refused();
     return { ok: true, body: parsed as Record<string, unknown> };
   } catch {
