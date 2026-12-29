@@ -1408,14 +1408,13 @@
             "activeUntil": "Votre offre est active jusqu'au {date}.",
             "failed": "Le paiement n'a pas abouti. Votre offre n'a pas changé.",
             "cancelled": "Vous avez annulé le paiement. Votre offre n'a pas changé.",
-            "none": "Nous n'avons reçu aucun paiement confirmé pour ce compte. Si votre carte a été débitée, ne payez pas une seconde fois."
+            "none": "Nous n'avons reçu aucun paiement confirmé pour ce compte. Si votre carte a été débitée, ne payez pas une seconde fois.",
+            "checking": "Nous vérifions votre paiement. Ne payez pas une deuxième fois : votre abonnement s'affichera ici dès que la vérification sera terminée.",
+            "review": "Nous vérifions votre paiement. Ne payez pas une deuxième fois."
           },
           "moreAgents": "Vos agents restent sur votre compte, sans supplément pour le moment. L'offre comprend un seul numéro, pour un seul agent.",
           "lasting": "Si votre carte a été débitée ou si cela dure, contactez-nous :",
-          "pending": {
-            "title": "Paiement en attente",
-            "text": "Un paiement a été commencé et n'est pas encore confirmé. Rechargez la page dans quelques minutes. Si votre banque affiche ce paiement, ne payez pas une seconde fois. Sinon, vous pourrez recommencer un peu plus tard."
-          }
+          "recent": "Vous venez de payer ? Ne payez pas une deuxième fois, nous vérifions. Sinon, vous pouvez continuer."
         },
         "plan": {
           "title": "Votre offre",
