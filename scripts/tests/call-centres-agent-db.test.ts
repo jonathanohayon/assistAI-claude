@@ -8,6 +8,7 @@
 // Only a 127.0.0.1/localhost URL is accepted. Mock data only (example.com).
 
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 
 import { full, largest, sale, VOICE } from "./lib/call-centres-agent-samples";
 
@@ -227,6 +228,19 @@ async function main() {
         }
       }
     }
+    // The table shared with the app (its hash: call-centres-ai-sentence.test.ts), through the save, then as a test call reads it.
+    const table = JSON.parse(readFileSync(new URL("./fixtures/ai-greeting.json", import.meta.url), "utf8")) as {
+      greetings: { language: string; name: string; greeting: string; said: string }[];
+      refused: { because: string; greeting: string }[];
+      refusedNames: { because: string; name: string }[];
+    };
+    for (const { language, name, greeting, said } of table.greetings) {
+      const saved = agentOf(await save(ONE, sale({ language, companyName: name, greeting })));
+      assert.deepEqual([saved.greeting, await column(String(saved.id))], [greeting || null, said]);
+      assert.equal((await serve("test", `agentId=${saved.id}`)).greetingInstructions, said);
+    }
+    for (const { because, greeting } of table.refused) assert.deepEqual(await save(ONE, sale({ greeting })), refused("invalid_agent"), because);
+    for (const { because, name } of table.refusedNames) assert.deepEqual(await save(ONE, sale({ companyName: name })), refused("invalid_agent"), because);
     await db.execute(sql`DELETE FROM campaigns WHERE id = ${campaign}`);
     console.log("ok: every config of a call or a test starts with the fixed sentence, in both languages");
   }
