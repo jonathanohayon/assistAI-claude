@@ -21,8 +21,9 @@ import { useModalDialog } from "@/lib/use-modal-dialog";
 import { classifyChange } from "@/lib/subscription";
 
 import { paymentHold, showsRecentOrder } from "@/lib/payment-return-state";
+import { paymentStartError, type PaymentStartError } from "@/lib/payment-start-error";
 
-import { PaymentHoldNotice, PaymentResultLine, RecentOrderNotice } from "./payment-notices";
+import { PaymentHoldNotice, PaymentResultLine, PaymentStartErrorLine, RecentOrderNotice } from "./payment-notices";
 import { closedCheckoutView, renewTarget, renewalView, type RenewalView } from "./renewal-view";
 
 import { DeleteAccountSection } from "../settings/delete-account-section";
@@ -173,7 +174,7 @@ export function BillingClient({
   const [payPeriod, setPayPeriod] = useState<Billing>(billing);
   const [payUrl, setPayUrl] = useState<string | null>(null);
   const [payLoading, setPayLoading] = useState(false);
-  const [payError, setPayError] = useState<string | null>(null);
+  const [payError, setPayError] = useState<PaymentStartError | null>(null);
 
   const loadStats = useCallback(async () => {
     try {
@@ -252,9 +253,9 @@ export function BillingClient({
         const data = await res.json();
         if (cancelled) return;
         if (data.url) setPayUrl(data.url);
-        else setPayError(data.error || "error");
-      } catch (e) {
-        if (!cancelled) setPayError(String(e));
+        else setPayError(paymentStartError(res.status, data));
+      } catch {
+        if (!cancelled) setPayError("failed");
       } finally {
         if (!cancelled) setPayLoading(false);
       }
@@ -571,6 +572,7 @@ export function BillingClient({
           url={payUrl}
           loading={payLoading}
           error={payError}
+          supportUrl={supportUrl}
           onClose={closePayment}
         />
       )}
@@ -859,6 +861,7 @@ function PaymentModal({
   url,
   loading,
   error,
+  supportUrl,
   onClose,
 }: {
   planName: string;
@@ -867,7 +870,8 @@ function PaymentModal({
   priceLabel: string;
   url: string | null;
   loading: boolean;
-  error: string | null;
+  error: PaymentStartError | null;
+  supportUrl: string | null;
   onClose: () => void;
 }) {
   const t = useTranslations("DashboardBilling");
@@ -955,7 +959,7 @@ function PaymentModal({
           ) : (
             <div className="flex h-full w-full items-center justify-center px-6 text-center">
               {error ? (
-                <p className="text-sm text-red-600">{t("paymentFailed")}</p>
+                <PaymentStartErrorLine error={error} supportUrl={supportUrl} className="text-sm" />
               ) : (
                 <p className="animate-pulse text-xs uppercase tracking-widest text-[var(--color-muted-foreground)]">
                   {t("processing")}

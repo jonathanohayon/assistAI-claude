@@ -1398,6 +1398,8 @@
             "free_unlimited": "Your access is free and unlimited: you have nothing to pay.",
             "closed": "Online payment is not available at the moment.",
             "signed_out": "Your session has expired. Sign in again to continue.",
+            "too_many": "Too many payment attempts. Try again in an hour.",
+            "too_many_today": "Too many payment attempts today. Try again tomorrow.",
             "general": "The payment could not start. Try again in a moment.",
             "overage_currency": "Extra minutes are still due in another currency ({amount}). They must be paid before a new order.",
             "pending": "A payment is already waiting for its confirmation. Reload the page in a few minutes."
