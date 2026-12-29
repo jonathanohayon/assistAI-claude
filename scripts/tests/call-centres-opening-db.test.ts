@@ -149,6 +149,7 @@ async function main() {
   };
   await spoil("no company name", sql`mission = mission - 'companyName'`);
   await spoil("a blank company name", sql`mission = jsonb_set(mission, '{companyName}', '" "')`);
+  for (const name of ["Exemple\nJardins", "Exemple » « ", 'Exemple " B', "\ue000"]) await spoil(`the company name ${JSON.stringify(name)}`, sql`mission = jsonb_set(mission, '{companyName}', ${JSON.stringify(name)}::jsonb)`);
   await spoil("a language without a sentence", sql`language = 'he'`);
   await spoil("an agent the app did not make", sql`mission = NULL`);
   const theirs = await campaign(await account("leads"), agentId);

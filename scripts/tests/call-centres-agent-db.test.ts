@@ -145,6 +145,7 @@ async function main() {
     for (const pausing of [-1, 1.5, "1", true, [], {}, 1e300]) assert.deepEqual(await save(ONE, sale(), pausing), refused("invalid_request"), `pausing ${JSON.stringify(pausing)}`);
     assert.deepEqual(await save(ONE, sale({ purpose: "x" })), refused("invalid_agent"));
     assert.deepEqual(await save(ONE, full({ questions: [...(full().questions as object[]), {}] })), refused("question_invalid", 400, { question: 5 }));
+    for (const companyName of ["Exemple\nJardins", "Exemple » « ", 'Exemple " B', "\ue000"]) assert.deepEqual(await save(ONE, full({ companyName })), refused("invalid_agent"), JSON.stringify(companyName));
     for (const bad of ["a\0b", "a\ud83c"]) assert.deepEqual(await save(ONE, sale({ objective: bad })), refused("invalid_agent"));
     assert.equal(await appAgents(ONE), 0, "nothing was saved");
     assert.deepEqual(await read(ONE), NONE, "an agent made elsewhere is not the app's");

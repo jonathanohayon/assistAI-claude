@@ -140,7 +140,8 @@ const without = (o: Record<string, unknown>, key: string) => Object.fromEntries(
     // What the database would refuse, or not give back as sent.
     const unkept = refusal.startsWith("question") ? refusal : "invalid_agent";
     for (const bad of ["a\0b", "a\ud83c", "\udf3f b"]) assert.equal(said(make(bad)), unkept, `${name}: ${JSON.stringify(bad)}`);
-    assert.equal(said(make("עברית \u202e\u200d e\u0301 \u0001\ufffe")), "ok", `${name}: unusual but storable`);
+    const control = name === "companyName" ? "" : "\u0001";
+    assert.equal(said(make(`עברית \u202e\u200d e\u0301 ${control}\ufffe`)), "ok", `${name}: unusual but storable`);
   }
   const many = (n: number) => Array.from({ length: n }, (_, i) => `t${i}`);
   for (const [name, max, make, refusal] of [

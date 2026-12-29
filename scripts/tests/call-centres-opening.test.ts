@@ -7,13 +7,14 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 import { outboundSessionInstructions } from "../../lib/agent/session-instructions";
-import { LANGUAGES } from "../../lib/call-centres-api/agent-input";
+import { checkAgentInput, LANGUAGES } from "../../lib/call-centres-api/agent-input";
 import { OPENINGS, openingRules, openingSentence, openingThenGreeting } from "../../lib/call-centres-api/opening";
 import { OPTIONS } from "../../lib/call-centres-api/options";
 import { mentionsAi } from "../../lib/ai-disclosure";
 import { GOAL_PRESETS } from "../../lib/campaigns/constants";
 import { outboundGreetingWithDisclosure } from "../../lib/persona/outbound-disclosure";
 import { promptDigests } from "./fixtures/outbound-prompt-cases";
+import { sale } from "./lib/call-centres-agent-samples";
 
 const ME = "account-1";
 const agent = (over: { userId?: string; language?: string; mission?: unknown } = {}) => ({
@@ -52,13 +53,26 @@ const SAID: { language: string; name: string; sentence: string }[] = [
   { language: "fr", name: "Dupont, je ne suis pas", sentence: `${FR}Dupont, je ne suis pas.` },
   { language: "en", name: "חברה", sentence: `${EN}חברה’s voice assistant.` },
   { language: "fr", name: "\u200fחברה", sentence: `${FR}\u200fחברה.` },
+  { language: "fr", name: "Exemple\r\n", sentence: `${FR}Exemple.` },
+  { language: "fr", name: "„Exemple‟ ‹A› ''B'' ״", sentence: `${FR}„Exemple‟ ‹A› ''B'' ״.` },
   { language: "fr", name: "7", sentence: `${FR}7.` },
   { language: "fr", name: "🌿", sentence: `${FR}🌿.` },
 ];
-for (const { language, name, sentence } of SAID) assert.equal(named(name, language), sentence, `${language}: ${JSON.stringify(name)}`);
+for (const { language, name, sentence } of SAID) {
+  assert.equal(named(name, language), sentence, `${language}: ${JSON.stringify(name)}`);
+  assert.ok(checkAgentInput(sale({ companyName: name, language })).ok, `saved: ${JSON.stringify(name)}`);
+}
 
 // No sentence: no call.
-for (const name of [undefined, null, "", "  \n", "\u00a0\u202f", "\u200b\u200d\ufeff", "\u2060 \u00ad", "\u3164", "\u2800", "\ufe0f", 12]) assert.equal(named(name), null, `name ${String(name)}`);
+const REFUSED = [
+  "", "  \n", "\u00a0\u202f", "\u200b\u200d\ufeff", "\u2060 \u00ad", "\u3164", "\u2800", "\ufe0f", "\u0001", "\ue000",
+  "A\nB", "A\r\nB", "A\rB", "A\u0085B", "A\u2028B", "A\u2029B", "A\tB", "A\u0001B", "A\u007fB",
+  "« A »", "A « B", "A » B", 'A "B"', 'A """ B', "\u201cA\u201d", "A \u201c B", "A \u201d B",
+];
+for (const name of [...REFUSED, undefined, null, 12]) {
+  assert.equal(named(name), null, `called: ${JSON.stringify(name)}`);
+  assert.deepEqual(checkAgentInput(sale({ companyName: name })), { ok: false, refusal: { code: "invalid_agent" } }, `saved: ${JSON.stringify(name)}`);
+}
 for (const language of ["he", "", "FR", "constructor"]) assert.equal(named("Mock", language), null, `language ${language}`);
 assert.equal(openingSentence(ME, null), null, "no agent");
 assert.equal(openingSentence(ME, agent({ userId: "account-2" })), null, "another account's agent");

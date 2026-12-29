@@ -8,6 +8,8 @@ import { EXTRACTION_SCHEMA_MAX_FIELDS } from "@/lib/campaigns/constants";
 import { VOICE_SLUGS } from "@/lib/voice/public";
 import { outboundVoiceFromWire } from "@/lib/voice/voice-slugs";
 
+import { companyNameToSay } from "./spoken-text";
+
 export const LANGUAGES = ["fr", "en"] as const;
 export type Language = (typeof LANGUAGES)[number];
 export const CALL_PURPOSES = ["sell_or_qualify", "confirm_or_remind", "survey", "other"] as const;
@@ -183,7 +185,7 @@ export function checkAgentInput(input: Record<string, unknown>): AgentCheck {
   const L = AGENT_LIMITS;
   if (!isText(companyName) || !isText(offer) || !isText(objective) || !isText(successRule)) return refuse("invalid_agent");
   if (!Array.isArray(input.questions) || !(goal === null || (isObject(goal) && typeof goal.kind === "string"))) return refuse("invalid_agent");
-  if (isBlank(companyName) || companyName.length > L.companyName || offer.length > L.offer) return refuse("invalid_agent");
+  if (companyNameToSay(companyName) === null || companyName.length > L.companyName || offer.length > L.offer) return refuse("invalid_agent");
   if (!isOneOf(language, LANGUAGES) || !isOneOf(purpose, CALL_PURPOSES)) return refuse("invalid_agent");
   if (objective.length > L.objective) return refuse("objective_too_long");
   if (successRule.length > L.successRule) return refuse("success_rule_too_long");

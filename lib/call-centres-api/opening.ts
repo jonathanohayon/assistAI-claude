@@ -5,6 +5,7 @@ import type { OutboundAgent } from "@/lib/db/schema";
 import { isCallCentresAppAgent } from "@/lib/mission/store";
 
 import type { Language } from "./agent-input";
+import { companyNameToSay } from "./spoken-text";
 
 const COMPANY_SLOT = "{company}";
 
@@ -14,17 +15,13 @@ export const OPENINGS: Record<Language, string> = {
   en: "Hello, I’m an artificial intelligence, {company}’s voice assistant.",
 };
 
-/** One character that shows: not a space, a format mark or a blank letter. */
-const VISIBLE = /[^\p{White_Space}\p{Default_Ignorable_Code_Point}\p{C}\p{M}\u2800]/u;
-
 /** The sentence of this account's agent, or null when it can't be made: such a call must not take place. */
 export function openingSentence(accountId: string, agent: Pick<OutboundAgent, "userId" | "language" | "mission"> | null): string | null {
   if (!agent || agent.userId !== accountId || !isCallCentresAppAgent(agent.mission)) return null;
-  const { companyName } = agent.mission as { companyName?: unknown };
-  if (typeof companyName !== "string" || !VISIBLE.test(companyName) || !Object.hasOwn(OPENINGS, agent.language)) return null;
+  const name = companyNameToSay((agent.mission as { companyName?: unknown }).companyName);
+  if (name === null || !Object.hasOwn(OPENINGS, agent.language)) return null;
   // Not String.replace, which would read "$&" in a name.
   const [before, after] = OPENINGS[agent.language as Language].split(COMPANY_SLOT);
-  const name = companyName.trim();
   // One period when the name ends with its own ("S.A.").
   return before + name + (name.endsWith(".") && after.startsWith(".") ? after.slice(1) : after);
 }
