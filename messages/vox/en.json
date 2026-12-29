@@ -1409,14 +1409,13 @@
             "activeUntil": "Your plan is active until {date}.",
             "failed": "The payment did not go through. Your plan has not changed.",
             "cancelled": "You cancelled the payment. Your plan has not changed.",
-            "none": "We have not received any confirmed payment for this account. If your card was charged, do not pay a second time."
+            "none": "We have not received any confirmed payment for this account. If your card was charged, do not pay a second time.",
+            "checking": "We're checking your payment. Please don't pay again: your subscription will show here as soon as the check is finished.",
+            "review": "We're checking your payment. Please don't pay again."
           },
           "moreAgents": "Your agents stay on your account, at no extra charge for now. The plan includes one number, for one agent.",
           "lasting": "If your card was charged or if this lasts, contact us:",
-          "pending": {
-            "title": "Payment pending",
-            "text": "A payment was started and is not confirmed yet. Reload the page in a few minutes. If your bank shows this payment, do not pay a second time. If it does not, you can start again a little later."
-          }
+          "recent": "Did you just pay? Please don't pay again, we're checking. If not, you can continue."
         },
         "plan": {
           "title": "Your plan",

@@ -69,8 +69,8 @@ export type VoxBillingDeps = VoxAccountDeps & {
    * e-mail's own predicate). Omitted = false.
    */
   loadNumberReleasedAtPause?: (userId: string) => Promise<boolean>;
-  /** B1: the account's newest order still waiting for its payment (pending, not expired at `now`). Omitted = none. */
-  loadPendingOrder?: (userId: string, now: Date) => Promise<{ createdAt: string } | null>;
+  /** An order opened a short while ago has no result, and none was paid since (lib/recent-order.ts). Omitted = false. */
+  hasRecentOrder?: (userId: string, now: Date) => Promise<boolean>;
   /** Can an extra agent be bought? Omitted = extraAgentOrderable(deps.env); tests inject the day it can. */
   extraOrderable?: boolean;
   now: () => Date;
@@ -89,7 +89,7 @@ export function voxTrialTerms(): VoxTrialTerms {
 
 /** The real dependencies, loaded on first use (tests inject their own). */
 export async function defaultVoxBillingDeps(): Promise<VoxBillingDeps> {
-  const [account, { db }, { users, paymentOrders, connectors }, { and, desc, eq, gt }, { signupTrialSecondsUsedById }, { getCatalogueRow }, { numberReleasedAtPause }] = await Promise.all([
+  const [account, { db }, { users, paymentOrders, connectors }, { and, desc, eq }, { signupTrialSecondsUsedById }, { getCatalogueRow }, { numberReleasedAtPause }, { hasRecentOrder }] = await Promise.all([
     defaultVoxAccountDeps(),
     import("@/lib/db"),
     import("@/lib/db/schema"),
@@ -97,6 +97,7 @@ export async function defaultVoxBillingDeps(): Promise<VoxBillingDeps> {
     import("@/lib/agent/session-config/trial-gate"),
     import("@/lib/products"),
     import("@/lib/connectors/trial-end-number"),
+    import("@/lib/recent-order"),
   ]);
   // One catalogue read per request, shared by the prices and the limits.
   let rowP: Promise<CatalogueRow> | null = null;
@@ -138,15 +139,7 @@ export async function defaultVoxBillingDeps(): Promise<VoxBillingDeps> {
         .limit(50);
       return rows.map((r) => ({ ...r, paidAt: r.paidAt ? r.paidAt.toISOString() : null, createdAt: r.createdAt.toISOString() }));
     },
-    loadPendingOrder: async (userId, now) => {
-      const [o] = await db
-        .select({ createdAt: paymentOrders.createdAt })
-        .from(paymentOrders)
-        .where(and(eq(paymentOrders.userId, userId), eq(paymentOrders.status, "pending"), gt(paymentOrders.expiresAt, now)))
-        .orderBy(desc(paymentOrders.createdAt))
-        .limit(1);
-      return o ? { createdAt: o.createdAt.toISOString() } : null;
-    },
+    hasRecentOrder,
     // The rows the delete lock reads, in ITS order (ORDER BY created_at, id: the database
     // decides, at microsecond precision); soft-deleted included, firstConnectorId skips them.
     loadConnectorRows: (userId) =>
@@ -265,10 +258,10 @@ export type VoxBillingData = {
   /** B1: what the page may offer this account (lib/order-lines.ts voxOrderOffer, the order route's own rules). */
   orderOffer: VoxOrderOffer;
   /**
-   * B1: an order of this account is waiting for its payment (created after the last paid one, not expired): the
-   * customer may already have been charged, so the page offers no second payment. Read only while orders are open.
+   * An order of this account was opened a short while ago and has no result (lib/recent-order.ts): the page asks,
+   * and the order button stays. Read only while orders are open; false on a read error.
    */
-  orderPending: boolean;
+  recentOrder: boolean;
   /** Can an extra agent be bought (../pricing-source extraAgentOrderable, the public pages' « Bientôt » condition)? */
   extraOrderable: boolean;
   payments: VoxPayment[];
@@ -344,15 +337,14 @@ export async function loadVoxBilling(locale: VoxLocale, deps: VoxBillingDeps): P
     { subscriptionStatus: row.subscriptionStatus, paidUntil: row.paidUntil ? new Date(row.paidUntil) : null },
     deps.env,
   );
-  const pending = orderOffer === "open" && deps.loadPendingOrder ? await deps.loadPendingOrder(shared.userId, deps.now()) : null;
-  const lastPaid = payments[0]?.paidAt ?? null;
+  const recentOrder = orderOffer === "open" && deps.hasRecentOrder ? await deps.hasRecentOrder(shared.userId, deps.now()).catch(() => false) : false;
   return {
     account,
     plan: voxPlanState(row, seconds, deps.now()),
     pricing,
     ordersOn: voxOrdersOn(deps.env),
     orderOffer,
-    orderPending: pending !== null && (lastPaid === null || pending.createdAt > lastPaid),
+    recentOrder,
     extraOrderable: deps.extraOrderable ?? extraAgentOrderable(deps.env),
     payments,
     firstConnectorId: firstConnectorId(rows),

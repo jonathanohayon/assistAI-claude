@@ -2,6 +2,8 @@
 // imports only): the return from the payment page, the order's quote as the
 // route sends it, and each refusal's sentence. No amount is computed here:
 // every one comes from the order route.
+import { paymentHold, type PaymentHold } from "@/lib/payment-return-state";
+
 import type { VoxPayment, VoxPlanState } from "./billing";
 
 /** The page's query, as Next hands it. */
@@ -13,22 +15,30 @@ export type VoxPaymentReturn =
   /** The address says « paid », the server has neither a paid order nor one waiting: said as such. */
   | { kind: "none" }
   | { kind: "failed" }
-  | { kind: "cancelled" };
+  | { kind: "cancelled" }
+  /** A payment is being checked: no order button for this visit. */
+  | { kind: PaymentHold };
 
 /**
  * The message after the payment page. `?paid=1` is only a question: the answer
  * is the account's last PAID order (`payments`, newest first) and its plan
- * state, both read on the server. An order still waiting speaks for itself
- * (the page's pending card): only « failed », another order's, is said beside it.
+ * state, both read on the server. `?payment=checking&order=<id>` says « we are
+ * checking » until that order is among the paid ones. A recent order with no
+ * result has its own notice: « paid » in the address adds nothing beside it.
  * Any other query → null.
  */
-export function voxPaymentReturn(query: VoxBillingQuery, payments: readonly VoxPayment[], plan: VoxPlanState, orderPending: boolean): VoxPaymentReturn | null {
+export function voxPaymentReturn(query: VoxBillingQuery, payments: readonly VoxPayment[], plan: VoxPlanState, recentOrder: boolean): VoxPaymentReturn | null {
+  const received = (payment: VoxPayment): VoxPaymentReturn => ({ kind: "received", payment, activeUntil: plan.kind === "active" ? plan.until : null });
+  const hold = paymentHold(query.payment);
+  if (hold) {
+    const settled = hold === "checking" ? payments.find((p) => p.id === query.order) : undefined;
+    return settled ? received(settled) : { kind: hold };
+  }
   if (query.payment === "failed") return { kind: "failed" };
-  if (orderPending) return null;
   if (query.payment === "cancelled") return { kind: "cancelled" };
-  if (query.paid !== "1") return null;
+  if (query.paid !== "1" || recentOrder) return null;
   const last = payments[0];
-  return last ? { kind: "received", payment: last, activeUntil: plan.kind === "active" ? plan.until : null } : { kind: "none" };
+  return last ? received(last) : { kind: "none" };
 }
 
 /** What the dialog shows before payment. */

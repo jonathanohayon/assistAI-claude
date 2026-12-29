@@ -98,8 +98,8 @@ async function main() {
       BEGIN PERFORM nextval('mock_tries'); RETURN OLD; END $$;
     CREATE FUNCTION mock_raise() RETURNS trigger LANGUAGE plpgsql AS $$
       BEGIN PERFORM nextval('mock_tries'); RAISE EXCEPTION 'mock' USING ERRCODE = TG_ARGV[0]; END $$;`));
-  const withTrigger = async <T>(when: string, table: string, call: string, run: () => Promise<T>): Promise<T> => {
-    await db.execute(sql.raw(`CREATE TRIGGER mock_trigger ${when} ON ${table} FOR EACH ROW EXECUTE FUNCTION ${call}`));
+  const withTrigger = async <T>(when: string, table: string, call: string, run: () => Promise<T>, each: "ROW" | "STATEMENT" = "ROW"): Promise<T> => {
+    await db.execute(sql.raw(`CREATE TRIGGER mock_trigger ${when} ON ${table} FOR EACH ${each} EXECUTE FUNCTION ${call}`));
     try {
       return await run();
     } finally {
@@ -259,11 +259,15 @@ async function main() {
   console.log("ok: 4. a lock conflict: 4 tries, then deletion_undone; another error: 1 try");
 
   // ── 5. A payment and the deletion, in both orders ─────────────────────
-  const PERSONAL = { ClientName: "Mock", ClientLName: "Payer", L4digit: "0000", Token: "mock-token", UserId: "000000000", email: "payer@example.test" };
+  const PERSONAL = { ClientName: "Mock", ClientLName: "Payer", L4digit: "9876", Token: "mock-token", UserId: "987654321", email: "payer@example.test" };
   let k = 10;
+  const { paymentDeletedAccountDeps } = await import("../../lib/payment-deleted-account");
+  const told: Array<{ key: string; subject: string; body: string }> = [];
+  paymentDeletedAccountDeps.alert = async (a) => (told.push(a), true);
   // "refused": the confirmed amount is not the order's: it is closed as failed.
   for (const kind of ["plan", "products", "refused"] as const) {
-    for (const first of ["payment", "deletion"] as const) {
+    // "between": the deletion has the account, not yet its orders.
+    for (const first of ["payment", "deletion", "between"] as const) {
       const name = `${kind} order, the ${first} first`;
       const uid = await account(++k);
       const order = id(0x4000 + k);
@@ -280,12 +284,12 @@ async function main() {
               await waiting();
               return Promise.all([a, settle(del(uid))]);
             })
-          : await withTrigger("BEFORE DELETE", "users", "mock_wait()", async () => {
+          : await withTrigger(first === "between" ? "BEFORE UPDATE" : "BEFORE DELETE", first === "between" ? "payment_orders" : "users", "mock_wait()", async () => {
               const b = settle(del(uid));
               await waiting();
               const a = settle(pay());
               return Promise.all([a, b]);
-            });
+            }, first === "between" ? "STATEMENT" : "ROW");
       assert.equal(d.e, undefined, `${name}: the deletion: ${d.e}`);
       assert.equal(d.v!.status, 200, name);
       assert.equal(p.e, undefined, `${name}: the payment: ${p.e}`);
@@ -293,12 +297,22 @@ async function main() {
       const [o] = await rows<{ status: string; user_id: string | null; hyp_transaction_id: string | null; raw_response: unknown }>(
         sql`SELECT status, user_id, hyp_transaction_id, raw_response FROM payment_orders WHERE id = ${order}`,
       );
-      assert.deepEqual([o!.status, o!.user_id, o!.hyp_transaction_id], kind === "refused" ? ["failed", null, null] : ["paid", null, `mock-txn-${k}`], name);
+      assert.deepEqual([o!.status, o!.user_id, o!.hyp_transaction_id], kind === "refused" || first !== "payment" ? ["failed", null, null] : ["paid", null, `mock-txn-${k}`], name);
       assert.deepEqual(
         o!.raw_response,
         first === "payment" ? null : { CCode: "0", Id: `mock-txn-${k}`, Amount: kind === "refused" ? "88" : "89", Coin: "3" },
         `${name}: the accounting fields at most`,
       );
+      const alerts = told.filter((a) => a.body.includes(order));
+      if (kind !== "refused") {
+        const page = await p.v!.text();
+        assert.ok(page.includes(first === "payment" ? "billing?paid=1" : "login?payment=account_gone"), `${name}: ${page}`);
+        assert.equal(alerts.length, first === "payment" ? 0 : 1, `${name}: alerts`);
+      }
+      for (const a of alerts) {
+        assert.equal(a.key, `payment_for_deleted_account:${order}`);
+        for (const v of [uid, `mock-txn-${k}`, ...Object.values(PERSONAL)]) assert.ok(!`${a.subject} ${a.body}`.includes(v), `${name}: the alert carries ${v}`);
+      }
       assert.equal((await deadlocks()) - before, 0, `${name}: no lock conflict`);
       console.log(`ok: 5. ${name}: both finish, no lock conflict, the order kept`);
     }

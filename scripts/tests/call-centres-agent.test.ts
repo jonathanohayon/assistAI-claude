@@ -11,11 +11,13 @@ import { createHash } from "node:crypto";
 import { planOutboundAgentPatch } from "../../lib/outbound-agents/patch";
 import { AGENT_LIMITS as L, checkAgentInput, MAX_AGENT_BODY_BYTES, withKeys, type AgentInput, type AgentQuestion } from "../../lib/call-centres-api/agent-input";
 import { agentFromRow, rowFromAgent } from "../../lib/call-centres-api/agent-row";
+import { openingRules, openingSentence } from "../../lib/call-centres-api/opening";
 import { PURPOSE_DEFAULTS } from "../../lib/call-centres-api/purpose-defaults";
 import { MAX_BODY_BYTES } from "../../lib/call-centres-api/gate";
 import type { OutboundAgent } from "../../lib/db/schema";
 import { SALES_MISSIONS } from "../../lib/mission/contract";
 import { agentMissionUpdates, currentAgentMission } from "../../lib/mission/store";
+import { currentOutboundPersona } from "../../lib/persona/store";
 import { VOICE_SLUGS } from "../../lib/voice/public";
 import { full, largest, sale, VOICE } from "./lib/call-centres-agent-samples";
 
@@ -114,7 +116,7 @@ const without = (o: Record<string, unknown>, key: string) => Object.fromEntries(
     objective: 4000, successRule: 4000, questions: 20, questionLabel: 120, questionOptions: 20, questionOption: 60,
     noiseReduction: { min: 1, max: 10 }, patience: { min: 1, max: 5 }, dial: { min: 1, max: 10 },
     keyTerms: { items: 50, chars: 40 }, pronunciations: { items: 50, termChars: 40, sayAsChars: 80 }, knowledgeUrls: 10,
-    companyName: 120, offer: 2000, greeting: 1000, neverSay: 2000, spokenName: 80, instructions: 4000, knowledge: 12_000, knowledgeUrl: 2000,
+    companyName: 120, offer: 2000, greeting: 750, neverSay: 2000, spokenName: 80, instructions: 4000, knowledge: 12_000, knowledgeUrl: 2000,
   });
 
   // Each length: at the limit, and one over. An emoji counts for two, as in the app.
@@ -123,7 +125,7 @@ const without = (o: Record<string, unknown>, key: string) => Object.fromEntries(
     ["offer", 2000, (t) => sale({ offer: t }), "invalid_agent"],
     ["objective", 4000, (t) => sale({ objective: t }), "objective_too_long"],
     ["successRule", 4000, (t) => sale({ successRule: t }), "success_rule_too_long"],
-    ["greeting", 1000, (t) => sale({ greeting: t }), "invalid_agent"],
+    ["greeting", 750, (t) => sale({ greeting: t }), "invalid_agent"],
     ["neverSay", 2000, (t) => sale({ neverSay: t }), "invalid_agent"],
     ["spokenName", 80, (t) => sale({ advanced: { ...adv, spokenName: t } }), "invalid_agent"],
     ["instructions", 4000, (t) => sale({ advanced: { ...adv, instructions: t } }), "invalid_agent"],
@@ -140,8 +142,11 @@ const without = (o: Record<string, unknown>, key: string) => Object.fromEntries(
     // What the database would refuse, or not give back as sent.
     const unkept = refusal.startsWith("question") ? refusal : "invalid_agent";
     for (const bad of ["a\0b", "a\ud83c", "\udf3f b"]) assert.equal(said(make(bad)), unkept, `${name}: ${JSON.stringify(bad)}`);
-    assert.equal(said(make("עברית \u202e\u200d e\u0301 \u0001\ufffe")), "ok", `${name}: unusual but storable`);
+    const control = name === "companyName" || name === "greeting" ? "" : "\u0001";
+    assert.equal(said(make(`עברית \u202e\u200d e\u0301 ${control}\ufffe`)), "ok", `${name}: unusual but storable`);
   }
+  for (const greeting of ["Bonjour.\nUne minute ?", "A\r\nB\tC", "Le \"Jardin\" et \"\"", "« Oui »\u2028''oui''"]) assert.equal(said(sale({ greeting })), "ok", JSON.stringify(greeting));
+  for (const greeting of ['A """ B', '""""', "A\rB", "A\u0001", "\u001b", "A\u0085B", "\u007f"]) assert.equal(said(sale({ greeting })), "invalid_agent", JSON.stringify(greeting));
   const many = (n: number) => Array.from({ length: n }, (_, i) => `t${i}`);
   for (const [name, max, make, refusal] of [
     ["options", 20, (n: number) => sale({ questions: [q({ type: "choice", options: many(n) })] }), "question_invalid:1"],
@@ -187,20 +192,22 @@ for (const id of ["", "Liat", "marin", "voice-101", "voice-201", "constructor", 
       id: "00000000-0000-4000-8000-0000000000c3", userId: "u", toolsConfig: null, notifications: {}, channels: { phone: true },
       createdAt: new Date(0), updatedAt: new Date(0), ...held, ...rowFromAgent(valid(input), held),
     }) as unknown as OutboundAgent;
+  const FR = "Bonjour, je suis une intelligence artificielle, l’assistant vocal de l’entreprise Exemple Jardins.";
+  const EN = "Hello, I’m an artificial intelligence, Exemple Jardins’s voice assistant.";
   const a = row(full());
   assert.deepEqual(
     { name: a.name, agentName: a.agentName, voice: a.voice, language: a.language, greeting: a.greeting, noise: a.noiseReductionLevel, personality: a.personality, sources: a.knowledgeSources },
-    { name: "Marc", agentName: "Marc", voice: "cedar", language: "fr", greeting: "Bonjour, ici Exemple Jardins.", noise: 3, personality: { vitesse: 7, creativite: 2, reactivite: 9 }, sources: ["https://example.com/a"] },
+    { name: "Marc", agentName: "Marc", voice: "cedar", language: "fr", greeting: `${FR} Bonjour, ici Exemple Jardins.`, noise: 3, personality: { vitesse: 7, creativite: 2, reactivite: 9 }, sources: ["https://example.com/a"] },
   );
   assert.equal(a.knowledge, "Entreprise : Exemple Jardins\n\nCe que l’entreprise propose :\nCréation de jardins.\n\nOuvert le samedi.");
-  assert.equal(a.instructions, "Reste bref.\n\nNe dis jamais :\nUn prix.");
+  assert.equal(a.instructions, `Reste bref.\n\nNe dis jamais :\nUn prix.\n\n${openingRules(FR)}`, "the rules come last");
   const back = ({ id: _i, updatedAt: _u, ...rest }: ReturnType<typeof agentFromRow>) => (void [_i, _u], rest);
   assert.deepEqual(back(agentFromRow(a)), full());
 
   // The least an agent holds, in English; the offer is said for a sale only.
   const b = row(sale({ purpose: "other", goal: null, objective: "Call back", successRule: "An answer", language: "en", offer: "Unused", greeting: "  ", neverSay: "" }));
   assert.equal(b.knowledge, "Company: Exemple Jardins");
-  assert.deepEqual([b.instructions, b.greeting, b.language, b.agentName], ["", "", "en", "Liat"]);
+  assert.deepEqual([b.instructions, b.greeting, b.language, b.agentName], [openingRules(EN), EN, "en", "Liat"]);
   const read = agentFromRow(b);
   assert.equal(read.language, "en");
   assert.deepEqual([read.offer, read.greeting, read.neverSay, read.advanced], ["Unused", null, null, null]);
@@ -208,6 +215,43 @@ for (const id of ["", "Liat", "marin", "voice-101", "voice-201", "constructor", 
   for (const speed of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) {
     assert.equal(row(full({ advanced: { ...(full().advanced as object), speed } })).personality.vitesse, speed);
   }
+
+  // Saved again with another name, then in another language: the new sentence only, and the owner's words as they were.
+  const said2 = (language: string, name: string) => openingSentence(language, name)!;
+  for (const greeting of ["Bonjour {{name}} !\n Une minute ?", null, `${FR} Une minute ?`]) {
+    let held = row(sale({ greeting }));
+    const seen = [FR];
+    assert.equal(held.greeting, greeting === null || greeting.startsWith(FR) ? greeting ?? FR : `${FR} ${greeting}`, "said once");
+    assert.deepEqual(row(sale({ greeting }), held), held, "the same save twice: the same row");
+    for (const [language, companyName] of [["fr", "Autre Exemple"], ["en", "Autre Exemple"]] as const) {
+      held = row(sale({ greeting, language, companyName }), held);
+      const now = said2(language, companyName);
+      assert.equal(held.greeting, greeting === null ? now : `${now} ${greeting}`);
+      assert.equal((held.personaConfig as { greeting: { text: string } }).greeting.text, held.greeting);
+      if (!greeting?.startsWith(FR)) for (const old of seen) assert.ok(!JSON.stringify(held).includes(old), "nothing left of the old sentence");
+      assert.ok(held.instructions.endsWith(openingRules(now)));
+      assert.equal(agentFromRow(held).greeting, greeting, "the owner's words, never the sentence");
+      seen.push(now);
+    }
+  }
+  // An agent saved before the sentence: its column holds the owner's words alone.
+  for (const [greeting, read] of [["Bonjour !", "Bonjour !"], ["", null]] as const) {
+    const { greeting: _g, ...mission } = a.mission as Record<string, unknown>;
+    void _g;
+    const old = { ...a, greeting, mission } as OutboundAgent;
+    assert.equal(agentFromRow(old).greeting, read);
+    assert.equal(row(full({ greeting: read }), old).greeting, read ? `${FR} ${read}` : FR);
+  }
+  // The longest name and the longest greeting fit in the shared limit, and are read back whole.
+  for (const language of ["fr", "en"]) {
+    const input = sale({ language, companyName: "n".repeat(120), greeting: "g".repeat(750) });
+    const r = row(input);
+    assert.equal(r.greeting, `${said2(language, "n".repeat(120))} ${"g".repeat(750)}`);
+    assert.ok(r.greeting.length <= 1000, `${language}: ${r.greeting.length}`);
+    assert.deepEqual(currentOutboundPersona(r.personaConfig, r).greeting, { mode: "custom", text: r.greeting }, "a dashboard read gives what a call says");
+    assert.equal(agentFromRow(r).greeting, "g".repeat(750));
+  }
+  console.log("ok: the first sentence follows the name and the language; the owner's words stay apart");
 
   // What the app does not send stays as stored.
   const persona = a.personaConfig as Record<string, unknown>;
