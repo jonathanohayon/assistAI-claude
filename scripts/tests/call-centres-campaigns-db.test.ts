@@ -13,9 +13,9 @@ import { plantGiven, replay, type Shared } from "./lib/call-centres-campaigns-re
 
 // Checked without a database too: the examples are the app's own, unchanged.
 const text = readFileSync(new URL("./fixtures/call-centres-campaigns.json", import.meta.url));
-assert.equal(createHash("sha256").update(text).digest("hex"), "a76dadeffd30646a92ec65a209ad6f92cd3640c6fa587662b1edd916680136bb");
+assert.equal(createHash("sha256").update(text).digest("hex"), "06fba0afb75e35e18af229104f7bc0f0a9ff86df1079eec1a762b2b0f1a644c9");
 const SHARED = JSON.parse(text.toString("utf8")) as Shared;
-assert.equal(SHARED.examples.length, 93);
+assert.deepEqual([SHARED.examples.length, SHARED.later.length], [95, 9]);
 
 const url = process.env.CALL_CENTRES_CAMPAIGNS_DB_URL;
 if (!url) {

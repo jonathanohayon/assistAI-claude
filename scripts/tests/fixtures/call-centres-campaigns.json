@@ -2003,6 +2003,143 @@
       }
     },
     {
+      "name": "a paused campaign, not to be resumed now: another_paused_by_tamara",
+      "given": {
+        "campaigns": [
+          {
+            "id": "campaign-paused",
+            "createdAt": "2026-12-01T10:00:00.000Z",
+            "state": "paused",
+            "name": "Devis d’automne",
+            "callingHours": {
+              "timeZone": "Europe/Paris",
+              "days": [
+                1,
+                2,
+                3,
+                4,
+                5
+              ],
+              "windows": [
+                {
+                  "startMinute": 600,
+                  "endMinute": 780
+                },
+                {
+                  "startMinute": 840,
+                  "endMinute": 1200
+                }
+              ]
+            },
+            "tries": 3,
+            "captureFields": [
+              {
+                "key": "surface_du_jardin",
+                "label": "Quelle est la surface du jardin ?",
+                "type": "number",
+                "options": [],
+                "required": true
+              },
+              {
+                "key": "type_d_entretien",
+                "label": "Quel entretien cherchez-vous ?",
+                "type": "choice",
+                "options": [
+                  "Tonte",
+                  "Taille des haies",
+                  "Les deux"
+                ],
+                "required": false
+              }
+            ],
+            "dialingConfirmed": false,
+            "successRule": "L’appel est réussi quand la personne donne la surface de son jardin.",
+            "progress": {
+              "callableTotal": 24,
+              "called": 16,
+              "done": 14,
+              "remaining": 10,
+              "held": 0,
+              "inCall": 0
+            },
+            "startedAt": "2026-12-02T09:00:00.000Z",
+            "finishedAt": null,
+            "pausedBecause": "another_paused_by_tamara",
+            "endedBecause": null
+          }
+        ]
+      },
+      "request": {
+        "method": "GET",
+        "path": "campaigns/campaign-paused",
+        "body": null
+      },
+      "status": 200,
+      "answer": {
+        "campaign": {
+          "id": "campaign-paused",
+          "createdAt": "2026-12-01T10:00:00.000Z",
+          "state": "paused",
+          "name": "Devis d’automne",
+          "callingHours": {
+            "timeZone": "Europe/Paris",
+            "days": [
+              1,
+              2,
+              3,
+              4,
+              5
+            ],
+            "windows": [
+              {
+                "startMinute": 600,
+                "endMinute": 780
+              },
+              {
+                "startMinute": 840,
+                "endMinute": 1200
+              }
+            ]
+          },
+          "tries": 3,
+          "captureFields": [
+            {
+              "key": "surface_du_jardin",
+              "label": "Quelle est la surface du jardin ?",
+              "type": "number",
+              "options": [],
+              "required": true
+            },
+            {
+              "key": "type_d_entretien",
+              "label": "Quel entretien cherchez-vous ?",
+              "type": "choice",
+              "options": [
+                "Tonte",
+                "Taille des haies",
+                "Les deux"
+              ],
+              "required": false
+            }
+          ],
+          "dialingConfirmed": false,
+          "successRule": "L’appel est réussi quand la personne donne la surface de son jardin.",
+          "progress": {
+            "callableTotal": 24,
+            "called": 16,
+            "done": 14,
+            "remaining": 10,
+            "held": 0,
+            "inCall": 0
+          },
+          "startedAt": "2026-12-02T09:00:00.000Z",
+          "finishedAt": null,
+          "pausedBecause": "another_paused_by_tamara",
+          "endedBecause": null
+        }
+      }
+    },
+    {
       "name": "a paused campaign, not to be resumed now: agent_missing",
       "given": {
         "campaigns": [
@@ -2272,6 +2409,143 @@
           "startedAt": "2026-12-02T09:00:00.000Z",
           "finishedAt": null,
           "pausedBecause": "agent_outdated",
+          "endedBecause": null
+        }
+      }
+    },
+    {
+      "name": "a paused campaign that can be resumed at once: call_text_wrong",
+      "given": {
+        "campaigns": [
+          {
+            "id": "campaign-paused",
+            "createdAt": "2026-12-01T10:00:00.000Z",
+            "state": "paused",
+            "name": "Devis d’automne",
+            "callingHours": {
+              "timeZone": "Europe/Paris",
+              "days": [
+                1,
+                2,
+                3,
+                4,
+                5
+              ],
+              "windows": [
+                {
+                  "startMinute": 600,
+                  "endMinute": 780
+                },
+                {
+                  "startMinute": 840,
+                  "endMinute": 1200
+                }
+              ]
+            },
+            "tries": 3,
+            "captureFields": [
+              {
+                "key": "surface_du_jardin",
+                "label": "Quelle est la surface du jardin ?",
+                "type": "number",
+                "options": [],
+                "required": true
+              },
+              {
+                "key": "type_d_entretien",
+                "label": "Quel entretien cherchez-vous ?",
+                "type": "choice",
+                "options": [
+                  "Tonte",
+                  "Taille des haies",
+                  "Les deux"
+                ],
+                "required": false
+              }
+            ],
+            "dialingConfirmed": false,
+            "successRule": "L’appel est réussi quand la personne donne la surface de son jardin.",
+            "progress": {
+              "callableTotal": 24,
+              "called": 16,
+              "done": 14,
+              "remaining": 10,
+              "held": 0,
+              "inCall": 0
+            },
+            "startedAt": "2026-12-02T09:00:00.000Z",
+            "finishedAt": null,
+            "pausedBecause": "call_text_wrong",
+            "endedBecause": null
+          }
+        ]
+      },
+      "request": {
+        "method": "GET",
+        "path": "campaigns/campaign-paused",
+        "body": null
+      },
+      "status": 200,
+      "answer": {
+        "campaign": {
+          "id": "campaign-paused",
+          "createdAt": "2026-12-01T10:00:00.000Z",
+          "state": "paused",
+          "name": "Devis d’automne",
+          "callingHours": {
+            "timeZone": "Europe/Paris",
+            "days": [
+              1,
+              2,
+              3,
+              4,
+              5
+            ],
+            "windows": [
+              {
+                "startMinute": 600,
+                "endMinute": 780
+              },
+              {
+                "startMinute": 840,
+                "endMinute": 1200
+              }
+            ]
+          },
+          "tries": 3,
+          "captureFields": [
+            {
+              "key": "surface_du_jardin",
+              "label": "Quelle est la surface du jardin ?",
+              "type": "number",
+              "options": [],
+              "required": true
+            },
+            {
+              "key": "type_d_entretien",
+              "label": "Quel entretien cherchez-vous ?",
+              "type": "choice",
+              "options": [
+                "Tonte",
+                "Taille des haies",
+                "Les deux"
+              ],
+              "required": false
+            }
+          ],
+          "dialingConfirmed": false,
+          "successRule": "L’appel est réussi quand la personne donne la surface de son jardin.",
+          "progress": {
+            "callableTotal": 24,
+            "called": 16,
+            "done": 14,
+            "remaining": 10,
+            "held": 0,
+            "inCall": 0
+          },
+          "startedAt": "2026-12-02T09:00:00.000Z",
+          "finishedAt": null,
+          "pausedBecause": "call_text_wrong",
           "endedBecause": null
         }
       }
@@ -6740,6 +7014,21 @@
       "status": 409,
       "answer": {
         "error": "paused_by_tamara"
+      }
+    },
+    {
+      "name": "a paused campaign resumed while it cannot be: another_paused_by_tamara",
+      "request": {
+        "method": "POST",
+        "path": "campaigns/campaign-paused/state",
+        "body": {
+          "action": "resume"
+        },
+        "expectedAccount": "account-1"
+      },
+      "status": 409,
+      "answer": {
+        "error": "another_paused_by_tamara"
       }
     },
     {

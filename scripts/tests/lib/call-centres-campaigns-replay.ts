@@ -71,11 +71,14 @@ export async function plantGiven(kit: Kit, shared: Shared, own: Partial<Given> =
     }
     phones.set(from, mine);
   }
+  const brake = { by: ONE, at: "2026-12-03T09:00:00.000Z" };
   for (const c of given.campaigns) {
     const because = c.pausedBecause;
-    const window =
-      because === "paused_by_tamara" ? { brake: { by: ONE, at: "2026-12-03T09:00:00.000Z" } } : because && !because.startsWith("agent_") ? { pausedBecause: because } : {};
+    // The reasons read again each time are made true, not written.
+    const readAgain = because === "another_paused_by_tamara" || because?.startsWith("agent_");
+    const window = because === "paused_by_tamara" ? { brake } : because && !readAgain ? { pausedBecause: because } : {};
     await kit.plant(ONE, c, { window, phones: phones.get(c.id) });
+    if (because === "another_paused_by_tamara") await kit.plant(ONE, { ...c, id: uuidOf("campaign-held") }, { window: { brake } });
     if (because === "agent_missing") await kit.setAgent(ONE, null);
     if (because === "agent_outdated") await kit.outdate(ONE);
   }
