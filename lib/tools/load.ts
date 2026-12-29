@@ -14,14 +14,15 @@ import { accountTransferNumber } from "@/lib/tools/store";
  * The account's plan features and capability prerequisites — for its
  * OUTBOUND agents: Google, the account's transfer number (the receptionist
  * row's, parked included) and the OUTBOUND_TOOLS switch for this account.
+ * `site`: users.site as stored (null = no such row), for the outbound calls' opening.
  */
 export async function capabilityInputsFor(
   userId: string,
   env: Record<string, string | undefined> = process.env,
-): Promise<{ plan: PlanFeatures; account: Required<CapabilityAccount> }> {
+): Promise<{ plan: PlanFeatures; account: Required<CapabilityAccount>; site: string | null }> {
   const [[user], [cfg], matrix] = await Promise.all([
     db
-      .select({ plan: users.subscriptionPlan, google: users.googleRefreshToken, role: users.role })
+      .select({ plan: users.subscriptionPlan, google: users.googleRefreshToken, role: users.role, site: users.site })
       .from(users)
       .where(eq(users.id, userId))
       .limit(1),
@@ -40,5 +41,6 @@ export async function capabilityInputsFor(
       outboundToolsEnabled: outboundToolsEnabled(outboundToolsMode(env), user?.role === "admin"),
       clientAgentEnabled: clientAgentEnabled(clientAgentMode(env), user?.role === "admin"),
     },
+    site: user?.site ?? null,
   };
 }

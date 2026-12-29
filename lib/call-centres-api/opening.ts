@@ -14,19 +14,25 @@ export const OPENINGS: Record<Language, string> = {
   en: "Hello, I'm {company}'s voice assistant, an artificial intelligence.",
 };
 
+/** One character that shows: not a space, a format mark or a blank letter. */
+const VISIBLE = /[^\p{White_Space}\p{Default_Ignorable_Code_Point}\p{C}\p{M}\u2800]/u;
+
 /** The sentence of this account's agent, or null when it can't be made: such a call must not take place. */
 export function openingSentence(accountId: string, agent: Pick<OutboundAgent, "userId" | "language" | "mission"> | null): string | null {
   if (!agent || agent.userId !== accountId || !isCallCentresAppAgent(agent.mission)) return null;
   const { companyName } = agent.mission as { companyName?: unknown };
-  if (typeof companyName !== "string" || companyName.trim() === "" || !Object.hasOwn(OPENINGS, agent.language)) return null;
+  if (typeof companyName !== "string" || !VISIBLE.test(companyName) || !Object.hasOwn(OPENINGS, agent.language)) return null;
   // Not String.replace, which would read "$&" in a name.
   const [before, after] = OPENINGS[agent.language as Language].split(COMPANY_SLOT);
   return before + companyName + after;
 }
 
+/** As typed on another keyboard: one character for one, so that lengths are kept. */
+const plain = (text: string) => text.replace(/[\u2018\u2019\u02BC]/g, "'").replace(/[\u00A0\u202F]/g, " ");
+
 /** The sentence, then the owner's greeting; once when the greeting already starts with it. */
 export function openingThenGreeting(opening: string, greeting: string): string {
-  if (greeting.startsWith(opening)) return greeting;
+  if (plain(greeting).startsWith(plain(opening))) return opening + greeting.slice(opening.length);
   return greeting ? `${opening} ${greeting}` : opening;
 }
 

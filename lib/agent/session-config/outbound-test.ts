@@ -92,7 +92,7 @@ export async function handleOutboundTestConfig(req: NextRequest, engineFx: Engin
   // Outbound AI disclosure (Persona P5), OFF unless enabled on the agent
   // (admins only for now). Off = today's greeting and instructions. On the
   // call-centres app's site, its fixed opening; no opening = no call.
-  const disclosure = await outboundDisclosureFor(agent.userId, agent);
+  const disclosure = outboundDisclosureFor(toolInputs.site, agent.userId, agent);
   if (!disclosure) return NextResponse.json({ error: OPENING_UNAVAILABLE }, { status: 409 });
   const greetingInstructions = outboundGreetingWithDisclosure(baseGreeting, disclosure, {
     language: persona.language || "fr",

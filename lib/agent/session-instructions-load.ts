@@ -10,7 +10,7 @@ import { spokenCompanyName } from "@/lib/spoken-company-name";
 import type { InboundInstructionsInput, OutboundInstructionsInput } from "@/lib/agent/session-instructions";
 import { buildCampaignGreeting, substituteVars } from "@/lib/campaigns/prompt";
 import { db } from "@/lib/db";
-import { outboundAgents } from "@/lib/db/schema";
+import { outboundAgents, users } from "@/lib/db/schema";
 import { knowledgeFromOutbound } from "@/lib/knowledge/adapters";
 import { outboundKnowledgeText } from "@/lib/knowledge/outbound-sheet";
 import { accountSheetForOutbound } from "@/lib/knowledge/outbound-sheet-load";
@@ -91,8 +91,14 @@ export async function loadOutboundTestInstructionsInput(
   agentId: string,
   accountId: string,
 ): Promise<{ input: OutboundInstructionsInput; greeting: string; knowledge: string; agentInstructions: string } | null> {
-  const [agent] = await db.select().from(outboundAgents).where(eq(outboundAgents.id, agentId)).limit(1);
-  if (!agent || agent.userId !== accountId) return null;
+  const [row] = await db
+    .select({ agent: outboundAgents, site: users.site })
+    .from(outboundAgents)
+    .innerJoin(users, eq(users.id, outboundAgents.userId))
+    .where(eq(outboundAgents.id, agentId))
+    .limit(1);
+  if (!row || row.agent.userId !== accountId) return null;
+  const { agent, site } = row;
   const agentKnowledge = outboundKnowledgeParts(knowledgeFromOutbound(agent));
   const accountSheet = await accountSheetForOutbound(agent.userId);
   const knowledge = outboundKnowledgeText(agentKnowledge.knowledge, accountSheet);
@@ -106,7 +112,7 @@ export async function loadOutboundTestInstructionsInput(
     successCriteria: "",
   };
   const baseGreeting = buildCampaignGreeting({ persona }, {});
-  const disclosure = await outboundDisclosureFor(agent.userId, agent);
+  const disclosure = outboundDisclosureFor(site, agent.userId, agent);
   if (!disclosure) return null;
   return {
     input: {

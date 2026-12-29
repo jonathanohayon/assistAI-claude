@@ -35,12 +35,12 @@ assert.equal(named("Exemple Jardins"), "Bonjour, je suis l'assistant vocal de l'
 assert.equal(named("Exemple Jardins", "en"), "Hello, I'm Exemple Jardins's voice assistant, an artificial intelligence.");
 
 // A name is plain text, exactly as saved.
-for (const name of ["$& $1 $$ $` $'", "{company}", "{{name}} {{phone}}", " A  B ", "\\n «»\"", "חברה"]) {
+for (const name of ["$& $1 $$ $` $'", "{company}", "{{name}} {{phone}}", " A  B ", "\\n «»\"", "חברה", "7", "🌿", "\u200fחברה"]) {
   assert.equal(named(name), `Bonjour, je suis l'assistant vocal de l'entreprise ${name}, une intelligence artificielle.`);
 }
 
 // No sentence: no call.
-for (const name of [undefined, null, "", "  \n", 12]) assert.equal(named(name), null, `name ${String(name)}`);
+for (const name of [undefined, null, "", "  \n", "\u00a0\u202f", "\u200b\u200d\ufeff", "\u2060 \u00ad", "\u3164", "\u2800", "\ufe0f", 12]) assert.equal(named(name), null, `name ${String(name)}`);
 for (const language of ["he", "", "FR", "constructor"]) assert.equal(named("Mock", language), null, `language ${language}`);
 assert.equal(openingSentence(ME, null), null, "no agent");
 assert.equal(openingSentence(ME, agent({ userId: "account-2" })), null, "another account's agent");
@@ -50,6 +50,11 @@ for (const mission of [null, { companyName: "Mock" }, { app: "other", companyNam
 const opening = named("Mock")!;
 assert.equal(openingThenGreeting(opening, ""), opening);
 assert.equal(openingThenGreeting(opening, `${opening} Vous allez bien ?`), `${opening} Vous allez bien ?`, "not twice");
+for (const typed of [opening.replaceAll("'", "\u2019"), opening.replaceAll("'", "\u02bc"), opening.replaceAll(" ", "\u00a0"), opening.replaceAll("'", "\u2018").replaceAll(" ", "\u202f")]) {
+  assert.notEqual(typed, opening);
+  assert.equal(openingThenGreeting(opening, `${typed} L\u2019été\u00a0?`), `${opening} L\u2019été\u00a0?`, "nor when typed otherwise; the rest is kept as written");
+}
+assert.equal(openingThenGreeting(named("L\u2019Atelier")!, named("L'Atelier")!), named("L\u2019Atelier"), "nor in the name");
 for (const d of [{ enabled: false, text: "" }, { enabled: true, text: "Je suis une IA." }]) {
   for (const greeting of ["Bonjour ! Vous avez une minute ?", "Je suis une intelligence artificielle, un robot."]) {
     assert.equal(outboundGreetingWithDisclosure(greeting, { ...d, opening }, { language: "fr", agentName: "Marc" }), `${opening} ${greeting}`);

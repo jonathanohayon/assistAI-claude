@@ -79,6 +79,6 @@ export interface ResolvedCall {
 export type Resolution =
   | { ok: true; resolved: ResolvedCall }
   /** Same refusals as today's routes (status + error code). */
-  | { ok: false; status: 400 | 404; error: string }
+  | { ok: false; status: 400 | 404 | 409; error: string }
   /** Not ours to resolve (tamaravox). */
   | { ok: false; external: true };

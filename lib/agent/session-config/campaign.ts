@@ -118,7 +118,7 @@ export async function handleCampaignConfig(req: NextRequest, engineFx: EngineFx 
   // Outbound AI disclosure (Persona P5), OFF unless enabled on the agent
   // (admins only for now). Off = today's greeting and instructions. On the
   // call-centres app's site, its fixed opening; no opening = no call.
-  const disclosure = await outboundDisclosureFor(campaign.userId, agent);
+  const disclosure = outboundDisclosureFor(toolInputs.site, campaign.userId, agent);
   if (!disclosure) return NextResponse.json({ error: OPENING_UNAVAILABLE }, { status: 409 });
   const greetingInstructions = outboundGreetingWithDisclosure(baseGreeting, disclosure, {
     language: persona.language || "fr",
