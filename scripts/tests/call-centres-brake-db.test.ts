@@ -287,6 +287,70 @@ async function main() {
     console.log("ok: the count of wrong texts lasts through every change, and its pause says why");
   }
 
+  // ── 7. A pause during a turn ───────────────────────────────────────────
+  {
+    const { dispatchDueJobs } = await import("../../lib/campaigns/dispatch");
+    type Jobs = Awaited<ReturnType<typeof claimCampaignJobs>>;
+    /** A turn with one contact of campaign 1, and `between` during it. */
+    const turn = async (between: () => Promise<unknown>) => {
+      await kit.wipe();
+      await kit.plant(ONE, mock(1, "running", 1));
+      await kit.plant(ONE, mock(2, "running"));
+      const [c] = (await db.execute(sql`UPDATE campaign_contacts SET status = 'claimed', attempts = 1, claimed_at = now() RETURNING id, phone_number`)) as unknown as { id: string; phone_number: string }[];
+      const job = { contactId: c.id, campaignId: id(1), userId: ONE, campaignUserId: ONE, phoneNumber: c.phone_number, contactName: "", vars: {}, attempts: 1, site: "leads", fromNumber: "", objective: "", goalPreset: "custom" };
+      let dials = 0;
+      const claim = async () => {
+        await between();
+        return [job] as unknown as Jobs;
+      };
+      await dispatchDueJobs(1, "start", { env: { CAMPAIGN_DISPATCH: "on" }, claim, dial: async () => void dials++ } as unknown as Parameters<typeof dispatchDueJobs>[2], { campaignId: id(1) });
+      const [now] = (await db.execute(sql`SELECT status, attempts, claimed_at, next_attempt_at FROM campaign_contacts`)) as unknown as Row[];
+      return { dials, now };
+    };
+    const WAITS = { dials: 0, now: { status: "queued", attempts: 0, claimed_at: null, next_attempt_at: null } };
+    const placed = await turn(async () => {});
+    assert.deepEqual([placed.dials, placed.now.status], [1, "calling"], "without a pause");
+    for (const n of [1, 2]) {
+      assert.deepEqual(await turn(async () => assert.equal((await act(id(n), ADMIN, "pause")).status, 200)), WAITS, `the pause is on ${n}`);
+      assert.deepEqual(await inApp(1), ["paused", n === 1 ? "paused_by_tamara" : "another_paused_by_tamara"]);
+    }
+    console.log("ok: an admin's pause during a turn: the contact waits");
+  }
+
+  // ── 8. A test call: the app's campaign is said first ───────────────────
+  {
+    await kit.wipe();
+    await kit.plant(ONE, mock(1, "paused"));
+    await db.execute(sql`INSERT INTO campaigns (id, user_id, name, status) VALUES (${id(2)}, ${ONE}, 'Unmarked', 'paused')`);
+    const test = (cid: string, phoneNumber: string) => ask(testCall, "POST", cid, ONE, { phoneNumber });
+    assert.deepEqual([await test(id(1), "x"), await test(id(2), "x"), await test("not-an-id", "x")], [MANAGED, { status: 400, json: { error: "invalid_phone" } }, { status: 400, json: { error: "invalid_phone" } }]);
+    assert.deepEqual(await test(id(1), "+33199000009"), MANAGED);
+    await db.execute(sql`UPDATE account_product_trials SET ends_at = now() - interval '1 hour' WHERE user_id = ${ONE}`);
+    for (const viewer of [ONE, ADMIN]) {
+      const over = async (cid: string) => ask(testCall, "POST", cid, viewer, { phoneNumber: "+33199000009" });
+      assert.equal((await over(id(2))).status, 403);
+      assert.deepEqual(await over(id(1)), MANAGED);
+    }
+    await db.execute(sql`UPDATE account_product_trials SET ends_at = now() + interval '5 days' WHERE user_id = ${ONE}`);
+    console.log("ok: a test call on one of the app's campaigns is refused as such, whatever else holds");
+  }
+
+  // ── 9. Resuming ────────────────────────────────────────────────────────
+  {
+    for (const kept of [
+      { pausedBecause: "call_text_wrong", wrongTexts: ["x"] },
+      { pausedBecause: "account_stopped", wrongTexts: ["x"] },
+      { pausedBecause: "call_text_wrong", wrongTexts: ["x"], brake: { by: ADMIN, at: "2026-11-03T09:00:00.000Z" } },
+    ]) {
+      await kit.wipe();
+      await kit.plant(ONE, mock(1, "paused"), { window: kept });
+      const before = await everything();
+      assert.deepEqual(await call("POST", `campaigns/${id(1)}/state`, ONE, { action: "resume" }), { status: 409, json: { error: "activation_needed" } });
+      assert.equal(await everything(), before);
+    }
+    console.log("ok: resuming is not open");
+  }
+
   console.log("ALL CALL-CENTRES BRAKE DB TESTS PASSED");
 }
 

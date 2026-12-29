@@ -6,12 +6,13 @@
 //   brake            there while an admin holds it (./campaign-brake.ts):
 //                    no answer repeats what it holds;
 //   wrongTexts       the dial check's (./dial-check.ts): kept by every change;
-//   the shared keys  (timezone, days, startHour, endHour, respectDnc) are the
+//   the shared keys  (CallWindow, lib/campaigns/constants.ts) are the
 //                    shared dialler's, and hold no hour at all: it never
 //                    calls for such a campaign.
 
 import { sql, type SQL } from "drizzle-orm";
 
+import { DEFAULT_CALL_WINDOW } from "@/lib/campaigns/constants";
 import { campaigns, type Campaign } from "@/lib/db/schema";
 import { CALL_CENTRES_APP_MARK } from "@/lib/mission/store";
 
@@ -20,7 +21,7 @@ import { CALL_CENTRES_TIME_ZONE } from "./site";
 export type CampaignHours = { days: number[]; windows: { startMinute: number; endMinute: number }[] };
 export type Brake = { by: string; at: string };
 
-const NO_SHARED_HOURS = { timezone: CALL_CENTRES_TIME_ZONE, days: [] as number[], startHour: 0, endHour: 0, respectDnc: true };
+const NO_SHARED_HOURS = { ...DEFAULT_CALL_WINDOW, timezone: CALL_CENTRES_TIME_ZONE, days: [] as number[], startHour: 0, endHour: 0 };
 
 export type AppWindow = typeof NO_SHARED_HOURS & {
   app: typeof CALL_CENTRES_APP_MARK;

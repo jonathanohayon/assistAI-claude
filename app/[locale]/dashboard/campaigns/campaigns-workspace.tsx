@@ -697,7 +697,7 @@ export function CampaignsWorkspace({
             </fieldset>
 
             {/* Admin-only live console: renders nothing on 403 (tenants); never in a preview. */}
-            {view === "editor" && tab === "launch" && draft.id && activeStatus !== "draft" && !preview && !managed && (
+            {view === "editor" && tab === "launch" && draft.id && !managed && activeStatus !== "draft" && !preview && (
               <div className="mt-4">
                 <CampaignLiveConsole
                   key={`${draft.id}:${savedRev}`}

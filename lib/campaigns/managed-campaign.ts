@@ -2,13 +2,15 @@
 // paused there, nothing else. Any other campaign goes through here unchanged.
 // SERVER-ONLY.
 
+import { and, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 
 import { auth } from "@/auth";
 import { liftBrake, pauseFromDashboard } from "@/lib/call-centres-api/campaign-brake";
 import { isAppWindow } from "@/lib/call-centres-api/campaign-window";
 import { hasAppCampaign } from "@/lib/call-centres-api/campaigns";
-import type { Campaign } from "@/lib/db/schema";
+import { db } from "@/lib/db";
+import { campaigns, type Campaign } from "@/lib/db/schema";
 import { MANAGED_IN_APP } from "@/lib/mission/store";
 import { isUuid } from "@/lib/uuid";
 
@@ -16,6 +18,17 @@ const refused = () => NextResponse.json({ error: MANAGED_IN_APP }, { status: 409
 
 /** The 409 to a change, an import, a test call or a deletion of such a campaign; null = go on. */
 export const managedCampaignRefusal = (campaign: Pick<Campaign, "callWindow">): NextResponse | null => (isAppWindow(campaign.callWindow) ? refused() : null);
+
+/** The same by its id, for a route that asks other things before it reads the campaign. */
+export async function managedCampaignRefusalById(accountId: string, id: string): Promise<NextResponse | null> {
+  if (!isUuid(id)) return null;
+  const [campaign] = await db
+    .select({ callWindow: campaigns.callWindow })
+    .from(campaigns)
+    .where(and(eq(campaigns.id, id), eq(campaigns.userId, accountId)))
+    .limit(1);
+  return campaign ? managedCampaignRefusal(campaign) : null;
+}
 
 /**
  * A campaign as a browser gets it: any other one is given back as it is. Of
