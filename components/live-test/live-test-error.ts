@@ -16,6 +16,8 @@ export type LiveTestErrorCode =
   | "not_testable"
   | "invalid_voice_config"
   | "admin_only"
+  // This outbound agent makes no call any more (opening_unavailable).
+  | "agent_cannot_call"
   // The account's calls are refused (lib/live-test/account-gate.ts): its true cause, never « try again ».
   | LiveTestAccountCode;
 
@@ -89,6 +91,7 @@ export function liveTestErrorFromResponse(
     return new LiveTestError("rate_limited", retryAfterMinutes(retryAfter), scope ?? null);
   }
   if (status === 503 || error === "unavailable") return new LiveTestError("unavailable");
+  if (error === "opening_unavailable") return new LiveTestError("agent_cannot_call");
   if (error === "plan_feature_required") return new LiveTestError("plan_required");
   if (status === 403 && ACCOUNT_CODES.includes(error)) return new LiveTestError(error as LiveTestAccountCode);
   if (status === 401) return new LiveTestError("unauthorized");
@@ -117,6 +120,8 @@ export function liveTestErrorMessage(err: LiveTestError): {
       return { key: "errors.unavailable" };
     case "plan_required":
       return { key: "errors.planRequired" };
+    case "agent_cannot_call":
+      return { key: "errors.agentCannotCall" };
     case "unauthorized":
       return { key: "errors.unauthorized" };
     case "connect_failed":

@@ -199,6 +199,134 @@ async function main() {
     assert.equal(dials, 2, "then the next contact is dialled, and refused the same way");
     console.log("ok: a refused contact is dialled once, then failed after the release delay");
   }
+
+  // ── 6. The dashboard: such an agent is refused before anything happens ─
+  type Handler = (r: InstanceType<typeof NextRequest>, c: { params: Promise<{ id: string }> }) => Promise<Response>;
+  const status = (await import("../../app/api/dashboard/campaigns/[id]/status/route")) as unknown as { POST: Handler };
+  const testCall = (await import("../../app/api/dashboard/campaigns/[id]/test-call/route")) as unknown as { POST: Handler };
+  const { handleLiveTestToken } = await import("../../lib/live-test/handler");
+  const { liveTestDeps } = await import("../../lib/live-test/deps");
+  const ambient = (globalThis as unknown as { __ccAmbient: { session: object | null } }).__ccAmbient;
+  const admin = await account("reception");
+  await db.execute(sql`UPDATE users SET role = 'admin' WHERE id = ${admin}`);
+  const on = (cid: string) => ({ params: Promise.resolve({ id: cid }) });
+  const post = (who: string, body: object) => {
+    ambient.session = { user: { id: admin } };
+    return new NextRequest(`https://app.example.com/x?asUserId=${who}`, { method: "POST", body: JSON.stringify(body) });
+  };
+  const answer = async (p: Promise<Response>) => {
+    const res = await p;
+    return [res.status, ((await res.json()) as Body).error];
+  };
+  const start = (who: string, cid: string, action = "start") => answer(status.POST(post(who, { action }), on(cid)));
+  const phone = (who: string, cid: string) => answer(testCall.POST(post(who, { phoneNumber: "+33199000002" }), on(cid)));
+  const browser = (who: string, agent: string) =>
+    answer(handleLiveTestToken(post(who, { asUserId: who, agentId: agent }), { ...liveTestDeps, configured: () => true, mint: async () => ({ token: "mock" }) as never }));
+  const stored = async () => {
+    const out: unknown[] = [];
+    for (const t of ["users", "outbound_agents", "campaigns", "campaign_contacts", "app_settings", "events"]) out.push((await db.execute(sql`SELECT coalesce(json_agg(row_to_json(x) ORDER BY x::text), '[]')::text AS t FROM ${sql.identifier(t)} x`))[0]);
+    return JSON.stringify(out);
+  };
+  const older = async (who: string) => {
+    const a = id();
+    await db.execute(sql`INSERT INTO outbound_agents (id, user_id, name, agent_name, greeting) VALUES (${a}, ${who}, 'Mock', 'Marc', 'Bonjour !')`);
+    return a;
+  };
+  const ended = async (who: string, agent: string | null) => {
+    const cid = await campaign(who, agent);
+    await contact(who, cid, {}, "failed");
+    await db.execute(sql`UPDATE campaigns SET status = 'completed' WHERE id = ${cid}`);
+    return cid;
+  };
+  const NO = [409, "opening_unavailable"];
+  {
+    const owner = await account("leads");
+    const a = await older(owner);
+    const [withIt, without] = [await ended(owner, a), await ended(owner, null)];
+    const before = await stored();
+    for (const cid of [withIt, without]) assert.deepEqual([await start(owner, cid), await phone(owner, cid)], [NO, NO]);
+    for (const agent of [a, id(), "not-an-id"]) assert.deepEqual(await browser(owner, agent), NO);
+    assert.equal(await stored(), before, "nothing counted, written, changed or deleted");
+    assert.deepEqual(await start(owner, withIt, "archive"), [200, undefined], "putting it away stays possible");
+    const good = await appAgent(owner, {});
+    const theirs = await ended(owner, good);
+    assert.deepEqual([await start(owner, theirs), await phone(owner, theirs), await browser(owner, good)], [[200, undefined], [409, "no_caller_id"], [200, undefined]], "the app's own agent is not refused here");
+    await db.execute(sql`UPDATE campaigns SET status = 'archived'`);
+  }
+  console.log("ok: an older agent, or none, is refused at the start, the test call and the browser test");
+
+  // ── 7. Reception and vox: the statements of before, no more ────────────
+  let sent = 0;
+  const client = (db as unknown as { session: { client: { options: { debug: unknown } } } }).session.client;
+  client.options.debug = () => sent++;
+  for (const site of ["reception", "vox"]) {
+    const who = await account(site);
+    const a = await older(who);
+    const cid = await ended(who, a);
+    const lead = await contact(who, cid, {}, "calling");
+    // Counted on the code before the opening existed, with this same data.
+    const EXPECTED: [string, number, () => Promise<unknown>][] = [
+      ["campaign config", 10, () => get("campaign", `campaignId=${cid}&contactId=${lead}`)],
+      ["campaign config, one route", 14, () => get("session", `origin=campaign&campaignId=${cid}&contactId=${lead}`)],
+      ["test config", 9, () => get("test", `agentId=${a}`)],
+      ["test config, one route", 11, () => get("session", `origin=outbound_test&agentId=${a}`)],
+      ["preview", 3, () => loadOutboundTestInstructionsInput(a, who)],
+      ["test call", 8, () => phone(who, cid)],
+      ["browser test", 9, () => browser(who, a)],
+    ];
+    for (const [what, count, run] of EXPECTED) {
+      sent = 0;
+      await run();
+      assert.equal(sent, count, `${site}: ${what}`);
+    }
+    for (const agent of [a, null]) {
+      const c = await ended(who, agent);
+      assert.deepEqual([await start(who, c), await phone(who, c)], [[200, undefined], [409, "no_caller_id"]], site);
+      await db.execute(sql`UPDATE campaigns SET status = 'archived' WHERE id = ${c}`);
+    }
+    assert.deepEqual(await browser(who, a), [200, undefined], site);
+  }
+  client.options.debug = undefined;
+  console.log("ok: reception and vox send no new statement and are answered as before");
+
+  // ── 8. The other block of the one route, and the prompt built from it ──
+  {
+    const { resolveCall } = await import("../../lib/agent/resolve");
+    const { outboundPrompt } = await import("../../lib/agent/legacy-fields");
+    const owner = await account("leads");
+    const a = await appAgent(owner, { greeting: "Une minute ?" });
+    const r = await resolveCall({ kind: "outbound_test", agentId: a });
+    assert.ok(r.ok);
+    const prompt = outboundPrompt(r.resolved, { accountSheet: null });
+    assert.equal(prompt.greetingInstructions, `${FR} Une minute ?`);
+    assert.ok(prompt.instructions.endsWith(openingRules(FR)));
+    const { session } = (await get("session", `origin=outbound_test&agentId=${a}`)).json as unknown as { session: { agent: { persona: { aiDisclosure: object } } } };
+    assert.deepEqual(session.agent.persona.aiDisclosure, { enabled: false, text: "", opening: FR });
+    assert.deepEqual(await resolveCall({ kind: "outbound_test", agentId: await older(owner) }), { ok: false, status: 409, error: "opening_unavailable" });
+    const cid = await campaign(owner, null);
+    assert.deepEqual(await resolveCall({ kind: "campaign", campaignId: cid, contactId: await contact(owner, cid) }), { ok: false, status: 409, error: "opening_unavailable" });
+    for (const site of ["reception", "vox"]) {
+      const r2 = await resolveCall({ kind: "outbound_test", agentId: await older(await account(site)) });
+      assert.ok(r2.ok);
+      assert.deepEqual(r2.resolved.agent.persona.aiDisclosure, { enabled: false, text: "" }, site);
+    }
+  }
+  console.log("ok: the resolved agent carries the opening too");
+
+  // ── 9. A site that can't be read is never taken for another one ────────
+  {
+    const owner = await account("leads");
+    const a = await appAgent(owner, {});
+    await db.execute(sql`ALTER TABLE users DROP CONSTRAINT users_site_check`);
+    await db.execute(sql`ALTER TABLE users ALTER COLUMN site DROP NOT NULL`);
+    for (const site of ["mock", "", null]) {
+      await db.execute(sql`UPDATE users SET site = ${site} WHERE id = ${owner}`);
+      await refused(`site ${String(site)}`, owner, a);
+      const cid = await ended(owner, a);
+      assert.deepEqual([await start(owner, cid), await phone(owner, cid), await browser(owner, a)], [NO, NO, NO], `site ${String(site)}`);
+    }
+  }
+  console.log("ok: no config for a site that can't be read");
   console.log("ALL CALL-CENTRES OPENING DB TESTS PASSED");
 }
 

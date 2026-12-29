@@ -58,6 +58,8 @@ export function CampaignLaunch({
   // Preview (F2): the sample source instead of the network.
   const dataFetch = useDataFetch();
   const [busy, setBusy] = useState(false);
+  // This campaign's agent can't call any more: said here, a start would otherwise look like it worked.
+  const [cannotCall, setCannotCall] = useState(false);
   const [testPhone, setTestPhone] = useState("");
   const [testBusy, setTestBusy] = useState(false);
   const [testMsg, setTestMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -109,6 +111,7 @@ export function CampaignLaunch({
   const act = async (action: string) => {
     if (busy) return;
     setBusy(true);
+    setCannotCall(false);
     try {
       const qs = asUserId ? `?asUserId=${encodeURIComponent(asUserId)}` : "";
       const res = await dataFetch(
@@ -123,6 +126,9 @@ export function CampaignLaunch({
         const data = (await res.json()) as { campaign: { status: string }; dispatchMode?: DispatchMode };
         if (data.dispatchMode) onDispatchMode?.(data.dispatchMode);
         onChanged(data.campaign.status);
+      } else {
+        const data = (await res.json().catch(() => ({}))) as { error?: string };
+        setCannotCall(data.error === "opening_unavailable");
       }
     } catch {
       /* noop */
@@ -158,6 +164,8 @@ export function CampaignLaunch({
         setTestMsg({ ok: false, text: t("testCallTrialEnded") });
       else if (data.error === "sales_trial_minutes_used")
         setTestMsg({ ok: false, text: t("testCallTrialMinutesUsed") });
+      else if (data.error === "opening_unavailable")
+        setTestMsg({ ok: false, text: t("live.actionError.agentCannotCall") });
       else setTestMsg({ ok: false, text: t("testCallError") });
     } catch {
       setTestMsg({ ok: false, text: t("testCallError") });
@@ -256,6 +264,12 @@ export function CampaignLaunch({
           </button>
         )}
       </div>
+
+      {cannotCall && (
+        <p role="alert" className="text-[12px] font-medium text-[#dc2626]">
+          {t("live.actionError.agentCannotCall")}
+        </p>
+      )}
 
       {/* Appel test immédiat — bypasse la fenêtre horaire et la file. */}
       <div className="rounded-2xl border border-[#e2e8f0] bg-white px-5 py-4">

@@ -120,6 +120,16 @@ async function main() {
   assert.ok(LIVE_TEST_GLOBAL_LIMIT > LIVE_TEST_PER_ACCOUNT_LIMIT);
   assert.equal(LIVE_TEST_WINDOW_MS, 3_600_000);
 
+  // ── An outbound agent whose calls would be refused: said before anything is counted or signed ──
+  {
+    const asked: (string | null)[] = [];
+    const w = makeWorld({ refusal: async (_u, agentId) => (asked.push(agentId), agentId ? "opening_unavailable" : null) });
+    const r = await w.post({ agentId: AGENT });
+    assert.deepEqual([r.status, r.json, w.claims, w.minted], [409, { error: "opening_unavailable" }, [], []]);
+    assert.equal((await w.post()).status, 200);
+    assert.deepEqual(asked, [AGENT, null]);
+  }
+
   // ── Under the limit: the response and the token claims are unchanged ──────
   {
     const w = makeWorld();

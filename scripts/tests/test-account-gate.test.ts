@@ -47,7 +47,7 @@ async function main() {
   const { createElement } = await import("react");
   const { renderToStaticMarkup } = await import("react-dom/server");
   const { NextRequest } = await import("next/server");
-  const { testAccountRefusal } = await import("../../lib/live-test/account-gate");
+  const { outboundTestRefusal, testAccountRefusal } = await import("../../lib/live-test/account-gate");
   const { callMeAccountRefusal } = await import("../../lib/call-me-gate");
   const { TRIAL_SECONDS_LIMIT } = await import("../../lib/trial");
   const { TEST_ACCOUNT_ERRORS } = await import("../../lib/live-test/policy");
@@ -75,7 +75,7 @@ async function main() {
         },
         NOW,
       ),
-    outboundExpired: async () => o.outboundExpired ?? false,
+    outboundExpired: async () => ({ refused: o.outboundExpired ?? false, site: "reception" }),
     trialDeferred: async () => {
       deferredAsked++;
       return o.deferred ?? false;
@@ -93,13 +93,13 @@ async function main() {
     ["CONTROL admin", gate({ subscriptionStatus: "trial_paused", trialEndsAt: ago(1), role: "admin" }), null],
     ["CONTROL leads (no account trial)", gate({ subscriptionStatus: "trialing", trialEndsAt: ago(1), site: "leads" }), null],
   ];
-  for (const [name, d, want] of cases) assert.equal(await testAccountRefusal(UID, "inbound", d), want, name);
+  for (const [name, d, want] of cases) assert.equal(await testAccountRefusal(UID, d), want, name);
   assert.equal(deferredAsked, 4, "the deferred read runs only for a refused trial");
   const ended = gate({ subscriptionStatus: "trial_paused", trialEndsAt: ago(1) });
-  assert.equal(await testAccountRefusal(UID, "outbound", ended), null, "an outbound agent's test is never refused on the trial (its config is not)");
-  assert.equal(await testAccountRefusal(UID, "outbound", gate({ subscriptionStatus: "expired" }, { outboundExpired: true })), "subscription_expired");
+  assert.equal(await outboundTestRefusal(UID, CONN, ended), null, "an outbound agent's test is never refused on the trial (its config is not)");
+  assert.equal(await outboundTestRefusal(UID, CONN, gate({ subscriptionStatus: "expired" }, { outboundExpired: true })), "subscription_expired");
   const src = readFileSync(join(ROOT, "lib/live-test/account-gate.ts"), "utf8").replace(/\/\/.*$/gm, "").replace(/\/\*[\s\S]*?\*\//g, "");
-  assert.ok(/callMeAccountRefusal\(/.test(src) && /expiredGraceRefused\(/.test(src), "the calls' own gates are asked");
+  assert.ok(/callMeAccountRefusal\(/.test(src) && /expiredGraceOf\(/.test(src), "the calls' own gates are asked");
   assert.ok(!/trialEndsAt|TRIAL_SECONDS|paidUntil|subscriptionStatus/.test(src), "no copy of the rule");
   assert.deepEqual([...TEST_ACCOUNT_ERRORS], [...CODES]);
   assert.deepEqual([...ACCOUNT_REFUSAL_REASONS], [...CODES], "the module's reasons = the server's codes");
@@ -134,7 +134,7 @@ async function main() {
     );
     return { run, log };
   };
-  const reception = async (accountRefusal: (u: string, k: "inbound" | "outbound") => Promise<(typeof CODES)[number] | null>, body: unknown = {}) => {
+  const reception = async (accountRefusal: (u: string, agentId: string | null) => Promise<(typeof CODES)[number] | null>, body: unknown = {}) => {
     const log: string[] = [];
     const run = handleLiveTestToken(new NextRequest("http://localhost/api/live-test/token", { method: "POST", body: JSON.stringify(body) }), {
       session: async () => ({ userId: UID, email: null }),
@@ -173,7 +173,7 @@ async function main() {
   const asked: string[] = [];
   await (await reception(async (u, k) => (asked.push(`${u} ${k}`), null), { asUserId: CONN })).run;
   await (await reception(async (u, k) => (asked.push(`${u} ${k}`), null), { agentId: CONN })).run;
-  assert.deepEqual(asked, [`${CONN} inbound`, `${UID} outbound`], "the tenant the token is FOR; the outbound gate for an outbound agent");
+  assert.deepEqual(asked, [`${CONN} null`, `${UID} ${CONN}`], "the tenant the token is FOR; the outbound gate for an outbound agent");
   for (const r of [await vox(async () => Promise.reject(new Error("db down"))), await reception(async () => Promise.reject(new Error("db down")))]) {
     await assert.rejects(r.run, /db down/);
     assert.deepEqual(r.log, [], "a failed read mints nothing");

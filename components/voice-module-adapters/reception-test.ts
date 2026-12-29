@@ -55,6 +55,7 @@ const REASON: Record<LiveTestErrorCode, VoiceTestReason> = {
   not_testable: "not_testable",
   invalid_voice_config: "invalid_voice_config",
   admin_only: "admin_only",
+  agent_cannot_call: "agent_cannot_call",
   trial_ended: "trial_ended",
   trial_not_started: "trial_not_started",
   subscription_expired: "subscription_expired",

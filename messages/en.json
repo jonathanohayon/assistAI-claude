@@ -1672,6 +1672,7 @@
         "forbidden": "This account can’t {action, select, pause {pause} other {start}} this campaign.",
         "notFound": "This campaign no longer exists. Reload the page.",
         "changed": "This campaign changed in the meantime. Reload the page, then retry.",
+        "agentCannotCall": "This agent can't call any more. Create it again in the call centers app.",
         "unknown": "Couldn’t {action, select, pause {pause} other {start}} the campaign. Try again."
       }
     },
@@ -2253,6 +2254,7 @@
       "rateLimitedNoTime": "Too many tests in a row. Try again a little later.",
       "unavailable": "Live testing is temporarily unavailable. Try again in a moment.",
       "planRequired": "Live testing this agent isn't included in your plan.",
+      "agentCannotCall": "This agent can't call any more. Create it again in the call centers app.",
       "unauthorized": "Your session has expired. Please sign in again.",
       "connectFailed": "The connection didn't go through. Check your network and microphone, then try again.",
       "failed": "The test couldn't start. Please try again."

@@ -20,10 +20,15 @@ export const SUBSCRIPTION_EXPIRED = "subscription_expired" as const;
  * place nothing. An unknown account → false (the caller's own lookup refuses it).
  */
 export async function expiredGraceRefused(userId: string, now: Date = new Date()): Promise<boolean> {
+  return (await expiredGraceOf(userId, now)).refused;
+}
+
+/** The same answer, with the account's stored site from the same read (null = no such account). */
+export async function expiredGraceOf(userId: string, now: Date = new Date()): Promise<{ refused: boolean; site: string | null }> {
   const [u] = await db
-    .select({ subscriptionStatus: users.subscriptionStatus, paidUntil: users.paidUntil, role: users.role })
+    .select({ subscriptionStatus: users.subscriptionStatus, paidUntil: users.paidUntil, role: users.role, site: users.site })
     .from(users)
     .where(eq(users.id, userId))
     .limit(1);
-  return expiredGraceState(u ?? null, now).refused;
+  return { refused: expiredGraceState(u ?? null, now).refused, site: u?.site ?? null };
 }

@@ -204,7 +204,7 @@ export function dispatchNoticeKey(mode: unknown): "dispatchOff" | "dispatchDry" 
   return mode === "off" ? "dispatchOff" : mode === "dry" ? "dispatchDry" : null;
 }
 
-export type ActionErrorKey = "session" | "forbidden" | "notFound" | "changed" | "unknown";
+export type ActionErrorKey = "session" | "forbidden" | "notFound" | "changed" | "agentCannotCall" | "unknown";
 
 /**
  * A refused start / pause in plain words: the server's code first, the HTTP
@@ -212,6 +212,7 @@ export type ActionErrorKey = "session" | "forbidden" | "notFound" | "changed" | 
  */
 export function actionErrorKey(status: number | null, body: unknown): ActionErrorKey {
   const code = body && typeof body === "object" ? (body as { error?: unknown }).error : undefined;
+  if (code === "opening_unavailable") return "agentCannotCall";
   if (code === "invalid_transition" || status === 409) return "changed";
   if (code === "not_found" || status === 404) return "notFound";
   if (code === "Forbidden" || status === 403) return "forbidden";
