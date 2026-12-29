@@ -6,7 +6,6 @@ import { handleCampaignConfig } from "@/lib/agent/session-config/campaign";
 import { handleInboundConfig } from "@/lib/agent/session-config/inbound";
 import { originFromParams } from "@/lib/agent/session-config/origin";
 import { handleOutboundTestConfig } from "@/lib/agent/session-config/outbound-test";
-import { isCcTryAgentId } from "@/lib/cc-voice-try/policy";
 
 // GET /api/agent/session-config?origin=<kind>&… (x-internal-secret) — the
 // SINGLE route the worker will read (A3; the worker switches in A4).
@@ -27,8 +26,6 @@ export async function GET(req: NextRequest) {
     origin.kind === "campaign" ? handleCampaignConfig : origin.kind === "outbound_test" ? handleOutboundTestConfig : handleInboundConfig;
   const legacy = await handler(req);
   if (legacy.status !== 200) return legacy;
-  // The call-center demo's voice try has no stored agent to resolve.
-  if (origin.kind === "outbound_test" && isCcTryAgentId(origin.agentId)) return legacy;
 
   // The legacy handler above already reported any default-tenant fallback.
   const resolution = await resolveCall(origin, { reportFallback: false });

@@ -9,7 +9,6 @@
 //   inbound  lib/agent/session-config/inbound.ts   phone / web (LiveTest) / call_me / connector numbers
 //   sales    lib/agent/session-config/campaign.ts  campaigns
 //            lib/agent/session-config/outbound-test.ts  outbound test calls
-//            lib/cc-voice-try/config.ts  the call-center demo's voice try (no account, no override)
 // (a source guard in scripts/tests/engine-language-guard.test.ts lists them).
 //
 // FAIL-OPEN (an optional guard must never fail a call): any throw inside the

@@ -166,7 +166,5 @@ export const ALLOW_LISTED: readonly AllowListedRoute[] = [
   { path: "/api/public/agent-test", methods: ["POST"], reason: "public agent test form, no session, rate-limited" },
   { path: "/api/public/voice-try", methods: ["POST"], reason: "the vox home's real-voice try: no session, vox relay + Origin only, per-visitor / active / global caps (fail closed); mints a token for the one try account, nothing from the browser but the page language" },
   { path: "/api/public/voice-try/start", methods: ["POST"], reason: "the voice try's second step: no session, the same vox relay + Origin gates; reads only the signed permit of the first step and sends the agent to that room" },
-  { path: "/api/public/cc-voice-try", methods: ["POST"], reason: "the call-center demo's voice try: no session, a server-to-server secret (404 without it), per-visitor / busy / daily caps (fail closed); mints a token to join one room, nothing from the body but a language and a voice from our lists" },
-  { path: "/api/public/cc-voice-try/start", methods: ["POST"], reason: "that try's second step: the same secret; reads only the signed permit of the first step and sends the agent to that room, once" },
   { path: "/api/session", methods: ["POST"], reason: "the home demo's session: an unverified signed-in account is served exactly as an anonymous visitor (the demo agent only, per-IP limit); proven in the test" },
 ];

@@ -13,8 +13,5 @@ export async function register(): Promise<void> {
   if (process.env.NEXT_RUNTIME === "nodejs") {
     const { installConsoleMask } = await import("./lib/console-mask");
     installConsoleMask();
-    // The call-center demo's voice try : a room still running is taken over. Not waited for.
-    const { bootCcVoiceTry } = await import("./lib/cc-voice-try/boot");
-    bootCcVoiceTry();
   }
 }

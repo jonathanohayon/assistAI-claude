@@ -307,18 +307,6 @@ export default function FinanceDashboard({ userId }: { userId?: string }) {
                 </div>
               ) : null}
 
-              {/* L'essai voix de la démo centres d'appels : sa propre ligne, hors de tous les autres chiffres (global uniquement) */}
-              {isGlobal && stats.ccVoiceTry ? (
-                <div>
-                  <h3 className="mb-2 font-display text-sm font-semibold text-[var(--color-foreground)]">
-                    {stats.ccVoiceTry.label}
-                  </h3>
-                  <p className="text-sm text-[var(--color-muted-foreground)]">
-                    {stats.ccVoiceTry.minutes.toFixed(1)} min · {fmtUsd(stats.ccVoiceTry.cost.total)} (hors totaux clients)
-                  </p>
-                </div>
-              ) : null}
-
               {/* Coût réel par minute, 30 jours (global uniquement) */}
               {isGlobal ? <RealCostSection /> : null}
 

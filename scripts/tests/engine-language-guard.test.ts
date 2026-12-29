@@ -275,16 +275,6 @@ async function main() {
     else assert.match(c, /const \{ voice: voiceConfig(?:, languages: engineLanguageTable)? \} = await guardCallLanguageSafely\(/, `${f}: the served voiceConfig IS the guard's`);
     assert.equal((c.match(/toEngineSettings\(/g) ?? []).length, 1, `${f}: one engine-settings build`);
   }
-  const CC_TRY = "lib/cc-voice-try/config.ts";
-  {
-    // The demo's voice try (a fixed agent, no account → no engine override to decide): the same guard, before the engine settings.
-    const c = code(CC_TRY);
-    assert.equal((c.match(/guardCallLanguageSafely\(/g) ?? []).length, 1, `${CC_TRY}: one guard call`);
-    assert.doesNotMatch(c, /guardCallLanguage\(|languageGuard\(/, `${CC_TRY}: never the unwrapped guard`);
-    assert.match(c, /const \{ voice: voiceConfig, languages: engineLanguageTable, guard \} = await guardCallLanguageSafely\(/, `${CC_TRY}: the served voiceConfig IS the guard's`);
-    assert.ok(c.indexOf("guardCallLanguageSafely(") < c.indexOf("toEngineSettings(voiceConfig"), `${CC_TRY}: language guard → toEngineSettings`);
-    assert.equal((c.match(/toEngineSettings\(/g) ?? []).length, 1, `${CC_TRY}: one engine-settings build`);
-  }
   {
     // The inbound handler: the shared resolver's voice is the served voiceConfig, its engine settings the payload's.
     const c = code("lib/agent/session-config/inbound.ts");
@@ -306,10 +296,10 @@ async function main() {
   // No other call-path file builds engine settings for the worker.
   const { execSync } = await import("node:child_process");
   const builders = execSync(`grep -rl "toEngineSettings(" lib app --include=*.ts`, { cwd: ROOT }).toString().trim().split("\n").sort();
-  // Besides the three handlers and the demo's voice try: legacy-fields.ts = A1's proof script only (no
+  // Besides the three handlers: legacy-fields.ts = A1's proof script only (no
   // route imports it), engine.ts = the definition, store.ts = the legacy
   // column write, adapters.ts = a comment.
-  assert.deepEqual(builders, ["lib/agent/legacy-fields.ts", ...PATHS, CC_TRY, "lib/voice/adapters.ts", "lib/voice/engine.ts", "lib/voice/store.ts"].sort(), "the only engine-settings builders");
+  assert.deepEqual(builders, ["lib/agent/legacy-fields.ts", ...PATHS, "lib/voice/adapters.ts", "lib/voice/engine.ts", "lib/voice/store.ts"].sort(), "the only engine-settings builders");
   assert.doesNotMatch(execSync(`grep -rl "legacy-fields" app lib --include=*.ts || true`, { cwd: ROOT }).toString(), /route\.ts|session-config/, "brickFields is not on a call path");
   console.log("ok: 4. source guard: inbound (phone / web / call_me / connector), campaign, outbound test → guardCallLanguageSafely");
 

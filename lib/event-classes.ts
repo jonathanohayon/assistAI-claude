@@ -338,12 +338,6 @@ export const EVENT_CLASSES: Record<string, EventClass> = {
   voice_test_limit_reached: "admin", // web; which limit of the account refused a microphone test (hour / day / agent)
   voice_test_global_cap: "admin", // web; W2 admin: platform-wide cap
   voice_test_rate_limit_failed: "admin", // web; W2 admin: our rate limiter failing (infra)
-  cc_voice_try_cap_hit: "admin", // web; NEW admin: a cap refused a try of the call-center demo's voice (scope only)
-  cc_voice_try_event: "admin", // web (lib/cc-voice-try/events.ts); NEW admin: a worker event of that try, which has no account: its original name, call id and usage numbers only
-  cc_voice_try_off_requested: "admin", // web; NEW admin: that try requested while switched off
-  cc_voice_try_purge_failed: "admin", // web; NEW admin: a step of its cleanup failed (step and error class only)
-  cc_voice_try_usage_unsorted: "admin", // web; NEW admin: a usage without an account, received while that try's rooms could not be read (call id and numbers only)
-  cc_voice_try_unavailable: "admin", // web; NEW admin: that try refused fail-closed (reason only)
   voice_try_account_drift: "admin", // web; NEW admin: #669 the try account's rows differ from the code (table names only, or "try_rows_old_mode")
   voice_try_seed_upgraded: "admin", // web; NEW admin 21/12: the try account's rows were on the previous seed (the salon) and were upgraded to the coffee shop (table names only)
   voice_try_cap_hit: "admin", // web; NEW admin: #669 a cap refused a vox try (scope only)

@@ -2,9 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { requireInternalSecret } from "@/lib/api/auth-guards";
 import { parseJsonBody } from "@/lib/api/request-parsing";
-import { logCcTryEvent, logCcTryUnsortedUsage } from "@/lib/cc-voice-try/events";
-import { ccVoiceTryEnabled } from "@/lib/cc-voice-try/policy";
-import { ccTryStartedCall } from "@/lib/cc-voice-try/started";
 import { logEvent } from "@/lib/logger";
 import { effectiveRealtimeProvider } from "@/lib/realtime-provider";
 
@@ -64,18 +61,6 @@ export async function POST(req: NextRequest) {
       { error: "no_token_usage" },
       { status: 400 },
     );
-  }
-
-  // The call-center demo's voice try: no account, no number, a room we
-  // started. Kept apart from the customers' usage (lib/cc-voice-try/events.ts).
-  // Neither account nor number is NOT the demo's alone: a customer's test of an
-  // outbound agent arrives the same way, and goes on below. While the try is on
-  // and the rooms cannot be read, nobody can tell them apart: stored as unsorted.
-  const demo = !body.userId && !body.toNumber && body.callId ? await ccTryStartedCall(body.callId).catch(() => (ccVoiceTryEnabled() ? null : false)) : false;
-  if (demo !== false) {
-    const usage = { callId: body.callId, inputTokens, outputTokens, cachedTokens, provider, durationSeconds: toInt(body.durationSeconds), costUsd };
-    await (demo ? logCcTryEvent("openai_usage", { metadata: usage }) : logCcTryUnsortedUsage(usage));
-    return NextResponse.json({ ok: true });
   }
 
   await logEvent({
