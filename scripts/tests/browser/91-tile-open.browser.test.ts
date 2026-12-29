@@ -1057,6 +1057,10 @@ void runSuite(async () => {
 
   console.log(`timing: tile-open · grid holds still (section 4, all its checks) ${(gridMs / 1000).toFixed(1)}s`);
 
+  // ── 4b. The live test's « unavailable » line at 320, fr + en + he ────
+  await liveTestUnavailableLine();
+  timing("tile-open · 4b. the live test's unavailable line at 320");
+
   // ── 5. --captures only: TODAY's reception voice labels, for review ────
   if (process.env.BROWSER_CAPTURES_DIR && !WEBKIT) {
     // Reception's per-card « Écouter » in every capture: mock samples planted for the missing keys only, removed after.
@@ -2601,6 +2605,42 @@ const Q2_AUDIO_HOOK = `(() => {
   window.__q2Audios = [];
   P.play = function () { if (!window.__q2Audios.includes(this)) window.__q2Audios.push(this); return play.call(this); };
 })();`;
+
+// The page's panel says the live test is unavailable, whole at 320 px, in the three languages. The line is the
+// one shown when a test ends before the agent spoke (when it shows: live-test-early-end.test.ts); here the token
+// route, answered IN THE TEST ONLY, brings it up without a room.
+async function liveTestUnavailableLine(): Promise<void> {
+  const tenant = ACCOUNTS["tile-open"][0];
+  for (const l of ["fr", "en", "he"] as const) {
+    const name = `live-test-unavailable-reception-${l}-320`;
+    const { context, page } = await newSession(l, 390);
+    try {
+      await page.setViewportSize({ width: 320, height: 640 });
+      await signIn(page, l, tenant);
+      await step(page, `${name}: the sentence, not cut, no sideways scroll`, async () => {
+        await page.route("**/api/live-test/token", (route) => route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: "unavailable" }) }));
+        await page.goto(`${BASE()}/${l}/dashboard/my-agent`);
+        await until(`${name}: the panel`, page.locator("#live-test button").first().waitFor());
+        await networkQuiet(page, name);
+        await page.locator("#live-test button").first().click();
+        const line = page.locator('#live-test [role="log"] [role="alert"]');
+        await until(`${name}: the line`, line.waitFor());
+        const want = (JSON.parse(readFileSync(path.resolve(__dirname, "..", "..", "..", "messages", `${l}.json`), "utf8")) as { LiveTest: { errors: { unavailable: string } } }).LiveTest.errors.unavailable;
+        assert.equal((await line.textContent())?.trim(), want, "the sentence of this language");
+        const fit = await line.evaluate((el) => {
+          const r = el.getBoundingClientRect();
+          return { inside: r.left >= 0 && r.right <= innerWidth, cut: el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight, sideways: document.documentElement.scrollWidth - innerWidth };
+        });
+        assert.deepEqual(fit, { inside: true, cut: false, sideways: 0 }, "whole, inside the page");
+        await line.evaluate((el) => el.scrollIntoView({ block: "center" }));
+        await reviewCapture(page, name);
+        ok(`${name}: « ${want} », whole at 320`);
+      });
+    } finally {
+      await context.close();
+    }
+  }
+}
 
 async function q2ReceptionCaptures(): Promise<void> {
   const tenant = ACCOUNTS["tile-open"][0];
