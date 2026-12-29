@@ -158,6 +158,10 @@ async function main() {
       },
     });
     assert.equal((await handleResetRequest({ email: "known@example.com" }, "203.0.113.3", thrower.deps)).status, 200);
+    const quoting = requestDeps({ "vox|zoé@localhost": { id: "u-vox", locale: "en" } }, "vox", { send: async (to) => ({ ok: false, error: `Invalid to field: ${to}` }) });
+    assert.equal((await handleResetRequest({ email: "zoé@localhost" }, "203.0.113.3", quoting.deps)).status, 200);
+    assert.equal(quoting.logs.at(-1)?.metadata?.error, "Invalid to field: [email]");
+    assert.ok(!JSON.stringify(quoting.logs).includes("zoé"));
     console.log("ok: request: send failure / refused sender → the same 200, logged server-side");
   }
 
