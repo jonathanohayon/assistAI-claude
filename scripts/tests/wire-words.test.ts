@@ -404,7 +404,10 @@ async function child() {
     9: async () => {
       as(TENANT);
       installFakeDb((op) => {
-        if (op.kind === "select" && op.table === "campaigns") return [{ id: CAMPAIGN, userId: TENANT, fromNumber: null, status: "draft" }];
+        if (op.kind === "select" && op.table === "campaigns") {
+          // The row's site: one whose agents need no fixed opening, so that the dial is reached.
+          return [{ campaign: { id: CAMPAIGN, userId: TENANT, agentId: null, fromNumber: null, status: "draft" }, site: "reception" }];
+        }
         if (op.kind === "select" && op.table === "phone_numbers") return [{ phoneNumber: "+972500000001", label: "Main" }];
         if (op.kind === "insert" && op.table === "campaign_contacts") return [{ id: "44444444-4444-4444-8444-444444444444" }];
         return undefined;
