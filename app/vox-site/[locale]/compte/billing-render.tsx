@@ -32,6 +32,7 @@ import { voxSupportHref } from "@/components/vox/support";
 import { PHASE_D_RENEWAL_JOB } from "@/lib/billing/auto-renew";
 import { graceAction, graceEndsLabel, type GraceAction } from "@/lib/grace-banner";
 import { voxAccountHeadLabel } from "@/components/vox/app-shell-switch";
+import { paymentHold, showsRecentOrder } from "@/lib/payment-return-state";
 import { VOX_APP_SHELL_SERVED } from "@/lib/vox-app-shell-switch";
 import { PageHead } from "@/components/vox/Section";
 import { SpecTable } from "@/components/vox/SpecTable";
@@ -56,7 +57,7 @@ function supportContact(data: VoxBillingData, t: T): { href: string; label: stri
  * B1: the order / renew button, or the free unlimited account's sentence. Only when the server's orderOffer is not
  * « closed » (then the page is exactly the read-only one). The button's component asks the order route itself.
  */
-function OrderPanel({ data, locale, t }: { data: VoxBillingData; locale: VoxLocale; t: T }) {
+function OrderPanel({ data, held, locale, t }: { data: VoxBillingData; /** A payment is being checked. */ held: boolean; locale: VoxLocale; t: T }) {
   const O = "account.billing.order";
   if (data.orderOffer === "closed") return null;
   if (data.orderOffer === "free_unlimited") {
@@ -67,7 +68,7 @@ function OrderPanel({ data, locale, t }: { data: VoxBillingData; locale: VoxLoca
     );
   }
   const { plan } = data;
-  if (data.orderPending) return null; // PendingOrderCard, at the top of the page
+  if (held) return null; // a payment is being checked: said at the top of the page
   const renew = plan.kind === "active" || plan.kind === "expired";
   return (
     <Card title={t(`${O}.${renew ? "titleRenew" : "titleNew"}`)} data-order-offer="open">
@@ -83,14 +84,12 @@ function OrderPanel({ data, locale, t }: { data: VoxBillingData; locale: VoxLoca
   );
 }
 
-/** An order waits for its payment (server's row): no second payment meanwhile, whatever the address says. */
-function PendingOrderCard({ contact, t }: { contact: { href: string; label: string } | null; t: T }) {
-  const K = "account.billing.order.pending";
+/** An order was opened a short while ago and has no result: a question, never a block (the order button stays). */
+function RecentOrderNotice({ t }: { t: T }) {
   return (
-    <div role="status" data-order-pending="">
-      <Card title={t(`${K}.title`)}>
-        <p>{t(`${K}.text`)}</p>
-        <LastingContact contact={contact} t={t} />
+    <div role="status" data-order-recent="">
+      <Card title={t("account.billing.order.back.title")}>
+        <p>{t("account.billing.order.recent")}</p>
       </Card>
     </div>
   );
@@ -128,7 +127,7 @@ function PaymentReturnLine({ back, contact, locale, timeZone, t }: { back: VoxPa
             t(`${K}.${back.kind}`)
           )}
         </p>
-        {back.kind === "failed" || back.kind === "none" ? <LastingContact contact={contact} t={t} /> : null}
+        {back.kind !== "received" && back.kind !== "cancelled" ? <LastingContact contact={contact} t={t} /> : null}
       </Card>
     </div>
   );
@@ -454,8 +453,10 @@ export async function renderBillingPage(locale: string, deps: VoxBillingDeps, sh
   const l = await requireVox(locale);
   const t = voxT(l);
   const data = await loadVoxBilling(l, deps);
-  // Orders closed: the query is not read, the page is exactly the read-only one.
-  const back = data.orderOffer === "closed" ? null : voxPaymentReturn(query, data.payments, data.plan, data.orderPending);
+  // Orders closed: the page is exactly the read-only one, except for a payment already made (closed meanwhile).
+  const hold = paymentHold(query.payment);
+  const back = data.orderOffer === "closed" && !hold ? null : voxPaymentReturn(query, data.payments, data.plan, data.recentOrder);
+  const held = back !== null && (back.kind === "checking" || back.kind === "review");
   // #562: a returning e-mail's account in its ended-trial state has NO trial part and
   // NO active offer: the offer it can take (ReusedOfferPanel), nothing billed, no usage.
   const inTrial = data.plan.kind === "trial" || data.plan.kind === "trial_over";
@@ -474,12 +475,13 @@ export async function renderBillingPage(locale: string, deps: VoxBillingDeps, sh
       <AccountNav locale={l} current="billing" shell={shell} />
       <div className="vx-wrap vx-account__wrap">
         <div className="vx-billing" data-billing>
-          {data.orderPending ? <PendingOrderCard contact={supportContact(data, t)} t={t} /> : null}
           {back ? <PaymentReturnLine back={back} contact={supportContact(data, t)} locale={l} timeZone={data.account.timeZone} t={t} /> : null}
+          {/* A hold settled by the server (« received ») leaves nothing to ask. « paid » alone is not believed: the notice speaks. */}
+          {showsRecentOrder(data.recentOrder, { payment: query.payment, paid: undefined }) ? <RecentOrderNotice t={t} /> : null}
           <VoxGraceBanner grace={data.expiredGrace} timeZone={data.account.timeZone} ordersOn={data.ordersOn} supportUrl={data.supportUrl} onBilling locale={l} t={t} />
           <PlanPanel plan={plan} numberReleased={data.numberReleasedAtPause} locale={l} timeZone={data.account.timeZone} t={t} reused={reused} deferred={deferred} supportUrl={data.supportUrl} next={pausedNext} />
           {/* VP 17/12: a deferred trial pushes no plan: no order button either. */}
-          {deferred ? null : <OrderPanel data={data} locale={l} t={t} />}
+          {deferred ? null : <OrderPanel data={data} held={held} locale={l} t={t} />}
           {free ? null : reused ? (
             <ReusedOfferPanel data={data} locale={l} t={t} />
           ) : (

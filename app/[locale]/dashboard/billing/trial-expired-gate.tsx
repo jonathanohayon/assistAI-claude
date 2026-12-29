@@ -2,12 +2,16 @@
 
 import { motion } from "motion/react";
 import { useLocale, useTranslations } from "next-intl";
+import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 
 import type { DashboardGateKind } from "@/lib/dashboard-gate";
 import { currencyForLocale } from "@/lib/hyp";
 import { currencySymbol, resolvePrice, type PlanPricingMap } from "@/lib/plan-pricing";
+import { paymentHold, showsRecentOrder } from "@/lib/payment-return-state";
 import { type Plan, type PlanKey } from "@/lib/plans";
+
+import { PaymentHoldNotice, PaymentResultLine, RecentOrderNotice } from "./payment-notices";
 
 type Period = "monthly" | "annual";
 
@@ -112,6 +116,7 @@ export function TrialExpiredGate({
   supportUrl,
   gateKind = "trial",
   trialDeferred = false,
+  recentOrder = false,
 }: {
   plans: Plan[];
   /**
@@ -133,6 +138,8 @@ export function TrialExpiredGate({
   logoutAction: () => Promise<void>;
   /** The support WhatsApp link, built on the server (lib/support-contact.ts); null → no link, no "write to us". */
   supportUrl: string | null;
+  /** An order opened a short while ago has no result (lib/recent-order.ts, read by the layout). */
+  recentOrder?: boolean;
 }) {
   const t = useTranslations("DashboardBilling");
   const tPlans = useTranslations("Plans");
@@ -174,6 +181,12 @@ export function TrialExpiredGate({
     }
   };
 
+  // The gate covers the billing page the payment returns to: it says the same thing there, and offers no payment
+  // while one is being checked.
+  const search = useSearchParams();
+  const address = { payment: search?.get("payment"), paid: search?.get("paid") };
+  const hold = paymentHold(address.payment);
+
   const sym = currencySymbol(currency);
   const subtitle = gateSubtitle(paused, planCheckoutOpen, t, gateKind);
 
@@ -197,6 +210,21 @@ export function TrialExpiredGate({
               </button>
             </form>
           </>
+        ) : hold ? (
+          <div data-gate="payment-hold" className="text-center">
+            <h2 className="font-display text-2xl tracking-tight text-[var(--color-foreground)]">{t(gateHeadingKey(paused, gateKind))}</h2>
+            <div className="mt-5">
+              <PaymentHoldNotice hold={hold} supportUrl={supportUrl} />
+            </div>
+            <form action={logoutAction} className="mt-5">
+              <button
+                type="submit"
+                className="text-xs text-[var(--color-muted-foreground)] underline-offset-2 hover:underline"
+              >
+                {t("gateLogout")}
+              </button>
+            </form>
+          </div>
         ) : payUrl ? (
           <div className="space-y-4">
             <button
@@ -227,6 +255,19 @@ export function TrialExpiredGate({
                 <p className="mt-1 text-sm text-[var(--color-muted-foreground)]">{subtitle}</p>
               )}
             </div>
+
+            {(address.payment === "failed" || address.payment === "cancelled") && (
+              <div className="mt-5 text-center">
+                <PaymentResultLine kind={address.payment === "failed" ? "err" : "info"}>
+                  {t(address.payment === "failed" ? "paymentFailed" : "paymentCancelled")}
+                </PaymentResultLine>
+              </div>
+            )}
+            {showsRecentOrder(recentOrder, address) && (
+              <div className="mt-5 text-center">
+                <RecentOrderNotice />
+              </div>
+            )}
 
             {/* Toggle mensuel / annuel */}
             <div className="mt-5 flex justify-center">
