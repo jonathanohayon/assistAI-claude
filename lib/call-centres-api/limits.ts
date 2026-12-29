@@ -5,7 +5,7 @@ const DAY_MS = 86_400_000;
 const CLOCK_MARGIN_MS = 60_000;
 
 export type Limits = {
-  /** The app also knows "active" and "expired": no account is either yet (./activation.ts). */
+  /** The app also knows "active" and "expired": no account is either yet. */
   activation: "trial";
   /** Whether a test of the agent in the browser connected. Nothing records it yet: false. */
   agentTestConnected: boolean;

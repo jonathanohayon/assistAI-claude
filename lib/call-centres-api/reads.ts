@@ -7,7 +7,6 @@ import { notTestContactSql } from "@/lib/campaigns/test-contact";
 import { db } from "@/lib/db";
 import { accountProductTrials, campaignCalls, campaignContacts, campaigns } from "@/lib/db/schema";
 
-import { mayPlaceRealCalls } from "./activation";
 import { readAgent } from "./agent";
 import { limitsOf, type Limits } from "./limits";
 import { pathOf, type Path, type PathCampaign } from "./path";
@@ -19,8 +18,6 @@ import { pathOf, type Path, type PathCampaign } from "./path";
  * A conversation in the browser stores no seconds today, so none is counted.
  */
 export async function readLimits(accountId: string): Promise<Limits> {
-  // Its limits are not a trial's: no answer rather than a wrong one.
-  if (mayPlaceRealCalls(accountId)) throw new Error("limits of an active account are not built");
   const [trial] = await db
     .select({ startedAt: accountProductTrials.startedAt, endsAt: accountProductTrials.endsAt, minutesIncluded: accountProductTrials.minutesIncluded })
     .from(accountProductTrials)
