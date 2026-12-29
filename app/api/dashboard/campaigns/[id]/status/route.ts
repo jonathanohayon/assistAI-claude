@@ -1,9 +1,8 @@
 import { and, eq, sql } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
 
-import { OPENING_UNAVAILABLE, outboundCallRefused } from "@/lib/agent/outbound-disclosure-load";
 import { db } from "@/lib/db";
-import { campaignContacts, campaigns, outboundAgents, users } from "@/lib/db/schema";
+import { campaignContacts, campaigns } from "@/lib/db/schema";
 import { logEvent } from "@/lib/logger";
 import { parseJsonBody } from "@/lib/api/request-parsing";
 import { resolveTargetUserId } from "@/lib/campaigns/scope";
@@ -59,14 +58,11 @@ export async function POST(req: NextRequest, ctx: Ctx) {
   if (!rule || !isCampaignAction(action))
     return NextResponse.json({ error: "invalid_action" }, { status: 400 });
 
-  const [row] = await db
-    .select({ campaign: campaigns, site: users.site, mission: outboundAgents.mission })
+  const [campaign] = await db
+    .select()
     .from(campaigns)
-    .innerJoin(users, eq(users.id, campaigns.userId))
-    .leftJoin(outboundAgents, eq(outboundAgents.id, campaigns.agentId))
     .where(and(eq(campaigns.id, id), eq(campaigns.userId, r.userId)))
     .limit(1);
-  const campaign = row?.campaign;
   if (!campaign)
     return NextResponse.json({ error: "not_found" }, { status: 404 });
 
@@ -77,7 +73,7 @@ export async function POST(req: NextRequest, ctx: Ctx) {
     );
 
   if (rule.to === "running") {
-    const managed = managedAgentRefusal(row.mission);
+    const managed = await managedAgentRefusal(campaign.agentId);
     if (managed) return managed;
   }
 
@@ -87,10 +83,6 @@ export async function POST(req: NextRequest, ctx: Ctx) {
   };
   if (rule.to === "running" && !campaign.startedAt) patch.startedAt = sql`now()`;
   if (rule.to === "completed") patch.completedAt = sql`now()`;
-
-  // Before anything is written: a campaign whose every call would be refused.
-  if (rule.to === "running" && (await outboundCallRefused(row.site, r.userId, campaign.agentId)))
-    return NextResponse.json({ error: OPENING_UNAVAILABLE, ...(campaign.agentId ? {} : { noAgent: true }) }, { status: 409 });
 
   // Relance d'une campagne terminée/archivée : on re-met en file les contacts
   // non aboutis (échec / pas de réponse / messagerie / occupé / ignoré). Les

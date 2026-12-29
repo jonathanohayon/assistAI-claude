@@ -39,7 +39,7 @@ export function voiceTestDeps(): VoiceTestDeps {
         .limit(1);
       return c ?? null;
     },
-    accountRefusal: (userId) => testAccountRefusal(userId),
+    accountRefusal: (userId) => testAccountRefusal(userId, "inbound"),
     edit: testEditDbDeps,
     configured: () => creds() !== null,
     engineNames: () => testEngineNames(),

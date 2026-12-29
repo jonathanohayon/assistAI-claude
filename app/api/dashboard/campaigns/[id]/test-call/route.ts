@@ -1,9 +1,8 @@
 import { and, eq } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
 
-import { OPENING_UNAVAILABLE, outboundCallRefused } from "@/lib/agent/outbound-disclosure-load";
 import { db } from "@/lib/db";
-import { campaignContacts, campaigns, outboundAgents, users } from "@/lib/db/schema";
+import { campaignContacts, campaigns } from "@/lib/db/schema";
 import { oldestTenantNumber } from "@/lib/phone/oldest-number";
 import { dialOneNow } from "@/lib/campaigns/dispatch";
 import { dialCallerId } from "@/lib/campaigns/from-number";
@@ -70,22 +69,15 @@ export async function POST(req: NextRequest, ctx: Ctx) {
     return NextResponse.json({ error: "invalid_phone" }, { status: 400 });
   }
 
-  const [row] = await db
-    .select({ campaign: campaigns, site: users.site, mission: outboundAgents.mission })
+  const [campaign] = await db
+    .select()
     .from(campaigns)
-    .innerJoin(users, eq(users.id, campaigns.userId))
-    .leftJoin(outboundAgents, eq(outboundAgents.id, campaigns.agentId))
     .where(and(eq(campaigns.id, id), eq(campaigns.userId, r.userId)))
     .limit(1);
-  const campaign = row?.campaign;
   if (!campaign)
     return NextResponse.json({ error: "not_found" }, { status: 404 });
-  const managed = managedAgentRefusal(row.mission);
+  const managed = await managedAgentRefusal(campaign.agentId);
   if (managed) return managed;
-
-  // Before anything is counted, written or dialled: a call that would be refused.
-  if (await outboundCallRefused(row.site, r.userId, campaign.agentId))
-    return NextResponse.json({ error: OPENING_UNAVAILABLE, ...(campaign.agentId ? {} : { noAgent: true }) }, { status: 409 });
 
   // Caller-id: the campaign's number if the account still owns it
   // (lib/campaigns/from-number.ts, re-checked at dial time: a number released

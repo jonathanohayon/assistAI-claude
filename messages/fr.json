@@ -1672,7 +1672,6 @@
         "forbidden": "Ce compte ne peut pas {action, select, pause {mettre en pause} other {lancer}} cette campagne.",
         "notFound": "Cette campagne n’existe plus. Rechargez la page.",
         "changed": "Cette campagne a changé entre-temps. Rechargez la page puis réessayez.",
-        "agentCannotCall": "Cet agent ne peut plus appeler. Créez-le à nouveau dans l'application Centres d'appels.",
         "unknown": "Impossible de {action, select, pause {mettre en pause} other {lancer}} la campagne. Réessayez."
       }
     },
@@ -2254,7 +2253,6 @@
       "rateLimitedNoTime": "Trop de tests d'affilée. Réessayez un peu plus tard.",
       "unavailable": "Le test en direct est momentanément indisponible. Réessayez dans un instant.",
       "planRequired": "Le test en direct de cet agent n'est pas inclus dans votre forfait.",
-      "agentCannotCall": "Cet agent ne peut plus appeler. Créez-le à nouveau dans l'application Centres d'appels.",
       "unauthorized": "Votre session a expiré. Reconnectez-vous.",
       "connectFailed": "La connexion n'a pas abouti. Vérifiez votre réseau et votre micro, puis réessayez.",
       "failed": "Le test n'a pas pu démarrer. Réessayez."

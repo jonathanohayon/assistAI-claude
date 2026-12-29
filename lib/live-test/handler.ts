@@ -62,10 +62,9 @@ export interface LiveTestDeps {
   outboundGate(): Promise<NextResponse | null>;
   /**
    * The gate this test's session config applies to the tenant the token is
-   * FOR (lib/live-test/account-gate.ts), of the outbound agent `agentId`, or
-   * inbound (null). Its answer null = served.
+   * FOR (lib/live-test/account-gate.ts); null = served.
    */
-  accountRefusal(userId: string, agentId: string | null): Promise<TestAccountError | "opening_unavailable" | null>;
+  accountRefusal(userId: string, kind: "inbound" | "outbound"): Promise<TestAccountError | null>;
   /** Counts the attempt for this account (consumeRateLimit, bucket "live_test"). */
   claim(userId: string): Promise<RateLimitResult>;
   /** The outbound agent's id if it belongs to `userId`, else null; or that it is tested in the call-centres app only. */
@@ -118,13 +117,8 @@ export async function handleLiveTestToken(req: NextRequest, deps: LiveTestDeps):
   }
   // The account's own state, before anything is counted or signed: with the
   // trial over, the session's config is refused and the test can never start.
-  const refused = await deps.accountRefusal(userId, wantsAgent ? (body.agentId as string) : null);
-  // An agent of the call-centres app has its own answer first, as at a campaign's start and test call.
-  if (refused === "opening_unavailable") {
-    const agent = await deps.findOutboundAgent(body.agentId as string, userId);
-    if (agent && typeof agent === "object") return fail("managed_in_app", 409);
-  }
-  if (refused) return fail(refused, refused === "opening_unavailable" ? 409 : 403);
+  const refused = await deps.accountRefusal(userId, wantsAgent ? "outbound" : "inbound");
+  if (refused) return fail(refused, 403);
   // The reception DRAFT test: validated before the signer config and before
   // anything is counted (a refused draft costs nothing). No profile → today.
   const wantsDraft = !!body && typeof body === "object" && "profile" in body;

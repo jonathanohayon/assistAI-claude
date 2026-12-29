@@ -49,8 +49,6 @@ export function buildCampaignInstructions(
   // Framings éditables par l'admin (override des défauts). Si absent ou vide
   // pour le preset → fallback sur DEFAULT_GOAL_FRAMINGS.
   framings?: Partial<Record<string, string>>,
-  // The call opens with a fixed sentence that already introduces the agent.
-  introduced = false,
 ): string {
   const p = campaign.persona ?? {};
   const agentName = (p.agentName || "Sarah").trim();
@@ -61,9 +59,7 @@ export function buildCampaignInstructions(
 
   const parts: string[] = [];
   parts.push(
-    introduced
-      ? `Ton prénom est ${agentName}. Tu es un assistant vocal, une intelligence artificielle, et tu passes un appel SORTANT au nom de l'entreprise.`
-      : `Tu t'appelles ${agentName}. C'est TON prénom : présente-toi TOUJOURS et UNIQUEMENT sous « ${agentName} », jamais sous le nom de l'entreprise, de la marque, d'un produit ou d'une personne mentionnés dans ta base de connaissance. Tu es un agent vocal qui passe un appel SORTANT au nom de l'entreprise.`,
+    `Tu t'appelles ${agentName}. C'est TON prénom : présente-toi TOUJOURS et UNIQUEMENT sous « ${agentName} », jamais sous le nom de l'entreprise, de la marque, d'un produit ou d'une personne mentionnés dans ta base de connaissance. Tu es un agent vocal qui passe un appel SORTANT au nom de l'entreprise.`,
   );
   // Règle d'or : c'est l'agent qui appelle → il mène, il ne joue pas la
   // réceptionniste. Empêche le classique "que puis-je faire pour vous".

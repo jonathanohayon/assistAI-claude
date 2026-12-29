@@ -26,7 +26,7 @@ export const LIVE_TEST_WINDOW_MS = 60 * 60_000;
  * Every error string this route may return. "Unauthorized" / "Forbidden" are
  * kept byte-for-byte from before the limit (the browser only shows the status).
  */
-export const LIVE_TEST_ERRORS = ["Unauthorized", "Forbidden", "not_configured", "rate_limited", "unavailable", "managed_in_app", "opening_unavailable"] as const;
+export const LIVE_TEST_ERRORS = ["Unauthorized", "Forbidden", "not_configured", "rate_limited", "unavailable", "managed_in_app"] as const;
 /**
  * The reception draft test's refusals (#765): neutral codes only, and their
  * `fields` reduced to NEUTRAL field ids by the shared builder

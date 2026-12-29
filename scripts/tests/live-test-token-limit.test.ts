@@ -120,23 +120,6 @@ async function main() {
   assert.ok(LIVE_TEST_GLOBAL_LIMIT > LIVE_TEST_PER_ACCOUNT_LIMIT);
   assert.equal(LIVE_TEST_WINDOW_MS, 3_600_000);
 
-  // ── An outbound agent whose calls would be refused: said before anything is counted or signed ──
-  {
-    const asked: (string | null)[] = [];
-    const w = makeWorld({ refusal: async (_u, agentId) => (asked.push(agentId), agentId ? "opening_unavailable" : null) });
-    const r = await w.post({ agentId: AGENT });
-    assert.deepEqual([r.status, r.json, w.claims, w.minted], [409, { error: "opening_unavailable" }, [], []]);
-    assert.equal((await w.post()).status, 200);
-    assert.deepEqual(asked, [AGENT, null]);
-    // The app's own agent: its own answer, unless the account is refused first.
-    assert.deepEqual((await w.post({ agentId: APP_AGENT })).json, { error: "managed_in_app" });
-    const late = makeWorld({ refusal: async () => "subscription_expired" });
-    for (const agentId of [AGENT, APP_AGENT]) {
-      const e = await late.post({ agentId });
-      assert.deepEqual([e.status, e.json, late.claims, late.minted], [403, { error: "subscription_expired" }, [], []]);
-    }
-  }
-
   // ── Under the limit: the response and the token claims are unchanged ──────
   {
     const w = makeWorld();

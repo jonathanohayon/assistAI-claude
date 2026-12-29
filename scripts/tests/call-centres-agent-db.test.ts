@@ -110,15 +110,14 @@ async function main() {
     const list = await rows(sql`SELECT a.*, a.mission::text AS stored, a.xmin::text AS x FROM outbound_agents a WHERE user_id = ${RECEPTION} OR id = ${OLD_AGENT} ORDER BY id`);
     const served = [];
     for (const a of list) {
-      // An agent the app did not make can't call from this site (lib/call-centres-api/opening.ts).
-      const c = await config(String(a.id), a.id === OLD_AGENT ? 409 : 200);
+      const c = await config(String(a.id));
       served.push({ ...c, updatedAt: null });
     }
     return JSON.stringify({ list, read: list.map((a) => currentAgentMission(a.mission)), served });
   };
-  const config = async (agentId: string, status = 200): Promise<Row> => {
+  const config = async (agentId: string): Promise<Row> => {
     const res = await handleOutboundTestConfig(new NextRequest(`https://x.example.com/?agentId=${agentId}`, { headers: { "x-internal-secret": INTERNAL } }));
-    assert.equal(res.status, status);
+    assert.equal(res.status, 200);
     return (await res.json()) as Row;
   };
   const untouched = await others();
@@ -145,7 +144,6 @@ async function main() {
     for (const pausing of [-1, 1.5, "1", true, [], {}, 1e300]) assert.deepEqual(await save(ONE, sale(), pausing), refused("invalid_request"), `pausing ${JSON.stringify(pausing)}`);
     assert.deepEqual(await save(ONE, sale({ purpose: "x" })), refused("invalid_agent"));
     assert.deepEqual(await save(ONE, full({ questions: [...(full().questions as object[]), {}] })), refused("question_invalid", 400, { question: 5 }));
-    for (const companyName of ["Exemple\nJardins", "Exemple » « ", 'Exemple " B', "\ue000"]) assert.deepEqual(await save(ONE, full({ companyName })), refused("invalid_agent"), JSON.stringify(companyName));
     for (const bad of ["a\0b", "a\ud83c"]) assert.deepEqual(await save(ONE, sale({ objective: bad })), refused("invalid_agent"));
     assert.equal(await appAgents(ONE), 0, "nothing was saved");
     assert.deepEqual(await read(ONE), NONE, "an agent made elsewhere is not the app's");
@@ -193,11 +191,11 @@ async function main() {
     const said = String(c.instructions);
     assert.deepEqual(
       { voice: c.voice, language: c.primaryLanguage, greeting: c.greetingInstructions, name: c.agentName, noise: c.noiseReductionLevel },
-      { voice: "cedar", language: "fr", greeting: "Bonjour, je suis une intelligence artificielle, l’assistant vocal de l’entreprise Exemple Jardins. Bonjour, ici Exemple Jardins.", name: "Marc", noise: 3 },
+      { voice: "cedar", language: "fr", greeting: "Bonjour, ici Exemple Jardins.", name: "Marc", noise: 3 },
     );
-    for (const part of ["Ton prénom est Marc", "Entreprise : Exemple Jardins", "Création de jardins.", "Ouvert le samedi.", "Reste bref.", "Ne dis jamais :\nUn prix."]) assert.ok(said.includes(part), part);
+    for (const part of ["Tu t'appelles Marc", "Entreprise : Exemple Jardins", "Création de jardins.", "Ouvert le samedi.", "Reste bref.", "Ne dis jamais :\nUn prix."]) assert.ok(said.includes(part), part);
     const en = await config(String(agentOf(await save(ONE, sale({ language: "en", voice: { ...VOICE, voiceId: "dana" } }))).id));
-    assert.deepEqual([en.voice, en.primaryLanguage, en.greetingInstructions, en.agentName], ["coral", "en", "Hello, I’m an artificial intelligence, Exemple Jardins’s voice assistant.", "Dana"]);
+    assert.deepEqual([en.voice, en.primaryLanguage, en.greetingInstructions, en.agentName], ["coral", "en", "", "Dana"]);
 
     // The longest texts reach a test and a campaign's call whole, with what the core adds around them.
     const text = (name: string, n: number) => Array.from({ length: n / 10 }, (_, i) => `${name}${String(i).padStart(9, "0")}`).join("");
@@ -365,9 +363,9 @@ async function main() {
       assert.equal(await state(), held);
       assert.equal((await ask(status.POST, "POST", String(c.id), { action: "archive" })).status, 200, "stopping it stays possible");
       await db.execute(sql`UPDATE campaigns SET agent_id = ${id(0xb03)}, status = 'draft' WHERE id = ${String(c.id)}`);
-      // Any other agent of this site: its own refusal (call-centres-opening-db.test.ts, with the other sites).
-      assert.deepEqual(await ask(testCall.POST, "POST", String(c.id), { phoneNumber: "+33100000002" }), refused("opening_unavailable", 409));
-      assert.deepEqual(await ask(status.POST, "POST", String(c.id), { action: "start" }), refused("opening_unavailable", 409));
+      assert.equal((await ask(testCall.POST, "POST", String(c.id), { phoneNumber: "+33100000002" })).json.error, "no_caller_id", "any other agent: as before");
+      assert.equal((await ask(status.POST, "POST", String(c.id), { action: "start" })).status, 200);
+      await db.execute(sql`UPDATE campaigns SET status = 'draft' WHERE id = ${String(c.id)}`);
 
       const detached = await ask(campaign.PATCH, "PATCH", String(c.id), { agentId: null });
       assert.deepEqual([detached.status, (detached.json.campaign as Row).agentId], [200, null]);

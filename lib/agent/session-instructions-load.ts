@@ -10,7 +10,7 @@ import { spokenCompanyName } from "@/lib/spoken-company-name";
 import type { InboundInstructionsInput, OutboundInstructionsInput } from "@/lib/agent/session-instructions";
 import { buildCampaignGreeting, substituteVars } from "@/lib/campaigns/prompt";
 import { db } from "@/lib/db";
-import { outboundAgents, users } from "@/lib/db/schema";
+import { outboundAgents } from "@/lib/db/schema";
 import { knowledgeFromOutbound } from "@/lib/knowledge/adapters";
 import { outboundKnowledgeText } from "@/lib/knowledge/outbound-sheet";
 import { accountSheetForOutbound } from "@/lib/knowledge/outbound-sheet-load";
@@ -20,8 +20,7 @@ import { accountCallLanguageRule } from "@/lib/agent/inbound-served-engine";
 import { getEngineLanguages } from "@/lib/engine-languages-storage";
 import { effectiveSpokenLanguages } from "@/lib/persona/languages";
 import { outboundModel } from "@/lib/voice/serve";
-import { outboundDisclosureFor } from "@/lib/agent/outbound-disclosure-load";
-import { outboundGreetingWithDisclosure } from "@/lib/persona/outbound-disclosure";
+import { effectiveOutboundDisclosure, outboundGreetingWithDisclosure } from "@/lib/persona/outbound-disclosure";
 import { featuresForPlan } from "@/lib/plan-features";
 import { getPlanFeatureMatrix } from "@/lib/plan-features-storage";
 import { PLANS, type PlanKey } from "@/lib/plans";
@@ -84,21 +83,14 @@ export async function loadInboundInstructionsInput(
 
 /**
  * Outbound agent: what its TEST call gets (/api/agent/outbound-test-config:
- * "sales" preset, no contact). null if the agent isn't the account's,
- * or if its call would be refused.
+ * "sales" preset, no contact). null if the agent isn't the account's.
  */
 export async function loadOutboundTestInstructionsInput(
   agentId: string,
   accountId: string,
 ): Promise<{ input: OutboundInstructionsInput; greeting: string; knowledge: string; agentInstructions: string } | null> {
-  const [row] = await db
-    .select({ agent: outboundAgents, site: users.site })
-    .from(outboundAgents)
-    .innerJoin(users, eq(users.id, outboundAgents.userId))
-    .where(eq(outboundAgents.id, agentId))
-    .limit(1);
-  if (!row || row.agent.userId !== accountId) return null;
-  const { agent, site } = row;
+  const [agent] = await db.select().from(outboundAgents).where(eq(outboundAgents.id, agentId)).limit(1);
+  if (!agent || agent.userId !== accountId) return null;
   const agentKnowledge = outboundKnowledgeParts(knowledgeFromOutbound(agent));
   const accountSheet = await accountSheetForOutbound(agent.userId);
   const knowledge = outboundKnowledgeText(agentKnowledge.knowledge, accountSheet);
@@ -112,8 +104,7 @@ export async function loadOutboundTestInstructionsInput(
     successCriteria: "",
   };
   const baseGreeting = buildCampaignGreeting({ persona }, {});
-  const disclosure = outboundDisclosureFor(site, agent.userId, agent);
-  if (!disclosure) return null;
+  const disclosure = effectiveOutboundDisclosure(agent.personaConfig);
   return {
     input: {
       campaign: { goalPreset: "sales", objective: "", persona },

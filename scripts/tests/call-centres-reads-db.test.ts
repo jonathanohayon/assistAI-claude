@@ -108,7 +108,7 @@ async function main() {
   // ── 2. Options and voices ──────────────────────────────────────────────
   {
     for (const account of [ONE, TWO]) assert.deepEqual(await get("options", token(account)), { status: 200, json: { options: OPTIONS } });
-    assert.deepEqual(Object.keys(((await get("options", token(ONE))).json.options as Row).opening as Row), ["fr", "en"]);
+    assert.equal(((await get("options", token(ONE))).json.options as Row).opening, null, "sent as null, not left out");
     for (const language of ["fr", "en"]) assert.deepEqual(await get(`voices?language=${language}`, token(ONE)), { status: 200, json: { voices: VOICES } }, language);
     for (const query of ["", "?language=", "?language=he", "?language=FR", "?language=fr-FR", "?language=fr&language=en", "?language=fr&language=fr", "?Language=fr", "?lang=fr"]) {
       assert.deepEqual(await get(`voices${query}`, token(ONE)), refused("invalid_request", 400), `voices${query}`);

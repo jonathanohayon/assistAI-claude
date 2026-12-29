@@ -4,6 +4,7 @@
 // Mock data only. Run with:  npx tsx scripts/tests/call-centres-reads.test.ts
 import assert from "node:assert/strict";
 
+import { mayPlaceRealCalls } from "../../lib/call-centres-api/activation";
 import { checkAgentInput } from "../../lib/call-centres-api/agent-input";
 import { limitsOf } from "../../lib/call-centres-api/limits";
 import { MAX_TRIES, OPTIONS } from "../../lib/call-centres-api/options";
@@ -31,11 +32,9 @@ import { sale, VOICE } from "./lib/call-centres-agent-samples";
       lastCallMarginMinutes: 5,
     },
     outcomes: ["pending", "calling", "reached", "qualified", "refused", "no_answer", "failed"],
-    opening: {
-      fr: "Bonjour, je suis une intelligence artificielle, l’assistant vocal de l’entreprise {company}.",
-      en: "Hello, I’m an artificial intelligence, {company}’s voice assistant.",
-    },
+    opening: null,
   });
+  assert.equal(OPTIONS.opening, null, "no opening is served yet");
   assert.equal(normalizeRetryRules({ maxAttempts: MAX_TRIES }).maxAttempts, MAX_TRIES, "a campaign can hold the app's maximum");
   assert.equal(normalizeRetryRules({ maxAttempts: 9 }).maxAttempts, 5, "the shared maximum is unchanged");
   // What is offered is what a save takes.
@@ -111,6 +110,7 @@ import { sale, VOICE } from "./lib/call-centres-agent-samples";
   assert.deepEqual(limitsOf(trial(DAY), -5, NOW).minutes, { includedSeconds: 1800, usedSeconds: 0, leftSeconds: 1800 });
   assert.deepEqual(limitsOf(trial(DAY, -1), 0, NOW).minutes, { includedSeconds: 0, usedSeconds: 0, leftSeconds: 0 });
   assert.equal(limitsOf(trial(DAY, 45), 0, NOW).minutes.includedSeconds, 2700, "the minutes stored, not the offer's");
+  assert.equal(mayPlaceRealCalls("any"), false, "no account places real calls yet");
   console.log(`ok: limits: ${table.length + 2} trials`);
 
   // ── Path ───────────────────────────────────────────────────────────────

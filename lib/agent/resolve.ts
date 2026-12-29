@@ -6,15 +6,13 @@
 //   - phone with no phone_numbers row → 404 unknown_number (never another tenant);
 //   - web/call_me userId with no match → 404 No tenant (SITE6: never another account);
 //   - campaign: 400 missing_params / 404 campaign_not_found / contact_not_found;
-//   - outbound test: 400 missing_params / 404 agent_not_found;
-//   - both outbound ones: 409 opening_unavailable.
+//   - outbound test: 400 missing_params / 404 agent_not_found.
 // Nothing reads it yet.
 
 import { eq } from "drizzle-orm";
 
 import { accountFrom, agentFromOutbound, agentFromReceptionist } from "@/lib/agent/adapters";
-import type { AgentDefinition, CallOrigin, Resolution } from "@/lib/agent/contract";
-import { OPENING_UNAVAILABLE, outboundDisclosureFor } from "@/lib/agent/outbound-disclosure-load";
+import type { CallOrigin, Resolution } from "@/lib/agent/contract";
 import { db } from "@/lib/db";
 import { agentConfigs, campaignContacts, campaigns, outboundAgents, users } from "@/lib/db/schema";
 import { spokenCompanyName } from "@/lib/spoken-company-name";
@@ -32,14 +30,6 @@ async function accountRows(accountId: string) {
     .where(eq(users.id, accountId))
     .limit(1);
   return row ?? null;
-}
-
-/** The outbound agent as its call gets it: the call-centres app's fixed opening included; null = the call is refused. */
-function outboundAgent(row: typeof outboundAgents.$inferSelect | null, account: { id: string; site: string }): AgentDefinition | null {
-  const disclosure = outboundDisclosureFor(account.site, account.id, row);
-  if (!disclosure) return null;
-  const agent = agentFromOutbound(row, account.id);
-  return disclosure.opening === undefined ? agent : { ...agent, persona: { ...agent.persona, aiDisclosure: disclosure } };
 }
 
 export async function resolveCall(
@@ -89,12 +79,10 @@ export async function resolveCall(
         : null;
       const acct = await accountRows(campaign.userId);
       if (!acct) return { ok: false, status: 404, error: "account_not_found" };
-      const agent = outboundAgent(agentRow, acct.user);
-      if (!agent) return { ok: false, status: 409, error: OPENING_UNAVAILABLE };
       return {
         ok: true,
         resolved: {
-          agent,
+          agent: agentFromOutbound(agentRow, campaign.userId),
           account: accountFrom(acct.user, acct.config ?? null),
           call: {
             origin,
@@ -121,12 +109,10 @@ export async function resolveCall(
       if (!agentRow) return { ok: false, status: 404, error: "agent_not_found" };
       const acct = await accountRows(agentRow.userId);
       if (!acct) return { ok: false, status: 404, error: "account_not_found" };
-      const agent = outboundAgent(agentRow, acct.user);
-      if (!agent) return { ok: false, status: 409, error: OPENING_UNAVAILABLE };
       return {
         ok: true,
         resolved: {
-          agent,
+          agent: agentFromOutbound(agentRow, agentRow.userId),
           account: accountFrom(acct.user, acct.config ?? null),
           call: { origin, contact: null, campaign: null },
         },

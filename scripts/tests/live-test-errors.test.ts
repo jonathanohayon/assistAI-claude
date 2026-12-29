@@ -14,8 +14,6 @@ import {
   toLiveTestError,
   type LiveTestErrorCode,
 } from "../../components/live-test/live-test-error";
-import { receptionTestFailure } from "../../components/voice-module-adapters/reception-test";
-import { voiceTestErrorMessage } from "../../components/voice-module/test-messages";
 import { SUPPLIERS } from "../tenant-bundle-match.mjs";
 
 const root = new URL("../../", import.meta.url).pathname;
@@ -47,7 +45,6 @@ const cases: Array<[number, string, LiveTestErrorCode, string]> = [
     "plan_required",
     "403 plan_feature_required",
   ],
-  [409, JSON.stringify({ error: "opening_unavailable" }), "agent_cannot_call", "409 opening_unavailable"],
   // anything else
   [500, JSON.stringify({ error: "boom" }), "failed", "500 other"],
   [500, "", "failed", "500 empty body"],
@@ -114,7 +111,6 @@ const allCodes: LiveTestErrorCode[] = [
   "unauthorized",
   "forbidden",
   "plan_required",
-  "agent_cannot_call",
   "connect_failed",
   "failed",
 ];
@@ -135,13 +131,6 @@ test("every code (and both rate_limited variants) has a line in each locale", ()
       assert.ok(errors[leaf]?.trim(), `${l}: ${k}`);
     }
     assert.ok(errors.rateLimited.includes("{minutes}"), `${l}: rateLimited has {minutes}`);
-  }
-});
-test("an agent that can't call any more: one sentence, the same on every screen", () => {
-  for (const l of locales) {
-    const said = errorsOf(l).agentCannotCall;
-    assert.equal(JSON.parse(read(`messages/${l}.json`)).DashboardCampaigns.live.actionError.agentCannotCall, said, l);
-    assert.equal(voiceTestErrorMessage(l, receptionTestFailure(new LiveTestError("agent_cannot_call")).reason, null), said, l);
   }
 });
 test("no supplier name in any LiveTest message", () => {

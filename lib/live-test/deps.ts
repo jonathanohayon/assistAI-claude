@@ -10,7 +10,7 @@ import { outboundCampaignsGate } from "@/lib/campaigns/plan-gate";
 import { db } from "@/lib/db";
 import { agentConfigs, outboundAgents, users } from "@/lib/db/schema";
 import type { LiveTestDeps } from "@/lib/live-test/handler";
-import { outboundTestRefusal, testAccountRefusal } from "@/lib/live-test/account-gate";
+import { testAccountRefusal } from "@/lib/live-test/account-gate";
 import { liveTestMaxSeconds } from "@/lib/live-test/max-seconds";
 import { mintLiveTestToken, mintReceptionDraftToken } from "@/lib/live-test/mint";
 import {
@@ -37,7 +37,7 @@ export const liveTestDeps: LiveTestDeps = {
   configured: () => creds() !== null,
   resolveScope: (sessionUserId, asUserId) => resolveScopeUserId({ sessionUserId, asUserId }),
   outboundGate: outboundCampaignsGate,
-  accountRefusal: (userId, agentId) => (agentId === null ? testAccountRefusal(userId) : outboundTestRefusal(userId, agentId)),
+  accountRefusal: (userId, kind) => testAccountRefusal(userId, kind),
   // accountId = the scoped tenant (the ?asUserId target for admins).
   claim: (userId) =>
     consumeRateLimit({

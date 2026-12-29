@@ -26,7 +26,6 @@ export const VOICE_TEST_REASONS = [
   "not_testable",
   "invalid_voice_config",
   "admin_only",
-  "agent_cannot_call",
   // The ACCOUNT's calls are refused (the server's account gate): retrying can never work.
   "trial_ended",
   "trial_not_started",
@@ -202,7 +201,6 @@ export const TEST_CARD_MESSAGES: Record<VoiceModuleLocale, TestCardMessages> = {
       // (scripts/tests/voice-module-test-card.test.ts pins both facts).
       invalid_voice_config: "Ces réglages ne peuvent pas être testés ici. Enregistrez-les pour voir ce qui doit être corrigé.",
       admin_only: "Un de ces réglages ne peut être changé que par notre équipe : il ne peut pas être testé ici.", // NEW (PR 765 403)
-      agent_cannot_call: "Cet agent ne peut plus appeler. Créez-le à nouveau dans l'application Centres d'appels.", // LiveTest.errors.agentCannotCall
       mic_refused: "Le micro est bloqué pour ce site.", // Q1: 1st sentence only (the how-to: ./mic-help)
       no_microphone: "Aucun micro n'a été trouvé. Branchez-en un, puis réessayez.",
       connector_off: "Cet agent est désactivé : réactivez-le dans ses réglages pour le tester au micro.",
@@ -277,7 +275,6 @@ export const TEST_CARD_MESSAGES: Record<VoiceModuleLocale, TestCardMessages> = {
       not_testable: "Nothing to test yet: save your agent's settings first.", // NEW
       invalid_voice_config: "These settings can't be tested here. Save them to see what needs fixing.", // NEW (+ Q2 addition)
       admin_only: "One of these settings can only be changed by our team, so it can't be tested here.", // NEW
-      agent_cannot_call: "This agent can't call any more. Create it again in the call centers app.", // LiveTest.errors.agentCannotCall
       mic_refused: "The microphone is blocked for this site.", // Q1: 1st sentence only (see fr)
       no_microphone: "No microphone was found. Plug one in, then try again.",
       connector_off: "This agent is off: turn it back on in its settings to test it with your microphone.",
@@ -352,7 +349,6 @@ export const TEST_CARD_MESSAGES: Record<VoiceModuleLocale, TestCardMessages> = {
       not_testable: "אין עדיין מה לבדוק: שמרו קודם את הגדרות הסוכן שלכם.", // NEW
       invalid_voice_config: "לא ניתן לבדוק כאן את ההגדרות האלה. שמרו אותן כדי לראות מה צריך לתקן.", // NEW (+ Q2 addition)
       admin_only: "אחת מההגדרות האלה ניתנת לשינוי רק על ידי הצוות שלנו, ולכן אי אפשר לבדוק אותה כאן.", // NEW
-      agent_cannot_call: "הסוכן הזה כבר לא יכול להתקשר. צרו אותו מחדש באפליקציית מוקדי השיחות.", // LiveTest.errors.agentCannotCall
       mic_refused: "המיקרופון חסום לאתר הזה.", // NEW (vox has no he)
       no_microphone: "לא נמצא מיקרופון. חברו מיקרופון ונסו שוב.", // NEW
       connector_off: "הסוכן הזה כבוי: הפעילו אותו מחדש בהגדרות שלו כדי לבדוק אותו במיקרופון.", // NEW

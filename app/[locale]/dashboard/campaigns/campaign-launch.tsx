@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
 
 import { useDataFetch } from "@/components/preview/preview-context";
 
-import { actionErrorKey, dispatchWording, TONE_CHIP, type ActionErrorKey, type DispatchMode } from "@/lib/campaigns/live-view";
+import { dispatchWording, TONE_CHIP, type DispatchMode } from "@/lib/campaigns/live-view";
 import type { CampaignStats } from "@/lib/campaigns/types";
 
 function CountTile({
@@ -58,8 +58,6 @@ export function CampaignLaunch({
   // Preview (F2): the sample source instead of the network.
   const dataFetch = useDataFetch();
   const [busy, setBusy] = useState(false);
-  // This campaign can't call (its agent, or none): said here, a start would otherwise look like it worked.
-  const [cannotCall, setCannotCall] = useState<ActionErrorKey | null>(null);
   const [testPhone, setTestPhone] = useState("");
   const [testBusy, setTestBusy] = useState(false);
   const [testMsg, setTestMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -111,7 +109,6 @@ export function CampaignLaunch({
   const act = async (action: string) => {
     if (busy) return;
     setBusy(true);
-    setCannotCall(null);
     try {
       const qs = asUserId ? `?asUserId=${encodeURIComponent(asUserId)}` : "";
       const res = await dataFetch(
@@ -126,9 +123,6 @@ export function CampaignLaunch({
         const data = (await res.json()) as { campaign: { status: string }; dispatchMode?: DispatchMode };
         if (data.dispatchMode) onDispatchMode?.(data.dispatchMode);
         onChanged(data.campaign.status);
-      } else {
-        const data = (await res.json().catch(() => ({}))) as { error?: string };
-        setCannotCall(data.error === "opening_unavailable" ? actionErrorKey(res.status, data) : null);
       }
     } catch {
       /* noop */
@@ -156,7 +150,7 @@ export function CampaignLaunch({
           body: JSON.stringify({ phoneNumber: phone }),
         },
       );
-      const data = (await res.json().catch(() => ({}))) as { error?: string; noAgent?: boolean };
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
       if (res.ok) setTestMsg({ ok: true, text: t("testCallSent") });
       else if (data.error === "no_caller_id")
         setTestMsg({ ok: false, text: t("testCallNoCallerId") });
@@ -164,8 +158,6 @@ export function CampaignLaunch({
         setTestMsg({ ok: false, text: t("testCallTrialEnded") });
       else if (data.error === "sales_trial_minutes_used")
         setTestMsg({ ok: false, text: t("testCallTrialMinutesUsed") });
-      else if (data.error === "opening_unavailable" && !data.noAgent)
-        setTestMsg({ ok: false, text: t("live.actionError.agentCannotCall") });
       else setTestMsg({ ok: false, text: t("testCallError") });
     } catch {
       setTestMsg({ ok: false, text: t("testCallError") });
@@ -264,12 +256,6 @@ export function CampaignLaunch({
           </button>
         )}
       </div>
-
-      {cannotCall && (
-        <p role="alert" className="text-[12px] font-medium text-[#dc2626]">
-          {t(`live.actionError.${cannotCall}`, { action: "start" })}
-        </p>
-      )}
 
       {/* Appel test immédiat — bypasse la fenêtre horaire et la file. */}
       <div className="rounded-2xl border border-[#e2e8f0] bg-white px-5 py-4">
