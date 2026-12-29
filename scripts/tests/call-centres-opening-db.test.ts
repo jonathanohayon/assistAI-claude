@@ -6,7 +6,7 @@
 
 import assert from "node:assert/strict";
 
-import { sale } from "./lib/call-centres-agent-samples";
+import { full, sale } from "./lib/call-centres-agent-samples";
 
 const url = process.env.CALL_CENTRES_OPENING_DB_URL;
 if (!url) {
@@ -305,6 +305,13 @@ async function main() {
     assert.ok(prompt.instructions.endsWith(openingRules(FR)));
     const { session } = (await get("session", `origin=outbound_test&agentId=${a}`)).json as unknown as { session: { agent: { persona: { aiDisclosure: object } } } };
     assert.deepEqual(session.agent.persona.aiDisclosure, { enabled: false, text: "", opening: FR });
+    // The longest texts a save takes reach that block whole.
+    const text = (name: string, n: number) => Array.from({ length: n / 10 }, (_, i) => `${name}${String(i).padStart(9, "0")}`).join("");
+    const long = { knowledge: text("k", 12_000), instructions: text("i", 4000), neverSay: text("n", 2000) };
+    const { neverSay, ...advanced } = long;
+    const longest = await appAgent(owner, { neverSay, advanced: { ...(full().advanced as object), ...advanced } });
+    const block = JSON.stringify(((await get("session", `origin=outbound_test&agentId=${longest}`)).json as unknown as { session: object }).session);
+    for (const [name, whole] of Object.entries(long)) assert.ok(block.includes(whole), `${name} is cut or changed`);
     assert.deepEqual(await resolveCall({ kind: "outbound_test", agentId: await older(owner) }), { ok: false, status: 409, error: "opening_unavailable" });
     const cid = await campaign(owner, null);
     assert.deepEqual(await resolveCall({ kind: "campaign", campaignId: cid, contactId: await contact(owner, cid) }), { ok: false, status: 409, error: "opening_unavailable" });
