@@ -210,6 +210,12 @@ const SITE4_SITE_READERS = new Set([
   "lib/expired-numbers-deps.ts", // the release 30 days after the paid period: vox accounts only, the other sites counted
   "lib/connectors/number-countries.ts", // numbers outside Israel: vox accounts only, any other site gets Israel alone
   "lib/connectors/number-cost.ts", // #723: the admin number-standing block (fresh trial = the account's site rule, SITE8)
+  // The fixed opening of the call-centres app's calls, always on a row that was read already (lib/agent/outbound-disclosure-load.ts).
+  "lib/tools/load.ts", // the outbound config routes
+  "lib/agent/session-instructions-load.ts", // the outbound prompt preview
+  "lib/expired-grace-gate.ts", // the browser test of an outbound agent
+  "app/api/dashboard/campaigns/[id]/status/route.ts", // the start of a campaign
+  "app/api/dashboard/campaigns/[id]/test-call/route.ts", // its test call
 ]);
 // SITE_HOSTS: lib/site-resolve.ts; SITE11 (VP rule 9) adds the narrowing's
 // single reader (a site live but absent from SITE_HOSTS is not live, in a
