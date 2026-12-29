@@ -38,7 +38,7 @@ export function logFailureAlertKey(event: string, now: number): string {
 export function logFailureAlertBody(event: string, n: number): string {
   return (
     `${n} events "${event}" could not be stored in the last period.\n` +
-    'Check the server logs for "[logger] failed" to see the database error.'
+    'Check the server logs for "[logger] failed" to see the event and the database error code.'
   );
 }
 

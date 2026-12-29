@@ -33,7 +33,8 @@ import { extractCardFromVerify } from "@/lib/hyp";
 import { logEvent } from "@/lib/logger";
 import { accountSite } from "@/lib/site-url";
 import { billedOverageKeys, overageKey, parseOrderLines, selectionOf, type OrderLine } from "@/lib/order-lines";
-import { alertSecondPayment, answerToKeep, markOrderFailed } from "@/lib/payment-return";
+import { PAYMENT_UNDER_REVIEW, retryPassingFault, transactionAlreadyUsed } from "@/lib/payment-save";
+import { alertRefusedPayment, alertSecondPayment, answerToKeep, closeWithoutAccount, lockAccountThenOrder, markOrderFailed } from "@/lib/payment-return";
 
 export type ActivationOrder = {
   id: string;
@@ -50,16 +51,16 @@ export function coverageStart(currentPaidUntil: Date | null | undefined, now: Da
   return currentPaidUntil && currentPaidUntil.getTime() > now.getTime() ? currentPaidUntil : now;
 }
 
-type TxResult = { kind: "paid" } | { kind: "already" } | { kind: "overage_already_billed"; keys: string[] };
+type TxResult = { kind: "no_account" } | { kind: "paid" } | { kind: "already" } | { kind: "overage_already_billed"; keys: string[] };
 
-/** Returns the billing query suffix ("?paid=1" | "?payment=failed"). */
+/** Returns the billing query suffix ("?paid=1" | PAYMENT_UNDER_REVIEW), or null: the order has no account. */
 export async function activateProductsOrder(opts: {
   order: ActivationOrder;
   period: Period;
   verifyRaw: Record<string, string>;
   now: Date;
   locale: string;
-}): Promise<string> {
+}): Promise<string | null> {
   const { order, period, now } = opts;
   const raw = opts.verifyRaw;
   const lines = parseOrderLines(order.products);
@@ -79,25 +80,16 @@ export async function activateProductsOrder(opts: {
       body: `Order ${order.id}: its lines are unreadable. HYP verified the payment; check it and refund or activate by hand.`,
       dedupMs: 24 * 60 * 60 * 1000,
     });
-    return "?payment=failed";
+    return PAYMENT_UNDER_REVIEW;
   }
   const txnId = raw.Id ?? null;
 
   let result: TxResult;
   try {
-    result = await db.transaction(async (tx): Promise<TxResult> => {
-      const [order2] = await tx
-        .select({ status: paymentOrders.status })
-        .from(paymentOrders)
-        .where(eq(paymentOrders.id, order.id))
-        .for("update");
-      if (order2?.status === "paid") return { kind: "already" };
-
-      const [user] = await tx
-        .select({ paidUntil: users.paidUntil })
-        .from(users)
-        .where(eq(users.id, order.userId))
-        .for("update");
+    result = await retryPassingFault(() => db.transaction(async (tx): Promise<TxResult> => {
+      const locked = await lockAccountThenOrder(tx, order.userId, order.id);
+      if (!locked) return { kind: "no_account" };
+      if (locked.status === "paid") return { kind: "already" };
 
       // Never record the same (entry, periodStart) as billed twice.
       const others = await tx
@@ -120,8 +112,8 @@ export async function activateProductsOrder(opts: {
       const dup = lines.flatMap((l) => (l.kind === "overage" && billed.has(overageKey(l.entry, l.periodStart)) ? [overageKey(l.entry, l.periodStart)] : []));
       if (dup.length > 0) return { kind: "overage_already_billed", keys: dup };
 
-      const start = coverageStart(user?.paidUntil, now);
-      const newPaidUntil = nextPaidUntil(user?.paidUntil, now, period);
+      const start = coverageStart(locked.paidUntil, now);
+      const newPaidUntil = nextPaidUntil(locked.paidUntil, now, period);
       const card = extractCardFromVerify(raw);
       const paidLines: OrderLine[] = lines.map((l, i) =>
         i === 0 && l.kind === "base" ? { ...l, periodStart: start.toISOString(), periodEnd: newPaidUntil.toISOString() } : l,
@@ -152,11 +144,9 @@ export async function activateProductsOrder(opts: {
         .set({ status: "paid", paidAt: now, hypTransactionId: txnId, rawResponse: answerToKeep(raw), products: paidLines })
         .where(eq(paymentOrders.id, order.id));
       return { kind: "paid" };
-    });
+    }));
   } catch (err) {
-    const code = (err as { code?: string })?.code;
-    const msg = err instanceof Error ? err.message : String(err);
-    if (code === "23505" || msg.includes("hyp_transaction_id") || msg.includes("duplicate")) {
+    if (transactionAlreadyUsed(err)) {
       await logEvent({
         source: "auth",
         event: "subscription_payment_duplicate",
@@ -165,11 +155,16 @@ export async function activateProductsOrder(opts: {
         userId: order.userId,
         metadata: { orderId: order.id, txnId: auditCode(txnId) },
       });
-      return "?payment=failed";
+      await alertRefusedPayment(order, raw, "transaction_already_used");
+      return PAYMENT_UNDER_REVIEW;
     }
     throw err;
   }
 
+  if (result.kind === "no_account") {
+    await closeWithoutAccount(order, raw);
+    return null;
+  }
   if (result.kind === "already") {
     await alertSecondPayment(order, raw);
     return "?paid=1";
@@ -191,7 +186,7 @@ export async function activateProductsOrder(opts: {
       body: `Order ${order.id} was paid on HYP but carries an overage already billed by another paid order (${result.keys.join(", ")}). It was NOT activated: refund it on the masof.`,
       dedupMs: 24 * 60 * 60 * 1000,
     });
-    return "?payment=failed";
+    return PAYMENT_UNDER_REVIEW;
   }
 
   await logEvent({

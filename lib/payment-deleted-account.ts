@@ -114,3 +114,30 @@ export async function reportPaymentForDeletedAccount(order: Order, params: Recor
     // Never throws.
   }
 }
+
+/**
+ * The same for a payment the provider CONFIRMED: the account went while the
+ * return was being handled. Same event and same alert key, so one alert per
+ * order whichever comes first. Never throws.
+ */
+export async function reportConfirmedPaymentWithoutAccount(order: Order, raw: Record<string, string>): Promise<void> {
+  const meta = paymentForDeletedAccountMeta(order, raw);
+  await paymentDeletedAccountDeps
+    .log({
+      source: "auth",
+      event: PAYMENT_FOR_DELETED_ACCOUNT_EVENT,
+      message: `Paiement confirmé pour une commande dont le compte n'existe plus (commande ${order.id})`,
+      level: "error",
+      userId: null,
+      metadata: { ...meta, confirmed: true },
+    })
+    .catch(() => {});
+  await paymentDeletedAccountDeps
+    .alert({
+      key: `${PAYMENT_FOR_DELETED_ACCOUNT_EVENT}:${order.id}`,
+      subject: "Paiement confirmé pour une commande dont le compte n'existe plus : remboursement à prévoir",
+      body: `Commande : ${order.id}\nMontant de la commande : ${order.expectedAmount} ${order.currency}\n\nHYP a confirmé ce paiement et le compte a été supprimé : rien n'a été activé. À retrouver chez HYP avec la référence de la commande ; un remboursement est probablement dû.`,
+      dedupMs: PAYMENT_FOR_DELETED_ACCOUNT_DEDUP_MS,
+    })
+    .catch(() => {});
+}
