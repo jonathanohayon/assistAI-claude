@@ -10,7 +10,7 @@
 // The alerts carry the order id and amounts only: never the provider's
 // payload, the card or the customer.
 
-import { and, eq, ne } from "drizzle-orm";
+import { and, eq, ne, sql, type SQL } from "drizzle-orm";
 
 import { alertAdmins } from "@/lib/alerts";
 import { db } from "@/lib/db";
@@ -27,11 +27,25 @@ const confirmedAmount = (raw: Raw): string | null => (/^\d{1,9}(?:\.\d{1,2})?$/.
 const amounts = (order: Order, raw: Raw): string =>
   `Order amount: ${order.expectedAmount.toFixed(2)} ${order.currency}. Confirmed amount: ${confirmedAmount(raw) ?? "not given"}.`;
 
+/** The provider's fields the accounts need: its result code, its reference, the amount and the currency. */
+const ACCOUNTING_FIELDS = ["CCode", "Id", "Amount", "Coin"] as const;
+
+/**
+ * What an order keeps of the provider's answer, decided by the database as it
+ * writes the row: the whole answer, or the accounting fields alone when the
+ * order has no account (any more). EVERY write of raw_response goes through
+ * here.
+ */
+export function answerToKeep(raw: Raw): SQL {
+  const accounting = Object.fromEntries(ACCOUNTING_FIELDS.flatMap((k) => (/^[\w.-]{1,64}$/.test(raw[k] ?? "") ? [[k, raw[k]]] : [])));
+  return sql`CASE WHEN ${paymentOrders.userId} IS NULL THEN ${JSON.stringify(accounting)}::jsonb ELSE ${JSON.stringify(raw)}::jsonb END`;
+}
+
 /** Closes an order as failed, unless it is paid. */
 export async function markOrderFailed(orderId: string, raw: Raw): Promise<void> {
   await db
     .update(paymentOrders)
-    .set({ status: "failed", rawResponse: raw })
+    .set({ status: "failed", rawResponse: answerToKeep(raw) })
     .where(and(eq(paymentOrders.id, orderId), ne(paymentOrders.status, "paid")));
 }
 
