@@ -263,6 +263,18 @@ async function main() {
     assert.equal(await stored(), before);
   }
   console.log("ok: another account's campaign is not found");
+  {
+    const owner = await account("leads");
+    const [a, own] = [await older(owner), await appAgent(owner, {})];
+    await db.execute(sql`UPDATE outbound_agents SET mission = mission - 'companyName' WHERE id = ${own}`);
+    const c = await ended(owner, own);
+    const MANAGED = [409, "managed_in_app"];
+    assert.deepEqual([await start(owner, c), await phone(owner, c), await browser(owner, own)], [MANAGED, MANAGED, MANAGED], "the same answer first in the three places");
+    assert.deepEqual(await browser(owner, a), NO);
+    await db.execute(sql`UPDATE users SET subscription_status = 'expired', paid_until = now() - interval '90 days' WHERE id = ${owner}`);
+    for (const agent of [a, own]) assert.deepEqual(await browser(owner, agent), [403, "subscription_expired"], "the account, then its agent");
+  }
+  console.log("ok: the browser test: the account, the app's own agent, then the opening");
   console.log("ok: an older agent, or none, is refused at the start, the test call and the browser test");
 
   // ── 7. Reception and vox: the statements of before, no more ────────────
