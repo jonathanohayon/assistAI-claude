@@ -20,7 +20,6 @@
 import { eq } from "drizzle-orm";
 
 import { db } from "@/lib/db";
-import { databaseFault } from "@/lib/db/fault";
 import { events, phoneNumbers } from "@/lib/db/schema";
 import { accountlessViolation } from "@/lib/event-classes";
 import { eventForStorage } from "@/lib/event-pii";
@@ -153,8 +152,7 @@ export async function logEvent(ev: LogEvent): Promise<void> {
     });
   } catch (e) {
     // Never bubble — logging must never break a request.
-    // The event's name and the database's code.
-    console.error(`[logger] failed: ${ev.event} (${databaseFault(e).code})`);
+    console.error("[logger] failed:", (e as Error).message);
     // Counted by event name only; the monitor cron warns the admins
     // (lib/log-failure-monitor.ts). recordLogFailure never throws.
     recordLogFailure(ev.event);

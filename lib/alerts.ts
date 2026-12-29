@@ -91,17 +91,6 @@ const defaultDeps: AlertDeps = {
   sendWhatsApp: sendAlertWhatsApp,
 };
 
-/** Without the database's ledger: once per key and at most `max` per hour, in this process. */
-const WITHOUT_DATABASE = { max: 5, windowMs: 60 * 60 * 1000 };
-const sentWithoutDatabase = new Map<string, number>();
-
-function claimSlotInMemory(key: string, now: number): boolean {
-  for (const [k, at] of sentWithoutDatabase) if (now - at >= WITHOUT_DATABASE.windowMs) sentWithoutDatabase.delete(k);
-  if (sentWithoutDatabase.has(key) || sentWithoutDatabase.size >= WITHOUT_DATABASE.max) return false;
-  sentWithoutDatabase.set(key, now);
-  return true;
-}
-
 /**
  * Sends one alert for `key` unless one went out within `dedupMs`.
  * Never throws: alerting must not break the request that triggered it.
@@ -114,8 +103,6 @@ export async function alertAdmins(args: {
   dedupMs: number;
   /** Default "critical" (always sent). "warning" and "info" wait outside quiet hours. */
   severity?: AlertSeverity;
-  /** Goes out even when the database can't be reached: then to the recipients set in the environment only, within WITHOUT_DATABASE. */
-  withoutDatabase?: boolean;
 }, deps: AlertDeps = defaultDeps): Promise<boolean> {
   try {
     const now = deps.now ? deps.now() : alertClock.now();
@@ -124,19 +111,15 @@ export async function alertAdmins(args: {
     if (!shouldDeliver(args.severity ?? "critical", new Date(now))) return false;
     // Atomic check-and-record, BEFORE sending (lib/alert-ledger.ts): of any
     // number of concurrent triggers for one key, exactly one gets the slot.
-    const unreachable = (e: unknown) => {
-      if (!args.withoutDatabase) throw e;
-    };
-    const slot = await claimAlertSlot(args.key, now, args.dedupMs, LEDGER_KEEP_MS).catch(unreachable);
-    if (!(slot ?? claimSlotInMemory(args.key, now))) return false;
+    if (!(await claimAlertSlot(args.key, now, args.dedupMs, LEDGER_KEEP_MS))) return false;
 
-    const to = (await deps.emailRecipients().catch(unreachable)) ?? [];
+    const to = await deps.emailRecipients();
     const results = await Promise.all(
       to.map((addr) =>
         deps.sendEmail(addr, { subject: args.subject, body: args.body }),
       ),
     );
-    const waTo = (await deps.whatsappRecipients().catch(unreachable)) ?? [];
+    const waTo = await deps.whatsappRecipients();
     const waText = `⚠️ ${args.subject}\n\n${args.body}`;
     const waResults = await Promise.all(waTo.map((n) => deps.sendWhatsApp(n, waText).catch(() => false)));
     await logEvent({

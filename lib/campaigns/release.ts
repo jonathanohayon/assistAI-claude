@@ -379,7 +379,7 @@ export async function runCampaignRelease(
     // What this catch covers, exactly: a THROW from the writer, i.e. with
     // logEvent (lib/logger.ts) something that fails BEFORE its insert. A
     // DATABASE failure of the insert itself never reaches it: logEvent
-    // catches that, prints its own "[logger] failed: <event> (<code>)" line,
+    // catches that, prints its own "[logger] failed: <error message>" line,
     // counts it for the log-failure monitor and returns normally, so the
     // "event not written" line below is NOT printed then. That logger line
     // prints the driver's message, which for a failed insert quotes the

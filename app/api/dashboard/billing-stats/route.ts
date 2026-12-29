@@ -12,7 +12,6 @@ import { invoiceLines, parseOrderLines, type OrderLine } from "@/lib/order-lines
 import { usageWindowFor } from "@/lib/monthly-periods";
 import { entitledProducts } from "@/lib/product-entitlement";
 import { accountUsageByProduct } from "@/lib/products-usage";
-import { hasRecentOrder } from "@/lib/recent-order";
 import {
   DEFAULT_PLAN_KEY,
   OVERAGE_RATE_ILS_PER_MIN,
@@ -257,8 +256,6 @@ export async function GET(req: NextRequest) {
         })
       : null;
 
-  const recentOrder = await hasRecentOrder(userId, now);
-
   return NextResponse.json({
     plan: planKey,
     status: me.subscriptionStatus,
@@ -283,8 +280,6 @@ export async function GET(req: NextRequest) {
       overageRateIls: OVERAGE_RATE_ILS_PER_MIN,
     },
     ...(usageByProduct ? { usageByProduct } : {}),
-    // An order opened within the hour with no result: the page asks, never blocks.
-    ...(recentOrder ? { recentOrder } : {}),
     callsPerDay,
     outcomes: {
       inboundTotal: inboundAgg?.count ?? 0,
