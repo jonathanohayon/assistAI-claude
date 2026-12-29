@@ -5,7 +5,9 @@
 //   pausedBecause    why it is paused, when a reason was written;
 //   brake            there while an admin holds it (./campaign-brake.ts):
 //                    no answer repeats what it holds;
-//   wrongTexts       the dial check's (./dial-check.ts): kept by every change;
+//   wrongTexts, slowChecks
+//                    the dial check's (./dial-check.ts): kept by every change,
+//                    in no answer;
 //   the shared keys  (CallWindow, lib/campaigns/constants.ts) are the
 //                    shared dialler's, and hold no hour at all: it never
 //                    calls for such a campaign.

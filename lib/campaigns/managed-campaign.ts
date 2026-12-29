@@ -9,6 +9,7 @@ import { auth } from "@/auth";
 import { liftBrake, pauseFromDashboard } from "@/lib/call-centres-api/campaign-brake";
 import { isAppWindow } from "@/lib/call-centres-api/campaign-window";
 import { hasAppCampaign } from "@/lib/call-centres-api/campaigns";
+import { DEFAULT_CALL_WINDOW } from "@/lib/campaigns/constants";
 import { db } from "@/lib/db";
 import { campaigns, type Campaign } from "@/lib/db/schema";
 import { MANAGED_IN_APP } from "@/lib/mission/store";
@@ -30,14 +31,17 @@ export async function managedCampaignRefusalById(accountId: string, id: string):
   return campaign ? managedCampaignRefusal(campaign) : null;
 }
 
+/** What a browser gets of the window of one of the app's: the shared keys, its mark and its hours. Any other key stays here. */
+const SHOWN = new Set([...Object.keys(DEFAULT_CALL_WINDOW), "app", "hours"]);
+
 /**
  * A campaign as a browser gets it: any other one is given back as it is. Of
  * the app's, `pausedByAdmin` is all that is said of an admin's pause.
  */
 export function campaignForBrowser<T extends Pick<Campaign, "callWindow">>(campaign: T): T & { managedInApp?: true; pausedByAdmin?: boolean } {
   if (!isAppWindow(campaign.callWindow)) return campaign;
-  const { brake, wrongTexts: _, ...callWindow } = campaign.callWindow as Campaign["callWindow"] & { brake?: unknown; wrongTexts?: unknown };
-  return { ...campaign, callWindow, managedInApp: true, pausedByAdmin: brake !== undefined };
+  const callWindow = Object.fromEntries(Object.entries(campaign.callWindow).filter(([key]) => SHOWN.has(key))) as Campaign["callWindow"];
+  return { ...campaign, callWindow, managedInApp: true, pausedByAdmin: "brake" in campaign.callWindow };
 }
 
 /** A contact as a browser gets it: a date before 2000 only says its place among those who wait (lib/campaigns/claim.ts). */

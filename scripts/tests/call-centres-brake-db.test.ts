@@ -273,6 +273,31 @@ async function main() {
       assert.deepEqual([(await stored(1)).status, (await stored(1)).call_window.pausedBecause], [state, after]);
     }
 
+    // Whatever else is kept there: no answer has it, and every change keeps it.
+    {
+      await made();
+      const kept = { wrongTexts: [a], slowChecks: [[b, 2, 1]], another: "x" };
+      const planted = { ...kept, pausedBecause: "offer_changed", brake: { by: ADMIN, at: "2026-11-03T09:00:00.000Z" } };
+      await db.execute(sql`UPDATE campaigns SET status = 'paused', call_window = call_window || ${JSON.stringify(planted)}::jsonb`);
+      const told = [
+        ...["campaigns?limit=5", `campaigns/${id(1)}`].map((path) => async () => (await call("GET", path, ONE)).json),
+        async () => (await change(3)).json,
+        ...[ONE, ADMIN].flatMap((viewer) => [async () => (await ask(list, "GET", "", viewer)).json, async () => (await ask(one, "GET", id(1), viewer)).json]),
+        async () => (await ask(live, "GET", id(1), ADMIN)).json,
+        async () => (await act(id(1), ADMIN, "pause")).json,
+        async () => (await act(id(1), ADMIN, "lift")).json,
+      ];
+      for (const [i, read] of told.entries()) {
+        const text = JSON.stringify(await read());
+        assert.ok(text.includes("Mock 1"), `answer ${i} is about it`);
+        for (const key of [...Object.keys(kept), "brake"]) assert.ok(!text.includes(`"${key}"`), `answer ${i}: ${key}`);
+      }
+      const shown = ((await ask(one, "GET", id(1), ONE)).json.campaign as Row).callWindow as Row;
+      assert.deepEqual(Object.keys(shown).sort(), ["app", "days", "endHour", "hours", "respectDnc", "startHour", "timezone"]);
+      const { wrongTexts, slowChecks, another, hours } = (await stored(1)).call_window;
+      assert.deepEqual([{ wrongTexts, slowChecks, another }, (hours as Row).days], [kept, [3]]);
+    }
+
     // Counted at the same time as a change of the hours: both are there.
     await made();
     await set("paused");
