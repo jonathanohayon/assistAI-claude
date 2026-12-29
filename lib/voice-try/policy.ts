@@ -9,8 +9,8 @@ export const VOICE_TRY_JOIN_MARGIN_SECONDS = 30;
 /** The room token's life. */
 export const VOICE_TRY_TOKEN_TTL_SEC = VOICE_TRY_MAX_SECONDS + VOICE_TRY_JOIN_MARGIN_SECONDS;
 
-/** How long after the token the page may ask for the agent (seconds): the token's own life. */
-export const VOICE_TRY_START_TTL_SEC = VOICE_TRY_TOKEN_TTL_SEC;
+/** How long after the token the page may ask for the agent (seconds): the time to load and join the room. */
+export const VOICE_TRY_START_TTL_SEC = 45;
 /** How long a started room stays recorded (ms): well past the permit's life and the session. */
 export const VOICE_TRY_STARTED_KEEP_MS = 60 * 60 * 1000;
 /** How long the page waits for the start's answer (ms) before it leaves the room. */
@@ -24,6 +24,10 @@ export const VOICE_TRY_VISITOR_WINDOW_HOURS = 24;
 export const VOICE_TRY_VISITOR_LIMIT = 2;
 /** "1 active per visitor": a try counts as active for the session plus this margin (seconds). */
 export const VOICE_TRY_ACTIVE_MARGIN_SECONDS = 15;
+/** Tries at once, all visitors together. */
+export const VOICE_TRY_PLACES = 2;
+/** How long a try holds its place (seconds), from its token: the latest start, the session and the margin. It frees itself. */
+export const VOICE_TRY_PLACE_SECONDS = VOICE_TRY_START_TTL_SEC + VOICE_TRY_MAX_SECONDS + VOICE_TRY_ACTIVE_MARGIN_SECONDS;
 /** The global cap per rolling window when VOICE_TRY_DAILY_CAP is unset or invalid. */
 export const VOICE_TRY_DAILY_CAP_DEFAULT = 30;
 /** The highest VOICE_TRY_DAILY_CAP honoured (a larger value reads as the default: a typo never opens the tap). */
@@ -53,6 +57,8 @@ export const VOICE_TRY_BUCKETS = {
   visitor: "voice_try_ip",
   active: "voice_try_active",
   global: "voice_try_global",
+  /** The tries running now, all visitors together. */
+  places: "voice_try_places",
   /** The rooms whose agent was asked for (a hash of the room name, never a visitor's). */
   started: "voice_try_started",
   /** The admin events' once-a-day dedup (ids only: the event name and scope). */
