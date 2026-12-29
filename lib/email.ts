@@ -39,7 +39,7 @@ import { renderAgentAlertEmail, type AgentAlertEmailInput } from "@/lib/agent-al
 import { renderRenewalReminderEmail, type ReminderInput, type ReminderKey } from "@/lib/renewal-reminder";
 import { brandValues, senderForSite, siteBrand } from "@/lib/site-email";
 import { accountBillingPath, accountHomePath } from "@/lib/site-paths";
-import { siteBaseUrl } from "@/lib/site-url";
+import { siteBaseUrl, siteHost } from "@/lib/site-url";
 import { supportContact, type SupportContact } from "@/lib/support-contact";
 import { checkInboxLinks, checkInboxPath } from "@/lib/auth/check-inbox";
 import { CODE_LENGTH, CODE_TTL_MINUTES } from "@/lib/verify-code";
@@ -103,6 +103,21 @@ async function emailT(locale: EmailLocale, namespace: string, site: Site): Promi
   const brand = brandValues(site);
   const call = (key: string, vars?: Record<string, unknown>) => t(key, { ...vars, ...brand });
   return Object.assign(call, { markup: (key: string, vars?: Record<string, unknown>) => t.markup(key, { ...vars, ...brand }) });
+}
+
+/**
+ * The sentence saying which address an account e-mail is for (`siteLine` of
+ * the e-mail's own messages), as the lines to insert in the text and in the
+ * html. LEADS only, whose product name is also reception's: the site's
+ * configured host (lib/site-url.ts siteHost), never the request's. Both parts
+ * are "" for the other sites, without a configured host, and in Hebrew, which
+ * the leads site does not offer (he.json: an empty sentence, never read).
+ */
+function siteLine(t: EmailT, site: Site, locale: EmailLocale): { text: string; html: string } {
+  const host = site === "leads" && locale !== "he" ? siteHost(site) : null;
+  if (!host) return { text: "", html: "" };
+  const line = t("siteLine", { host });
+  return { text: `${line}\n\n`, html: `\n      <p style="font-size:14px;line-height:1.6;margin:24px 0;color:#555;">${line}</p>` };
 }
 
 /**
@@ -172,6 +187,7 @@ export async function sendVerificationEmail(
   if (!from) return SITE_SENDER_REFUSED;
   const client = getResend();
   const subject = t("subject", { code });
+  const forSite = siteLine(t0, site, locale);
   // vox: the way back to the code page, for someone who closed it. The bare page: a link carries neither the address
   // nor the code (the page asks for both).
   // Not in the Hebrew e-mail yet: its sentence (he.json, a draft) waits for a native reader. That e-mail stays as it was.
@@ -196,6 +212,7 @@ export async function sendVerificationEmail(
     `${t("textIntro")}\n\n` +
     `${t("textCodeBlock")}\n\n` +
     `   ${code}\n\n` +
+    forSite.text +
     (pageUrl ? `${t("pageClosed")} ${t("pageLink")}\n${pageUrl}\n\n` : "") +
     `${t("expiresLine")}\n\n` +
     `${t("ignoreLine")}\n\n` +
@@ -208,7 +225,7 @@ export async function sendVerificationEmail(
       </p>
       <div style="font-family:'SF Mono',Menlo,Monaco,monospace;${codeLook};font-weight:600;text-align:center;background:linear-gradient(135deg,#fef3c7,#fce7f3);padding:${codePad};border-radius:14px;color:#831843;">
         ${code}
-      </div>${pageUrl ? `
+      </div>${forSite.html}${pageUrl ? `
       <p style="font-size:14px;line-height:1.6;margin:24px 0 0;color:#555;">${t("pageClosed")} <a href="${pageUrl}" style="color:#1a1a1a;">${t("pageLink")}</a></p>` : ""}
       <p style="font-size:12px;line-height:1.6;margin:24px 0 0;color:#888;">
         ${t("expiresLine")}<br/>
@@ -260,6 +277,7 @@ export async function sendSignupAttemptEmail(
   const signInUrl = `${base}${links.signIn}`;
   const forgotUrl = `${base}${links.forgot}`;
   const body = googleOnly ? t("bodyGoogle") : t("body");
+  const forSite = siteLine(t, site, locale);
 
   if (!client) {
     console.warn(
@@ -275,6 +293,7 @@ export async function sendSignupAttemptEmail(
   const text =
     `${t("textIntro")}\n\n` +
     `${body}\n\n` +
+    forSite.text +
     `${t("signInLabel")}\n${signInUrl}\n` +
     (googleOnly ? "" : `\n${t("forgotLabel")}\n${forgotUrl}\n`) +
     `\n${t("ignoreLine")}\n\n` +
@@ -282,7 +301,7 @@ export async function sendSignupAttemptEmail(
   const html = `
     <div dir="${dirFor(locale)}" style="font-family:-apple-system,BlinkMacSystemFont,sans-serif;max-width:480px;margin:0 auto;padding:32px 24px;color:#1a1a1a;">
       <h1 style="font-size:22px;margin:0 0 16px;">${t("heading")}</h1>
-      <p style="font-size:14px;line-height:1.6;margin:0 0 24px;color:#555;">${body}</p>
+      <p style="font-size:14px;line-height:1.6;margin:0 0 24px;color:#555;">${body}</p>${forSite.html}
       <p style="margin:0 0 12px;"><a href="${signInUrl}" style="display:inline-block;background:#1a1a1a;color:#ffffff;text-decoration:none;padding:12px 20px;border-radius:8px;font-size:14px;font-weight:600;">${t("signInLabel")}</a></p>
       ${googleOnly ? "" : `<p style="font-size:13px;margin:0 0 24px;"><a href="${forgotUrl}" style="color:#1a1a1a;">${t("forgotLabel")}</a></p>`}
       <p style="font-size:12px;line-height:1.6;margin:0;color:#888;">${t("ignoreLine")}</p>
@@ -320,6 +339,7 @@ export async function sendPasswordResetEmail(
   if (!from) return SITE_SENDER_REFUSED;
   const client = getResend();
   const subject = t("subject");
+  const forSite = siteLine(t, site, locale);
 
   if (!client) {
     console.warn(
@@ -336,6 +356,7 @@ export async function sendPasswordResetEmail(
   const text =
     `${t("textIntro")}\n\n` +
     `${t("intro")}\n\n` +
+    forSite.text +
     `${link}\n\n` +
     `${t("expiresLine")}\n` +
     `${t("ignoreLine")}\n\n` +
@@ -343,7 +364,7 @@ export async function sendPasswordResetEmail(
   const html = `
     <div dir="${dirFor(locale)}" style="font-family:-apple-system,BlinkMacSystemFont,sans-serif;max-width:480px;margin:0 auto;padding:32px 24px;color:#1a1a1a;">
       <h1 style="font-size:22px;margin:0 0 16px;">${t("heading")}</h1>
-      <p style="font-size:14px;line-height:1.6;margin:0 0 24px;color:#555;">${t("intro")}</p>
+      <p style="font-size:14px;line-height:1.6;margin:0 0 24px;color:#555;">${t("intro")}</p>${forSite.html}
       <p style="margin:0 0 24px;"><a href="${link}" style="display:inline-block;background:#1a1a1a;color:#ffffff;text-decoration:none;padding:12px 20px;border-radius:8px;font-size:14px;font-weight:600;">${t("button")}</a></p>
       <p style="font-size:12px;line-height:1.6;margin:0;color:#888;">
         ${t("expiresLine")}<br/>

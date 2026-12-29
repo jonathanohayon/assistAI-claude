@@ -5,8 +5,24 @@
 /** Metadata paths whose value is the tenant's own line, kept in clear. */
 export const KEPT_KEY_PATHS: readonly string[] = ["toNumber", "tenantLine", "origin.calledNumber"];
 
-/** Email addresses anywhere in a string. */
-export const EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g;
+/**
+ * What ends an address inside a text: a space or an invisible mark, a quote, a
+ * bracket, or a sign that only sits between words. Everything else belongs to
+ * it: accents, any alphabet, an apostrophe, a domain without a dot.
+ */
+const ADDRESS_END = String.raw`\s\0-\x1f\x7f\u200b-\u200f\u202a-\u202e\u2060-\u2069"\x60\u00ab\u00bb\u201c-\u201f<>()\[\]{},;:|\\/=?&@\u2026`;
+const ADDRESS_CHAR = `[^${ADDRESS_END}]`;
+/**
+ * Email addresses anywhere in a string: everything around an "@", up to the
+ * next ADDRESS_END on each side. The mark that closes the sentence (. ! ') and
+ * an opening ' stay outside. Not an address: an "@" with nothing glued on one
+ * side ("@name", "5 @ 3") and a version ("pkg@1.2.3").
+ * A match starts only where a run starts, so a very long line is read once.
+ */
+export const EMAIL_RE = new RegExp(
+  `(?:(?<!${ADDRESS_CHAR})(?!')|(?<=(?<!${ADDRESS_CHAR})'))${ADDRESS_CHAR}+@(?!\\d+\\.\\d+\\.\\d+(?!\\.*[^${ADDRESS_END}.]))${ADDRESS_CHAR}*[^${ADDRESS_END}.!'\\u2019]`,
+  "g",
+);
 /** International phone numbers (E.164, optionally spaced/dashed, optional whatsapp: prefix). */
 const INTERNATIONAL_PHONE = String.raw`(?:whatsapp:)?\+[1-9](?:[\s().-]?\d){6,14}`;
 /**
