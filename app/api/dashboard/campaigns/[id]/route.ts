@@ -21,6 +21,7 @@ import { patchPresetGateInput, presetGateRefusal } from "@/lib/campaigns/preset-
 import { outboundBookingActive } from "@/lib/campaigns/preset-gate-load";
 import { campaignCallPublicColumns, campaignDetailCalls } from "@/lib/campaigns/campaign-call-row";
 import { siteOnlyRefusal } from "@/lib/api/site-guard";
+import { isCallCentresAppAgent, MANAGED_IN_APP } from "@/lib/mission/store";
 
 interface Ctx {
   params: Promise<{ id: string }>;
@@ -155,7 +156,7 @@ export async function PATCH(req: NextRequest, ctx: Ctx) {
   // A changed agent must belong to the tenant (null = detach).
   if (typeof plan.changes.agentId === "string") {
     const [a] = await db
-      .select({ id: outboundAgents.id })
+      .select({ id: outboundAgents.id, mission: outboundAgents.mission })
       .from(outboundAgents)
       .where(
         and(
@@ -164,6 +165,7 @@ export async function PATCH(req: NextRequest, ctx: Ctx) {
         ),
       )
       .limit(1);
+    if (a && isCallCentresAppAgent(a.mission)) return NextResponse.json({ error: MANAGED_IN_APP }, { status: 409 });
     patch.agentId = a?.id ?? null;
   }
 

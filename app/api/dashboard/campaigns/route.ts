@@ -24,6 +24,7 @@ import {
 } from "@/lib/campaigns/validate";
 import { planCreateExtractionSchema } from "@/lib/campaigns/extraction-cap";
 import { siteOnlyRefusal } from "@/lib/api/site-guard";
+import { isCallCentresAppAgent, MANAGED_IN_APP } from "@/lib/mission/store";
 
 // Valide qu'un agentId fourni appartient bien au tenant. Renvoie l'id si OK,
 // sinon null (campagne sans agent → le worker retombera sur la persona
@@ -31,13 +32,15 @@ import { siteOnlyRefusal } from "@/lib/api/site-guard";
 async function validateAgentId(
   userId: string,
   raw: unknown,
-): Promise<string | null> {
+): Promise<string | null | typeof MANAGED_IN_APP> {
   if (typeof raw !== "string" || !raw) return null;
   const [a] = await db
-    .select({ id: outboundAgents.id })
+    .select({ id: outboundAgents.id, mission: outboundAgents.mission })
     .from(outboundAgents)
     .where(and(eq(outboundAgents.id, raw), eq(outboundAgents.userId, userId)))
     .limit(1);
+  // An agent of the call-centres app calls for that app's campaigns only.
+  if (a && isCallCentresAppAgent(a.mission)) return MANAGED_IN_APP;
   return a?.id ?? null;
 }
 
@@ -146,6 +149,7 @@ export async function POST(req: NextRequest) {
   // An absent goalPreset creates "custom", never an admin-only preset.
   const goalPreset = createGoalPreset(body);
   const agentId = await validateAgentId(r.userId, body.agentId);
+  if (agentId === MANAGED_IN_APP) return NextResponse.json({ error: MANAGED_IN_APP }, { status: 409 });
   const refusal = await presetGateRefusal({
     preset: goalPreset,
     presetChanged: true,

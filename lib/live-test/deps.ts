@@ -1,5 +1,7 @@
 // Production wiring of the live-test token handler (the route). Tests reuse
 // it and replace only the session and the signer.
+import { isUuid } from "@/lib/uuid";
+import { isCallCentresAppAgent } from "@/lib/mission/store";
 import { and, eq } from "drizzle-orm";
 
 import { auth } from "@/auth";
@@ -46,11 +48,13 @@ export const liveTestDeps: LiveTestDeps = {
       global: LIVE_TEST_GLOBAL_LIMIT,
     }),
   findOutboundAgent: async (agentId, userId) => {
+    if (!isUuid(agentId)) return null;
     const [a] = await db
-      .select({ id: outboundAgents.id })
+      .select({ id: outboundAgents.id, mission: outboundAgents.mission })
       .from(outboundAgents)
       .where(and(eq(outboundAgents.id, agentId), eq(outboundAgents.userId, userId)))
       .limit(1);
+    if (a && isCallCentresAppAgent(a.mission)) return { managedInApp: true };
     return a?.id ?? null;
   },
   mint: async (input) => {

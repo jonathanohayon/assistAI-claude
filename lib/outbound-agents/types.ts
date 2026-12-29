@@ -29,6 +29,8 @@ export type OutboundAgentDTO = {
   noiseReductionLevel: number;
   createdAt: string;
   updatedAt: string;
+  /** Made in the call-centres app: shown here, edited there. Absent on every other agent. */
+  managedInApp?: true;
 };
 
 // L'agent enrichi du nombre de campagnes qui l'utilisent (pour avertir avant

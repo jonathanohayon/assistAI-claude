@@ -67,8 +67,8 @@ export interface LiveTestDeps {
   accountRefusal(userId: string, kind: "inbound" | "outbound"): Promise<TestAccountError | null>;
   /** Counts the attempt for this account (consumeRateLimit, bucket "live_test"). */
   claim(userId: string): Promise<RateLimitResult>;
-  /** The outbound agent's id if it belongs to `userId`, else null. */
-  findOutboundAgent(agentId: string, userId: string): Promise<string | null>;
+  /** The outbound agent's id if it belongs to `userId`, else null; or that it is tested in the call-centres app only. */
+  findOutboundAgent(agentId: string, userId: string): Promise<string | null | { managedInApp: true }>;
   /** Signs the room token (lib/live-test/mint.ts). */
   mint(input: { userId: string; email: string | null; testAgentId: string | null }): Promise<LiveTestTokenResponse>;
   /**
@@ -125,6 +125,11 @@ export async function handleLiveTestToken(req: NextRequest, deps: LiveTestDeps):
   if (wantsDraft) return handleReceptionDraft(session, userId, body.profile, wantsAgent, deps);
   if (!deps.configured()) return fail("not_configured", 500);
 
+  // Live test of an OUTBOUND agent: only one that belongs to the scoped tenant,
+  // and not one of the call-centres app (refused before anything is counted).
+  const testAgentId = wantsAgent ? await deps.findOutboundAgent(body.agentId as string, userId) : null;
+  if (testAgentId && typeof testAgentId === "object") return fail("managed_in_app", 409);
+
   // Counted BEFORE signing, atomically, against the tenant the token is for.
   let verdict: RateLimitResult;
   try {
@@ -134,9 +139,6 @@ export async function handleLiveTestToken(req: NextRequest, deps: LiveTestDeps):
     return fail("unavailable", 503);
   }
   if (!verdict.ok) return fail("rate_limited", 429, verdict.scope, verdict.retryAfterSec);
-
-  // Live test of an OUTBOUND agent: only one that belongs to the scoped tenant.
-  const testAgentId = wantsAgent ? await deps.findOutboundAgent(body.agentId as string, userId) : null;
 
   const minted = await deps.mint({ userId, email: session.email, testAgentId });
   // The session's REAL limit (additive field). Fail-open: any failure omits it.

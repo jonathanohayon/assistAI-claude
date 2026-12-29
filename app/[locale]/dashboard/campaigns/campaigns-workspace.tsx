@@ -230,7 +230,8 @@ export function CampaignsWorkspace({
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error("fetch"))))
       .then((data: { agents?: OutboundAgentListItem[] }) => {
         if (cancelled) return;
-        setAgents(data.agents ?? []);
+        // An agent of the call-centres app is not offered here: the server refuses it.
+        setAgents((data.agents ?? []).filter((a) => !a.managedInApp));
       })
       .catch(() => {
         /* silencieux : sélecteur d'agent vide → invite à en créer un */
