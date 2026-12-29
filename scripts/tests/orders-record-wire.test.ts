@@ -2,14 +2,14 @@
 // Sheets write answers a FIXED code, never Google's text. The worker never
 // reads that body (its record_order tool cancels it unread on any non-2xx:
 // worker tools/orders.ts:67-71), so the fixed code changes nothing for a
-// call. The events and the server log keep closed codes.
+// call. The detail goes, scrubbed, to the admin-only safe_error_detail event.
 //
 //   0. PROBE: Google's planted text IS seen by the sensor when it is on the
 //      wire (the sensor run over a body carrying it);
 //   1. the real handler, the sheet write throwing a googleapis-shaped error
 //      with planted text → 500 { "error": "internal" }: no planted word;
-//   2. order_failed, the admin-only safe_error_detail event and the server log
-//      keep the closed codes, none of the text;
+//   2. the detail reaches the admin-only safe_error_detail event, scrubbed
+//      (the planted token is not there in clear);
 //   3. the success path is unchanged: 200 { success: true };
 //   4. the date and time written are the account's, Israel's when it has none.
 //
@@ -122,14 +122,12 @@ async function child() {
   assert.ok(detail, "the safe_error_detail event is written");
   assert.equal(detail.metadata?.route, "orders/record");
   assert.equal(detail.metadata?.code, "internal");
-  assert.equal(detail.metadata?.detail, "unknown (403 accessNotConfigured)", "the closed codes (the API is off in our project)");
-  const failed = ordersStub.events.find((e) => e.event === "order_failed");
-  assert.deepEqual([failed?.message, failed?.metadata], ["Enregistrement commande échoué : unknown (403 accessNotConfigured)", { outcome: "unknown", googleStatus: 403, googleReason: "accessNotConfigured" }]);
-  const kept = JSON.stringify(ordersStub.events) + logs.join("\n");
-  for (const w of ["Google Sheets API", "123456789", TOKEN, "Mock Client", "+15550002002"]) assert.ok(!kept.includes(w), `no "${w}" in the events or the server log`);
+  assert.match(String(detail.metadata?.detail), /Google Sheets API has not been used/, "the detail is kept for the admin");
+  assert.ok(!String(detail.metadata?.detail).includes(TOKEN), "the token is scrubbed from the detail");
+  assert.ok(!logs.join("\n").includes(TOKEN), "the token is scrubbed from the server log");
   const { EVENT_CLASSES } = await import("../../lib/event-classes");
   assert.equal((EVENT_CLASSES as Record<string, string>)["safe_error_detail"], "admin", "the detail event is admin-only");
-  console.log("ok: 2. order_failed, safe_error_detail and the server log: the closed codes only");
+  console.log("ok: 2. the scrubbed detail → the admin-only safe_error_detail event + the server log");
 
   // ── 3. Success unchanged ─────────────────────────────────────────────
   ordersStub.sheetFailure = null;

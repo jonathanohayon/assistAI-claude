@@ -309,7 +309,7 @@ async function main() {
   // Google is mocked at gaxios' fetch (it uses window.fetch when a window
   // exists, node-fetch otherwise): token refresh, events.get, events.delete.
   // Set only for this section; any other Google URL throws.
-  const google = { getFails: false, deleteFails: false, sheetRefusal: "", calls: [] as string[] };
+  const google = { getFails: false, deleteFails: false, calls: [] as string[] };
   const G_EVENT = {
     id: "gcal-x",
     summary: "RDV Demo Salon Centre — Dana",
@@ -338,9 +338,6 @@ async function main() {
           ? new Response(JSON.stringify({ error: { code: 410, message: "Resource has been deleted" } }), { status: 410, headers: { "content-type": "application/json" } })
           : new Response(null, { status: 204 });
       }
-    }
-    if (google.sheetRefusal && u.startsWith("https://sheets.googleapis.com/")) {
-      return new Response(JSON.stringify({ error: { code: 403, status: google.sheetRefusal, message: google.sheetRefusal, errors: [{ reason: google.sheetRefusal, message: google.sheetRefusal }], details: [{ reason: google.sheetRefusal }] } }), { status: 403, headers: { "content-type": "application/json" } });
     }
     throw new Error(`test: unexpected Google call ${method} ${u}`);
   };
@@ -410,27 +407,9 @@ async function main() {
     await post(branch, { room: "room-cancel-blind2" });
     assert.equal(client()[0].vars!["1"], `Votre rendez-vous du samedi 21 novembre à 09:00 est annulé. · — Demo Salon · ${callLine}`);
     console.log("cancel stores its date; read failure falls back to the old chain");
-
-    // ── The call's row in the account's Sheet refused by Google: the event keeps closed codes, none of Google's text or unlisted reason ──
-    await exec(sql`UPDATE users SET google_sheet_id = 'mock-sheet' WHERE id = ${USER}`);
-    const planted = `Unable to parse row: Dana ${CALLER} josé@example.com`;
-    google.sheetRefusal = planted;
-    await reset();
-    google.calls.length = 0;
-    const answered = await post(branch, { room: "room-sheet" });
-    assert.equal(answered.status, 200, "the call end answers as before");
-    assert.ok(google.calls.some((x) => x.includes("sheets.googleapis.com")), "presence: the Sheet was asked, and refused");
-    const failed = rows<{ message: string; metadata: Record<string, unknown> }>(await exec(sql`SELECT message, metadata FROM events WHERE event = 'call_log_failed'`));
-    assert.equal(failed.length, 1);
-    assert.equal(failed[0].message, "Push Appels échoué : permission_denied (403 other)");
-    assert.deepEqual(Object.keys(failed[0].metadata).sort(), ["callId", "googleReason", "googleStatus", "outcome"]);
-    assert.deepEqual([failed[0].metadata.outcome, failed[0].metadata.googleStatus, failed[0].metadata.googleReason], ["permission_denied", 403, "other"]);
-    const all = JSON.stringify(rows(await exec(sql`SELECT message, metadata FROM events`)));
-    assert.ok(!/Unable to parse|josé|Dana/.test(all), "none of Google's text in any event");
-    console.log("Sheet refusal at the call's end: closed codes only");
   } finally {
     delete g.window;
-    await exec(sql`UPDATE users SET google_refresh_token = NULL, google_sheet_id = '' WHERE id = ${USER}`);
+    await exec(sql`UPDATE users SET google_refresh_token = NULL WHERE id = ${USER}`);
   }
 
   console.log("ALL CLIENT-CONFIRM-DB TESTS PASSED");

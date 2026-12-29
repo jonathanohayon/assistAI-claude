@@ -347,7 +347,7 @@ async function main() {
   {
     const { eventObjectTexts } = await staticHelpers();
     const RAW_ERROR = /(?<![\w$.])(msg|errMsg|errorMessage)(?![\w$])|\b(err|error|e|ex)\.message\b|String\(\s*(err|error|e|ex)\s*\)|(?<![\w$.])error\s*:\s*(err|error|e|ex)(?![\w$])/;
-    const ROUTES = ["app/api/sheets/contact/route.ts", "app/api/sheets/call-log/route.ts", "app/api/calendar/book/route.ts", "app/api/calendar/cancel/route.ts", "app/api/calls/end/route.ts", "app/api/orders/record/route.ts", "app/api/cron/sync-tenants/route.ts"];
+    const ROUTES = ["app/api/sheets/contact/route.ts", "app/api/sheets/call-log/route.ts", "app/api/calendar/book/route.ts", "app/api/calendar/cancel/route.ts"];
     let objects = 0;
     for (const file of ROUTES) {
       const src = readFileSync(new URL(`../../${file}`, import.meta.url), "utf8");

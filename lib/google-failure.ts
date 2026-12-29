@@ -79,51 +79,6 @@ export function classifyGoogleFailure(error: unknown, resource: GoogleResource):
   return "unknown";
 }
 
-/**
- * Google's reason words an admin may read beside the outcome: a FIXED list. A
- * word that is not here is stored as "other", never as it came.
- */
-export const KNOWN_GOOGLE_REASONS: ReadonlySet<string> = new Set([
-  ...NETWORK_CODES,
-  ...QUOTA_REASONS,
-  ...OUR_PROJECT_REASONS,
-  ...PERMISSION_REASONS,
-  ...NOT_FOUND_REASONS,
-  ...["invalid_grant", "invalid_client", "unauthorized_client", "UNAUTHENTICATED", "authError"],
-  ...["badRequest", "invalid", "required", "INVALID_ARGUMENT", "failedPrecondition", "FAILED_PRECONDITION", "conflict", "deleted", "ABORTED"],
-  ...["backendError", "internalError", "INTERNAL", "UNAVAILABLE", "DEADLINE_EXCEEDED"],
-]);
-
-export type GoogleFailureFacts = { outcome: GoogleOutcome; googleStatus?: number; googleReason?: string };
-
-/**
- * What an event keeps of a failed Google call: the outcome, the HTTP status
- * (a number) and Google's reason word when it is a known one ("other" when it
- * is not; absent when there is none). The most precise known word wins: a
- * listed reason, then the token endpoint's, then the general status.
- */
-export function googleFailureFacts(error: unknown, resource: GoogleResource): GoogleFailureFacts {
-  const e = obj(error);
-  const response = obj(e?.response);
-  const httpStatus = response?.status;
-  const { status, reasons, tokenError } = reasonsOf(obj(response?.data));
-  const words = [str(e?.code), str(obj(e?.cause)?.code)].filter((w) => w !== undefined && NETWORK_CODES.has(w));
-  words.push(...reasons, tokenError, status);
-  const said = words.filter((w): w is string => Boolean(w));
-  const known = said.find((w) => KNOWN_GOOGLE_REASONS.has(w));
-  return {
-    outcome: classifyGoogleFailure(error, resource),
-    ...(typeof httpStatus === "number" && Number.isInteger(httpStatus) && httpStatus >= 100 && httpStatus <= 599 ? { googleStatus: httpStatus } : {}),
-    ...(said.length > 0 ? { googleReason: known ?? "other" } : {}),
-  };
-}
-
-/** The same facts in one line: "unknown (403 accessNotConfigured)". */
-export function googleFailureLine({ outcome, googleStatus, googleReason }: GoogleFailureFacts): string {
-  const more = [googleStatus, googleReason].filter((v) => v !== undefined).join(" ");
-  return more ? `${outcome} (${more})` : outcome;
-}
-
 /** The outcomes the tenant console shows (the customer's side). */
 export function isTheirsGoogleOutcome(v: unknown): v is (typeof GOOGLE_THEIRS_OUTCOMES)[number] {
   return typeof v === "string" && (GOOGLE_THEIRS_OUTCOMES as readonly string[]).includes(v);
