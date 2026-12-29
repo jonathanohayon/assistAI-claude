@@ -2,7 +2,7 @@
 # Runs scripts/tests/call-centres-reads-db.test.ts against a THROWAWAY
 # Postgres (127.0.0.1:<free port>, data in the git-ignored .tmp/ folder), then
 # stops it: the real read routes of the internal call-centres API (options,
-# voices), next to accounts they must never answer about.
+# voices, limits, path), next to accounts they must never answer about.
 # Never uses DATABASE_URL from your shell; clean env (no provider key); every
 # secret is a mock value set by the test. Mock data only.
 set -euo pipefail
