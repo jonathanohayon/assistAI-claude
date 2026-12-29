@@ -5,8 +5,8 @@ import { useState, useTransition } from "react";
 
 interface DeleteAccountSectionProps {
   email: string;
-  /** The last day of the paid subscription, already written out, while it is still ahead (lib/paid-time-left.ts). */
-  paidUntilDay?: string | null;
+  /** The last day of the paid subscription, already written out, while it is still ahead (paid-until-day.ts); else null. */
+  paidUntilDay: string | null;
 }
 
 /**

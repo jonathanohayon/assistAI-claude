@@ -124,6 +124,7 @@ export function BillingClient({
   hintedPlanKey,
   initialBilling,
   email,
+  paidUntilDay,
   autoRenew,
   planCheckoutOpen,
   supportUrl,
@@ -134,6 +135,8 @@ export function BillingClient({
   hintedPlanKey: PlanKey | null;
   initialBilling: Billing;
   email: string;
+  /** For the deletion's confirmation (settings/paid-until-day.ts). */
+  paidUntilDay: string | null;
   /** Server-decided: can this account really be charged again by itself? */
   autoRenew: boolean;
   /** Server-decided: may this account start a plan checkout right now?
@@ -548,7 +551,7 @@ export function BillingClient({
           <p className="text-xs font-semibold text-[var(--color-foreground)]">
             {t("deleteAccountTitle")}
           </p>
-          <DeleteAccountSection email={email} />
+          <DeleteAccountSection email={email} paidUntilDay={paidUntilDay} />
         </div>
       </section>
 

@@ -43,7 +43,7 @@ export function AccountSettings({
   /** F4: the account's zone as the server resolved it (stored null = the site default applies). */
   timeZone: { stored: string | null; effective: string; siteDefault: string };
   /** The last day of the paid subscription while it is still ahead: the deletion's confirm says it. */
-  paidUntilDay?: string | null;
+  paidUntilDay: string | null;
 }) {
   const t = voxT(locale);
   const name = profile.displayName.trim();

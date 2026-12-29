@@ -62,7 +62,7 @@ const noop = () => {};
 const confirmHtml = (l: VoxLocale, o: { typed?: string; error?: Errors | null; pending?: boolean; messages?: Messages; paidUntilDay?: string } = {}) =>
   wrap(
     l,
-    h(DeleteAccountConfirm, { locale: l, typed: o.typed ?? "", error: o.error ?? null, pending: o.pending ?? false, paidUntilDay: o.paidUntilDay, onTyped: noop, onSubmit: noop, onCancel: noop }),
+    h(DeleteAccountConfirm, { locale: l, typed: o.typed ?? "", error: o.error ?? null, pending: o.pending ?? false, paidUntilDay: o.paidUntilDay ?? null, onTyped: noop, onSubmit: noop, onCancel: noop }),
     o.messages,
   );
 

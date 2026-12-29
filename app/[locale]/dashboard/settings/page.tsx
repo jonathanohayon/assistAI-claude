@@ -6,15 +6,13 @@ import { auth } from "@/auth";
 import { Link } from "@/i18n/navigation";
 import { db } from "@/lib/db";
 import { phoneNumbers, users } from "@/lib/db/schema";
-import { displayTimeZone } from "@/lib/display-timezone";
-import { paidTimeLeft } from "@/lib/paid-time-left";
 import { getLocalizedPlan } from "@/lib/plan-i18n";
-import type { Site } from "@/lib/sites";
 
 import { RoleRow, SubscriptionLine } from "./account-lines";
 import { AgentUrlCard } from "./agent-url-section";
 import { ApiKeyCard } from "./api-key-section";
 import { DeleteAccountSection } from "./delete-account-section";
+import { paidUntilDay } from "./paid-until-day";
 import { PasswordSection } from "./password-section";
 import { DeveloperModeSwitch } from "@/components/bricks/DeveloperModeSwitch";
 
@@ -49,12 +47,6 @@ export default async function SettingsPage(props: {
   const t = await getTranslations({ locale, namespace: "DashboardSettings" });
   const tBilling = await getTranslations({ locale, namespace: "DashboardBilling" });
   const dateLocale = locale === "he" ? "he-IL" : locale === "en" ? "en-US" : "fr-FR";
-
-  // The paid time still ahead, for the deletion's confirmation; the day in the account's zone.
-  const paidUntil = paidTimeLeft(me, new Date());
-  const paidUntilDay = paidUntil
-    ? paidUntil.toLocaleDateString(dateLocale, { day: "numeric", month: "long", year: "numeric", timeZone: displayTimeZone({ timeZone: me.timeZone, site: me.site as Site }) })
-    : null;
 
   return (
     <main>
@@ -195,7 +187,7 @@ export default async function SettingsPage(props: {
               {t("adminCannotDelete")}
             </p>
           ) : (
-            <DeleteAccountSection email={me.email} paidUntilDay={paidUntilDay} />
+            <DeleteAccountSection email={me.email} paidUntilDay={paidUntilDay(me, locale, new Date())} />
           )}
         </div>
       </section>

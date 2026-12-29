@@ -42,7 +42,7 @@ export function DeleteAccountConfirm({
   error: DeleteAccountError | null;
   pending: boolean;
   /** The last day of the paid subscription, already written out, while it is still ahead (lib/paid-time-left.ts). */
-  paidUntilDay?: string | null;
+  paidUntilDay: string | null;
   onTyped: (value: string) => void;
   onSubmit: () => void;
   onCancel: () => void;
@@ -96,7 +96,7 @@ export function DeleteAccountConfirm({
 }
 
 /** The account this page was opened with: its request names it, and is refused if another one is open since. */
-export function DeleteAccountSection({ locale, accountId, paidUntilDay }: { locale: VoxLocale; accountId: string; paidUntilDay?: string | null }) {
+export function DeleteAccountSection({ locale, accountId, paidUntilDay }: { locale: VoxLocale; accountId: string; paidUntilDay: string | null }) {
   const t = useTranslations("Vox.account.settings.delete");
   const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState("");

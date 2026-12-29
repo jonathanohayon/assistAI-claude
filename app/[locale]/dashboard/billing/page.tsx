@@ -12,6 +12,7 @@ import { getPlanPricingMap } from "@/lib/plan-pricing-storage";
 import { DEFAULT_PLAN_KEY, canPurchasePlan, isValidPlanKey } from "@/lib/plans";
 
 import { supportWhatsappUrl } from "@/lib/support-contact";
+import { paidUntilDay } from "../settings/paid-until-day";
 import { BillingClient } from "./client";
 import { billingPlanCards } from "./plan-cards";
 
@@ -34,6 +35,8 @@ export default async function BillingPage(props: {
       autoRenew: users.autoRenew,
       hypToken: users.hypToken,
       role: users.role,
+      paidUntil: users.paidUntil,
+      timeZone: users.timeZone,
     })
     .from(users)
     .where(eq(users.id, session.user.id))
@@ -55,6 +58,9 @@ export default async function BillingPage(props: {
   // PLAN_CHECKOUT (lib/plan-checkout-switch.ts) decided HERE: the client only
   // gets the boolean, never the env.
   const planCheckoutOpen = planCheckoutAllowed(planCheckoutMode(), me?.role === "admin");
+
+  // The deletion's confirmation: the day only, never the row.
+  const paidDay = paidUntilDay(me, locale, new Date());
 
   const t = await getTranslations({ locale, namespace: "DashboardBilling" });
 
@@ -86,6 +92,7 @@ export default async function BillingPage(props: {
         hintedPlanKey={hintedPlanKey}
         initialBilling={hintedBilling === "annual" ? "annual" : "monthly"}
         email={session.user.email ?? ""}
+        paidUntilDay={paidDay}
         autoRenew={autoRenew}
         planCheckoutOpen={planCheckoutOpen}
         supportUrl={supportWhatsappUrl("reception", locale)}
