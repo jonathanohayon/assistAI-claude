@@ -33,6 +33,7 @@ export function AccountSettings({
   accountId,
   profile,
   timeZone,
+  paidUntilDay,
 }: {
   locale: VoxLocale;
   /** The account the page was read for, named by each of its writes (lib/connectors/expected-account.ts). */
@@ -41,6 +42,8 @@ export function AccountSettings({
   profile: { email: string; displayName: string; hasPassword: boolean; isAdmin?: boolean };
   /** F4: the account's zone as the server resolved it (stored null = the site default applies). */
   timeZone: { stored: string | null; effective: string; siteDefault: string };
+  /** The last day of the paid subscription while it is still ahead: the deletion's confirm says it. */
+  paidUntilDay?: string | null;
 }) {
   const t = voxT(locale);
   const name = profile.displayName.trim();
@@ -99,7 +102,7 @@ export function AccountSettings({
       {profile.isAdmin === true ? null : (
         <Panel title={t("account.settings.delete.title")}>
           <PanelRow label={t("account.settings.delete.row")}>
-            <DeleteAccountSection locale={locale} accountId={accountId} />
+            <DeleteAccountSection locale={locale} accountId={accountId} paidUntilDay={paidUntilDay} />
           </PanelRow>
         </Panel>
       )}

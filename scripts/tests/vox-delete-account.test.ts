@@ -59,10 +59,10 @@ const wrap = (locale: VoxLocale, node: ReactNode, messages: Messages = voxMessag
   renderToStaticMarkup(h(AppRouterContext.Provider, { value: ROUTER }, h(VoxIntlProvider, { locale, messages }, h(ToastProvider, null, node))));
 
 const noop = () => {};
-const confirmHtml = (l: VoxLocale, o: { typed?: string; error?: Errors | null; pending?: boolean; messages?: Messages } = {}) =>
+const confirmHtml = (l: VoxLocale, o: { typed?: string; error?: Errors | null; pending?: boolean; messages?: Messages; paidUntilDay?: string } = {}) =>
   wrap(
     l,
-    h(DeleteAccountConfirm, { locale: l, typed: o.typed ?? "", error: o.error ?? null, pending: o.pending ?? false, onTyped: noop, onSubmit: noop, onCancel: noop }),
+    h(DeleteAccountConfirm, { locale: l, typed: o.typed ?? "", error: o.error ?? null, pending: o.pending ?? false, paidUntilDay: o.paidUntilDay, onTyped: noop, onSubmit: noop, onCancel: noop }),
     o.messages,
   );
 
@@ -229,6 +229,16 @@ async function main() {
     assert.deepEqual(buttons, [s.confirm, s.cancel], `${l}: « ${s.confirm} » and « ${s.cancel} »`);
     assert.ok(!/role="alert"/.test(filled), `${l}: no alert before an answer`);
     assert.doesNotMatch(readFileSync(path.join(ROOT, "components/vox/DeleteAccountSection.tsx"), "utf8"), /window\.(confirm|alert|prompt)|\b(confirm|alert|prompt)\(/, "no browser dialog");
+
+    // The paid time still ahead: said in the confirm and read with the field; without it, nothing.
+    assert.ok(!empty.includes("data-delete-paid-time") && !/<input[^>]*aria-describedby/.test(empty), `${l}: no paid time, no sentence`);
+    const paid = confirmHtml(l, { paidUntilDay: "14 X 2027" });
+    assert.ok(text(paid).includes(s.paidTime.replace("{date}", "14 X 2027")), `${l}: the paid time`);
+    const described = /<input[^>]*aria-describedby="([^"]+)"/.exec(paid)?.[1];
+    assert.ok(described && paid.includes(`id="${described}" data-delete-paid-time`), `${l}: the field is described by it`);
+    // The page hands it over in the account's zone: the 13th at 23:30 UTC is the 14th in Paris.
+    const props = (await renderSettingsPage(l, { ...deps, loadProfile: async () => ({ ...PROFILE, paidUntil: "2027-03-13T23:30:00.000Z" }) })) as unknown;
+    assert.match(JSON.stringify(props, (k, v) => (k === "_owner" || k === "_store" ? undefined : v)), l === "fr" ? /"paidUntilDay":"14 mars 2027"/ : /"paidUntilDay":"14 March 2027"/, `${l}: the day`);
 
     // ── 4. each answer → its sentence (an alert; the confirm stays) ────────
     const SENTENCES: Record<Errors, string> =
