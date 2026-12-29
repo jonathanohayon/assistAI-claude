@@ -1,0 +1,262 @@
+// The internal call-centres API's agent route on a THROWAWAY Postgres: the
+// real exported handlers, sessions and storage. Around them, the same address
+// holds a reception account with agents of its own (every stored mission, and
+// one carrying the app's mark), and a call-centres account has an agent the
+// app did not make. What the shared readers say of those is compared before
+// and after.
+// Plain `npm test` skips it. Run it with:  bash scripts/call-centres-agent-db.sh
+// Only a 127.0.0.1/localhost URL is accepted. Mock data only (example.com).
+
+import assert from "node:assert/strict";
+
+import { full, largest, sale, VOICE } from "./lib/call-centres-agent-samples";
+
+const url = process.env.CALL_CENTRES_AGENT_DB_URL;
+if (!url) {
+  console.log("skip: call-centres agent DB part (no CALL_CENTRES_AGENT_DB_URL — see scripts/call-centres-agent-db.sh)");
+  process.exit(0);
+}
+const host = new URL(url).hostname;
+if (host !== "127.0.0.1" && host !== "localhost") throw new Error(`refusing non-local database host ${host}`);
+if (Object.keys(process.env).some((k) => /^(LIVEKIT|TWILIO|RESEND|WHATSAPP|GOOGLE_CLIENT)|OPENAI|REALTIME_API_KEY|EMAIL_FROM/i.test(k))) {
+  throw new Error("refusing to run with provider env set");
+}
+type Ambient = { session: { user: { id: string } } | null; headers: Record<string, string>; reads: string[] };
+const ambient = (globalThis as unknown as { __ccAmbient?: Ambient }).__ccAmbient!;
+if (!ambient) throw new Error("module hooks missing: run through scripts/call-centres-agent-db.sh");
+globalThis.fetch = (async () => {
+  throw new Error("network is disabled in this test");
+}) as typeof fetch;
+
+const SECRET = "mock-secret-0123456789-0123456789-abc";
+const INTERNAL = "mock-internal-secret";
+process.env.DATABASE_URL = url;
+process.env.AUTH_SECRET = "db-test-secret-not-a-real-one";
+process.env.CALL_CENTRES_API_SECRET = SECRET;
+process.env.INTERNAL_SECRET = INTERNAL;
+process.env.SITES_LIVE = "leads";
+
+const id = (n: number) => `00000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
+const [ONE, TWO, RECEPTION, ADMIN, GONE] = [0xa01, 0xa02, 0xa03, 0xa04, 0xa05].map(id);
+const [OLD_AGENT, MARKED] = [0xb01, 0xb02].map(id);
+const HASH = "mock-hash-never-compared";
+const EMAIL = "same@example.com";
+
+type Row = Record<string, unknown>;
+type Answer = { status: number; json: Row };
+
+async function main() {
+  const { NextRequest } = await import("next/server");
+  const { sql } = await import("drizzle-orm");
+  const { db } = await import("../../lib/db");
+  const { newSession } = await import("../../lib/call-centres-api/session-token");
+  const { MAX_AGENT_BODY_BYTES } = await import("../../lib/call-centres-api/agent-input");
+  const store = await import("../../lib/call-centres-api/agent");
+  const { passwordFingerprint } = await import("../../lib/auth/password-fingerprint");
+  const { handleOutboundTestConfig } = await import("../../lib/agent/session-config/outbound-test");
+  const { currentAgentMission } = await import("../../lib/mission/store");
+  const { SALES_MISSIONS } = await import("../../lib/mission/contract");
+  const route = (await import("../../app/api/internal/call-centres/v1/agent/route")) as Record<"GET" | "POST", (r: InstanceType<typeof NextRequest>) => Promise<Response>>;
+
+  const rows = async (q: ReturnType<typeof sql>) => {
+    const r = (await db.execute(q)) as unknown as Row[] | { rows: Row[] };
+    return Array.isArray(r) ? r : r.rows;
+  };
+  const token = (uid: string, hash = HASH) => newSession(uid, passwordFingerprint(hash)).session;
+  const call = async (method: "GET" | "POST", session: string | null, body?: BodyInit, headers: Record<string, string> = {}): Promise<Answer> => {
+    ambient.session = { user: { id: RECEPTION } };
+    ambient.reads = [];
+    const res = await route[method](
+      new NextRequest(`https://app.example.com/api/internal/call-centres/v1/agent?asUserId=${RECEPTION}`, {
+        method,
+        headers: { "x-cc-secret": SECRET, ...(session === null ? {} : { "x-cc-session": session }), ...headers },
+        body,
+      }),
+    );
+    assert.deepEqual(ambient.reads, [], "the browser session and the ambient headers are not read");
+    assert.equal(res.headers.get("cache-control"), "no-store");
+    const text = await res.text();
+    return { status: res.status, json: text ? (JSON.parse(text) as Row) : {} };
+  };
+  const read = (uid: string) => call("GET", token(uid));
+  const save = (uid: string, agent: unknown, pausing: unknown = null, headers: Record<string, string> = {}) =>
+    call("POST", token(uid), JSON.stringify({ agent, pausing, userId: RECEPTION, id: OLD_AGENT }), headers);
+  const refused = (error: string, status = 400, more: Row = {}) => ({ status, json: { error, ...more } });
+  const NONE = { status: 200, json: { agent: null } };
+  const agentOf = (a: Answer) => {
+    assert.equal(a.status, 200, JSON.stringify(a.json).slice(0, 200));
+    return a.json.agent as Row;
+  };
+  const content = ({ id: _i, updatedAt: _u, ...rest }: Row) => (void [_i, _u], rest);
+  const appAgents = async (uid: string) => Number((await rows(sql`SELECT count(*)::int AS n FROM outbound_agents WHERE user_id = ${uid} AND mission ->> 'app' IS NOT NULL`))[0].n);
+
+  await db.execute(sql`INSERT INTO users (id, email, password_hash, role, email_verified, site, locale) VALUES
+    (${ONE}, ${EMAIL}, ${HASH}, 'user', true, 'leads', 'fr'),
+    (${TWO}, 'two@example.com', ${HASH}, 'user', true, 'leads', 'en'),
+    (${RECEPTION}, ${EMAIL}, ${HASH}, 'user', true, 'reception', 'he'),
+    (${ADMIN}, 'admin@example.com', ${HASH}, 'admin', true, 'leads', 'fr'),
+    (${GONE}, 'gone@example.com', ${HASH}, 'user', true, 'leads', 'fr')`);
+  // Agents the app must leave alone.
+  const missions: (object | null)[] = [null, ...SALES_MISSIONS.map((kind) => ({ version: 1, kind, cold: false })), { version: 1, kind: "qualify_lead", cold: true }];
+  for (const [i, m] of missions.entries()) {
+    await db.execute(sql`INSERT INTO outbound_agents (id, user_id, name, agent_name, language, instructions, mission) VALUES
+      (${id(0xc00 + i)}, ${RECEPTION}, 'Mock', 'Dana', 'he', 'Mock instructions', ${m === null ? null : JSON.stringify(m)}::jsonb)`);
+  }
+  await db.execute(sql`INSERT INTO outbound_agents (id, user_id, name, mission, created_at) VALUES
+    (${OLD_AGENT}, ${ONE}, 'Made elsewhere', '{"version":1,"kind":"other","cold":false}'::jsonb, now() - interval '1 day')`);
+
+  /** The rows as stored (xmin changes at any write), what the shared reader says, and what a call reads. */
+  const others = async () => {
+    const list = await rows(sql`SELECT a.*, a.mission::text AS stored, a.xmin::text AS x FROM outbound_agents a WHERE user_id = ${RECEPTION} OR id = ${OLD_AGENT} ORDER BY id`);
+    const served = [];
+    for (const a of list) {
+      const c = await config(String(a.id));
+      served.push({ ...c, updatedAt: null });
+    }
+    return JSON.stringify({ list, read: list.map((a) => currentAgentMission(a.mission)), served });
+  };
+  const config = async (agentId: string): Promise<Row> => {
+    const res = await handleOutboundTestConfig(new NextRequest(`https://x.example.com/?agentId=${agentId}`, { headers: { "x-internal-secret": INTERNAL } }));
+    assert.equal(res.status, 200);
+    return (await res.json()) as Row;
+  };
+  const untouched = await others();
+
+  // ── 1. Before the body: the secret, the site, the session, the account ──
+  {
+    const junk = "not json";
+    for (const method of ["GET", "POST"] as const) {
+      const body = method === "GET" ? undefined : junk;
+      assert.deepEqual(await call(method, token(ONE), body, { "x-cc-secret": "" }), { status: 404, json: {} }, "missing secret");
+      process.env.SITES_LIVE = "";
+      assert.deepEqual(await call(method, token(ONE), body), refused("unavailable", 503), "closed site");
+      process.env.SITES_LIVE = "leads";
+      for (const [why, session] of [
+        ["none", null], ["changed", `${token(ONE)}x`], ["reception", token(RECEPTION)], ["admin", token(ADMIN)], ["old password", token(ONE, "before")], ["unknown", token(id(0xfff))],
+      ] as const) {
+        assert.deepEqual(await call(method, session, body, { "x-cc-expected-account": TWO }), refused("signed_out", 401), `${method}, session: ${why}`);
+      }
+      assert.deepEqual(await call(method, token(ONE), body, { "x-cc-expected-account": TWO }), refused("account_changed", 409), `${method}: the account before the body`);
+    }
+    for (const body of [junk, "[]", "{}", '{"agent":null,"pausing":null}', '{"agent":[],"pausing":null}', JSON.stringify({ agent: sale() })]) {
+      assert.deepEqual(await call("POST", token(ONE), body), refused("invalid_request"), body.slice(0, 40));
+    }
+    for (const pausing of [-1, 1.5, "1", true, [], {}, 1e300]) assert.deepEqual(await save(ONE, sale(), pausing), refused("invalid_request"), `pausing ${JSON.stringify(pausing)}`);
+    assert.deepEqual(await save(ONE, sale({ purpose: "x" })), refused("invalid_agent"));
+    assert.deepEqual(await save(ONE, full({ questions: [...(full().questions as object[]), {}] })), refused("question_invalid", 400, { question: 5 }));
+    for (const bad of ["a\0b", "a\ud83c"]) assert.deepEqual(await save(ONE, sale({ objective: bad })), refused("invalid_agent"));
+    assert.equal(await appAgents(ONE), 0, "nothing was saved");
+    assert.deepEqual(await read(ONE), NONE, "an agent made elsewhere is not the app's");
+    console.log("ok: 404, 503, 401, 409, then the body: nothing saved");
+  }
+
+  // ── 2. Round trips, one row, two accounts ──────────────────────────────
+  {
+    const first = agentOf(await save(ONE, full()));
+    assert.deepEqual(content(first), full());
+    assert.deepEqual(agentOf(await read(ONE)), first);
+    assert.deepEqual(await read(TWO), NONE, "another account sees none");
+
+    const second = agentOf(await save(TWO, sale({ language: "en", questions: [{ label: "Owner?", type: "text", options: [], required: false }] })));
+    assert.notEqual(second.id, first.id);
+    assert.equal((second.questions as Row[])[0].key, "q1");
+    assert.deepEqual(agentOf(await read(ONE)), first, "the first account's is as it was");
+
+    // Saved again: the same agent, replaced whole; a removed key is not given again.
+    const { questions } = full() as { questions: Row[] };
+    const again = agentOf(await save(ONE, full({ purpose: "survey", goal: null, questions: [questions[1], { ...questions[3], key: undefined }], advanced: null, greeting: null }), 3, { "x-cc-expected-account": ONE }));
+    assert.equal(again.id, first.id);
+    assert.ok(Date.parse(String(again.updatedAt)) > Date.parse(String(first.updatedAt)));
+    assert.deepEqual((again.questions as Row[]).map((x) => x.key), ["surface", "q4"]);
+    assert.deepEqual([again.purpose, again.goal, again.greeting, again.advanced], ["survey", null, null, null]);
+    assert.deepEqual(agentOf(await read(ONE)), again);
+    assert.equal(await appAgents(ONE), 1);
+
+    // The largest agent, sent as widely as JSON allows; one byte over the limit.
+    const wide = JSON.stringify({ agent: largest(), pausing: null }).replace(/[^\0-\x7f]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
+    assert.deepEqual(content(agentOf(await call("POST", token(TWO), wide))), largest());
+    assert.deepEqual(content(agentOf(await read(TWO))), largest());
+    assert.equal((await call("POST", token(TWO), wide.padEnd(MAX_AGENT_BODY_BYTES))).status, 200, "a body at the limit");
+    assert.deepEqual(await call("POST", token(TWO), wide.padEnd(MAX_AGENT_BODY_BYTES + 1)), refused("invalid_request"));
+    const odd = sale({ companyName: "עברית \u202e e\u0301 \ufffe 🌿", objective: "\u0001\u2028\\\"'; --" });
+    assert.deepEqual(content(agentOf(await save(TWO, odd))), odd);
+    assert.equal(await appAgents(TWO), 1);
+    console.log("ok: a full agent, the largest one and unusual texts read back as sent; one row per account");
+  }
+
+  // ── 3. What a call would read ──────────────────────────────────────────
+  {
+    const a = agentOf(await save(ONE, full()));
+    const c = await config(String(a.id));
+    const said = String(c.instructions);
+    assert.deepEqual(
+      { voice: c.voice, language: c.primaryLanguage, greeting: c.greetingInstructions, name: c.agentName, noise: c.noiseReductionLevel },
+      { voice: "cedar", language: "fr", greeting: "Bonjour, ici Exemple Jardins.", name: "Marc", noise: 3 },
+    );
+    for (const part of ["Tu t'appelles Marc", "Entreprise : Exemple Jardins", "Création de jardins.", "Ouvert le samedi.", "Reste bref.", "Ne dis jamais :\nUn prix."]) assert.ok(said.includes(part), part);
+    const en = await config(String(agentOf(await save(ONE, sale({ language: "en", voice: { ...VOICE, voiceId: "dana" } }))).id));
+    assert.deepEqual([en.voice, en.primaryLanguage, en.greetingInstructions, en.agentName], ["coral", "en", "", "Dana"]);
+    console.log("ok: a call reads the saved voice, name, language, greeting and texts");
+  }
+
+  // ── 4. Simultaneous saves ──────────────────────────────────────────────
+  {
+    for (let round = 0; round < 8; round++) {
+      await db.execute(sql`DELETE FROM outbound_agents WHERE user_id = ${TWO}`);
+      const all = await Promise.all([1, 2, 3, 4, 5, 6].map((n) => save(TWO, sale({ companyName: `Company ${n}`, questions: [{ label: `Q${n}`, type: "text", options: [], required: false }] }))));
+      const ids = new Set(all.map((x) => agentOf(x).id));
+      assert.equal(ids.size, 1, "every save answers the same agent");
+      assert.equal(await appAgents(TWO), 1, "and there is one");
+      const keys = all.map((x) => (agentOf(x).questions as Row[])[0].key).sort();
+      assert.deepEqual(keys, ["q1", "q2", "q3", "q4", "q5", "q6"], "each save saw the one before");
+      const now = agentOf(await read(TWO));
+      assert.ok(all.some((x) => JSON.stringify(agentOf(x)) === JSON.stringify(now)), "what is stored is one of the answers, whole");
+    }
+    console.log("ok: simultaneous first saves make one agent, one after the other");
+  }
+
+  // ── 5. Another site, a deleted account, an unreadable agent ─────────────
+  {
+    const valid = (await import("../../lib/call-centres-api/agent-input")).checkAgentInput(sale());
+    assert.ok(valid.ok);
+    assert.equal(await store.saveAgent(RECEPTION, valid.value), null, "the storage itself refuses another site's account");
+    assert.equal(await appAgents(RECEPTION), 0);
+    await db.execute(sql`DELETE FROM users WHERE id = ${GONE}`);
+    assert.equal(await store.saveAgent(GONE, valid.value), null, "deleted since the session was read");
+
+    // An agent carrying the mark, on the reception account of the same address.
+    await db.execute(sql`INSERT INTO outbound_agents (id, user_id, name, mission, created_at)
+      SELECT ${MARKED}, ${RECEPTION}, 'Marked', mission, now() - interval '9 days' FROM outbound_agents WHERE user_id = ${ONE} AND mission ->> 'app' IS NOT NULL`);
+    const marked = async () => JSON.stringify(await rows(sql`SELECT a.*, a.xmin::text AS x FROM outbound_agents a WHERE id = ${MARKED}`));
+    const before = await marked();
+    assert.notEqual(agentOf(await read(ONE)).id, MARKED);
+    assert.notEqual(agentOf(await save(ONE, full())).id, MARKED);
+    await db.execute(sql`DELETE FROM outbound_agents WHERE user_id = ${TWO}`);
+    assert.deepEqual(await read(TWO), NONE);
+    assert.equal(await marked(), before);
+    await db.execute(sql`DELETE FROM outbound_agents WHERE id = ${MARKED}`);
+
+    // Never "no agent yet", never saved over.
+    await save(TWO, sale());
+    await db.execute(sql`UPDATE outbound_agents SET mission = '{"app":"call-centres","version":2}'::jsonb WHERE user_id = ${TWO}`);
+    const quiet = console.error;
+    console.error = () => {};
+    assert.deepEqual(await read(TWO), refused("unavailable", 503));
+    assert.deepEqual(await save(TWO, sale()), refused("unavailable", 503));
+    console.error = quiet;
+    console.log("ok: another site, a deleted account and an unreadable agent: nothing read, nothing written");
+  }
+
+  // ── 6. The agents the app did not make ──────────────────────────────────
+  assert.equal(await others(), untouched);
+  console.log(`ok: ${missions.length + 1} agents made elsewhere: same rows, same missions read, same session config served`);
+  console.log("ALL CALL-CENTRES AGENT DB TESTS PASSED");
+}
+
+main().then(
+  () => process.exit(0),
+  (e) => {
+    console.error(e);
+    process.exit(1);
+  },
+);
