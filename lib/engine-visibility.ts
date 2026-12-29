@@ -107,12 +107,13 @@ export function stripEngineFromMetadata(metadata: Meta): Meta {
  * The FAIL-CLOSED net on every owner line (stored or rebuilt): a message that,
  * once masked as the screen shows it, holds a supplier word / tool name
  * (lib/supplier-words.ts) or IS a snake_case code becomes the neutral generic
- * line in the viewer's language.
+ * line in the viewer's language. Any other message leaves masked, so the
+ * answer never carries what the check did not see.
  */
 export function ownerMessage(message: unknown, text: ConsoleText = consoleTextFr): string {
   const m = typeof message === "string" ? message : "";
   const masked = maskPii(m);
-  return hasSupplierWord(masked) || isSnakeCaseCode(masked) ? text("generic") : m;
+  return hasSupplierWord(masked) || isSnakeCaseCode(masked) ? text("generic") : masked;
 }
 
 /** The events list as a tenant may see it (admins see everything). A
