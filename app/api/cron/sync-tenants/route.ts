@@ -73,17 +73,16 @@ export async function GET(req: NextRequest) {
         });
       }
     } catch (e) {
-      const msg = e instanceof Error ? e.message : "sync failed";
+      const outcome = classifyGoogleFailure(e, "sheet"); // the closed code only, never the error's text
       notSynced.failed++;
       counts.totalErrors++;
       await logEvent({
         source: "sync",
         event: "tenant_sync_failed",
-        message: `Sync ${t.id} crashed : ${msg.slice(0, 200)}`,
+        message: `Sync ${t.id} crashed : ${outcome}`,
         level: "error",
         userId: t.id,
-        // outcome (W2): classified from the status / reason code of the error, never its text.
-        metadata: { error: msg, outcome: classifyGoogleFailure(e, "sheet") },
+        metadata: { outcome },
       });
     }
 

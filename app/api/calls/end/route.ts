@@ -451,15 +451,14 @@ export async function POST(req: NextRequest) {
       });
     }
   } catch (e) {
-    const msg = e instanceof Error ? e.message : "sheets failed";
+    const outcome = classifyGoogleFailure(e, "sheet"); // the closed code only, never the error's text
     await logEvent({
       source: "sheets",
       event: "call_log_failed",
-      message: `Push Appels échoué : ${msg.slice(0, 200)}`,
+      message: `Push Appels échoué : ${outcome}`,
       level: "error",
       userId: user.id,
-      // outcome (W2): classified from the status / reason code of the error, never its text.
-      metadata: { callId: callRow.id, error: msg, outcome: classifyGoogleFailure(e, "sheet") },
+      metadata: { callId: callRow.id, outcome },
     });
   }
 

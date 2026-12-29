@@ -378,7 +378,7 @@ async function child() {
       assert.equal(b.errorCount, 1);
       const ev = detailEvents();
       assert.deepEqual(ev.map((e) => e.metadata.route), ["dashboard/sync-now"]);
-      assert.match(String(ev[0].metadata.detail), /events\.list: .*Calendar API has not been used/);
+      assert.equal(ev[0].metadata.detail, "events.list: permission_denied", "the step and its closed outcome, none of Google's text");
       return { captures: [c], forced: ev.map((e) => String(e.metadata.route)) };
     },
     // #8 HYP payment: a drizzle query error inside the try.
@@ -865,6 +865,11 @@ async function child() {
         .filter((v) => v.event === "tenant_sync_errors");
       assert.equal(stored.length, 1, `${label}: one tenant_sync_errors row (got ${stored.length})`);
       assert.equal(stored[0].metadata.outcome, outcome, `${label}: outcome classified at the source`);
+      assert.deepEqual(stored[0].metadata.errors, [`events.list: ${outcome}`], `${label}: the step and its outcome`);
+      // Every row the run wrote (the visits' one included): none of Google's text.
+      const written = JSON.stringify(fakeDb.fakeDbOps().filter((o) => o.kind === "insert" && o.table === "events").map((o) => o.values));
+      assert.ok(written.includes(`calendar_fetch_failed: ${outcome}`), `${label}: the visits' row is there, with the outcome`);
+      assert.ok(!/Requested entity|planted|GOOGLE_CLIENT_SECRET/.test(written), `${label}: no Google text stored: ${written}`);
       const rows = stored.map((v, i) => ({ id: `s${i}`, level: v.level, source: "sync", event: v.event, message: v.message, metadata: v.metadata, userId: TENANT, createdAt: new Date("2030-01-01T10:00:00Z") }));
       const answer: Answer = (op) => (op.kind === "select" && op.table === "events" ? rows.map((r) => ({ ...r })) : undefined);
       as(TENANT);

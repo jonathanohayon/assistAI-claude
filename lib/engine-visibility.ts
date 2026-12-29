@@ -59,8 +59,8 @@ export const TENANT_UNAVAILABLE_MESSAGE_FR = "L'assistant vocal a été momentan
  */
 export const CONSOLE_RAW_DETAIL_WARN_EVENTS = new Set([
   "welcome_email_failed", // res.error (the e-mail supplier's text)
-  "tenant_sync_errors", // errors[0] in the message (Google text)
-  "loyalty_sync_failed", // reason = an exception / Google text (cron sync-tenants)
+  "tenant_sync_errors", // errors[0] in the message (rows stored before: Google text)
+  "loyalty_sync_failed", // reason = our sync's own (rows stored before: Google text)
   "greeting_prerender_failed", // the worker's e.message (agent.ts:1612)
 ]);
 /** The worker's transfer event (agent.ts:1443): a failure is level warn, `Call transfer failed: ${r.error}`. */
