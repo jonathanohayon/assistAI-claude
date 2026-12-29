@@ -67,7 +67,9 @@ export async function credentialsAuthorize(
   if (!email || !password) return null;
 
   const site = await deps.site();
-  const user = await deps.findUser(email, site);
+  // The database cannot hold a NUL character, so no account has such an
+  // address: unknown, without a lookup, then the same path as any other.
+  const user = email.includes("\0") ? null : await deps.findUser(email, site);
 
   // ── The limiter, before any compare. Fail closed. ──────────────────────
   const refuse = async (why: "limited" | "unavailable") => {
