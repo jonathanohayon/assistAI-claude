@@ -87,6 +87,21 @@ for (const typed of [opening.replaceAll("\u2019", "'"), opening.replaceAll("\u20
   assert.equal(openingThenGreeting(opening, `${typed} L\u2019été\u00a0?`), `${opening} L\u2019été\u00a0?`, "nor when typed otherwise; the rest is kept as written");
 }
 assert.equal(openingThenGreeting(named("L\u2019Atelier")!, named("L'Atelier")!), named("L\u2019Atelier"), "nor in the name");
+const cafe = named("Café (Été) S.A.")!;
+for (const [typed, rest] of [
+  [cafe.toUpperCase(), " Une minute ?"], [cafe.toLowerCase(), "\nUne minute ?"],
+  [cafe.replaceAll(" ", " \t \n"), " Oui"], [`\u200b\ufeff \u200f${cafe}`, " Oui"],
+  [cafe.normalize("NFD"), " Été"], [cafe.slice(0, -1), "\nOui"], [cafe.slice(0, -1), ""], [`${cafe.slice(0, -1)} !`, " Oui"], [`${cafe.slice(0, -1)}…`, " Oui"], [`${cafe}..`, " Oui"],
+]) {
+  assert.notEqual(typed + rest, cafe);
+  assert.equal(openingThenGreeting(cafe, typed + rest), cafe + rest, JSON.stringify(typed));
+}
+assert.equal(openingThenGreeting(cafe.normalize("NFD"), `${cafe} Oui`), `${cafe.normalize("NFD")} Oui`);
+assert.equal(openingThenGreeting(named("Mock", "en")!, "hello, i'm an artificial intelligence, MOCK's voice assistant! Hi"), `${named("Mock", "en")} Hi`);
+// Another sentence, or not at the start: both are said.
+for (const other of [`Allô ? ${opening}`, `${opening.slice(0, -1)} Jardins. Oui`, `${opening.slice(0, -1)}ing. Oui`, `${opening}com, oui`, `${opening.slice(0, -1)}, oui`, "Bonjour."]) {
+  assert.equal(openingThenGreeting(opening, other), `${opening} ${other}`);
+}
 for (const d of [{ enabled: false, text: "" }, { enabled: true, text: "Je suis une IA." }]) {
   for (const greeting of ["Bonjour ! Vous avez une minute ?", "Je suis une intelligence artificielle, un robot."]) {
     assert.equal(outboundGreetingWithDisclosure(greeting, { ...d, opening }, { language: "fr", agentName: "Marc" }), `${opening} ${greeting}`);

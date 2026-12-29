@@ -26,12 +26,29 @@ export function openingSentence(accountId: string, agent: Pick<OutboundAgent, "u
   return before + name + (name.endsWith(".") && after.startsWith(".") ? after.slice(1) : after);
 }
 
-/** As typed on another keyboard: one character for one, so that lengths are kept. */
-const plain = (text: string) => text.replace(/[\u2018\u2019\u02BC]/g, "'").replace(/[\u00A0\u202F]/g, " ");
+const escaped = (text: string) => text.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&");
 
-/** The sentence, then the owner's greeting; once when the greeting already starts with it. */
+/**
+ * The sentence at the start of a text, whatever its capitals, its kind of
+ * apostrophe, its spaces, its accents (one character or two), its final mark
+ * and the invisible characters before it. It ends at its mark or at the end
+ * of a line: "Exemple" is not found in "Exemple Jardins".
+ */
+function startsWithOpening(opening: string): RegExp {
+  const words = opening.normalize("NFC").replace(/[\s.!…]+$/u, "").split(/\s+/u);
+  const typed = (c: string) => {
+    if (/['‘’ʼ]/u.test(c)) return "['‘’ʼ]";
+    const apart = c.normalize("NFD");
+    return apart === c ? escaped(c) : `(?:${c}|${apart})`;
+  };
+  const sentence = words.map((w) => [...w].map(typed).join("")).join("\\s+");
+  return new RegExp(`^[\\s\\p{Cc}\\p{Default_Ignorable_Code_Point}]*${sentence}(?:\\s*[.!…]+(?=\\s|$)|(?=[^\\S\\n]*(?:\\n|$)))`, "iu");
+}
+
+/** The sentence, then the owner's greeting; once when the greeting starts with it (above). Said after another word, it is said twice. */
 export function openingThenGreeting(opening: string, greeting: string): string {
-  if (plain(greeting).startsWith(plain(opening))) return opening + greeting.slice(opening.length);
+  const own = startsWithOpening(opening).exec(greeting);
+  if (own) return opening + greeting.slice(own[0].length);
   return greeting ? `${opening} ${greeting}` : opening;
 }
 
