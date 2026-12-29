@@ -1783,6 +1783,7 @@
     "errEmailMismatch": "המייל שהוזן אינו תואם.",
     "errNetwork": "שגיאת רשת",
     "errStatus": "שגיאה {status}",
+    "errDeletionUndone": "המחיקה לא הושלמה. שום דבר לא נמחק. נסו שוב.",
     "deletingButton": "מוחק…",
     "confirmDeleteButton": "אישור מחיקה",
     "cancelButton": "ביטול",
