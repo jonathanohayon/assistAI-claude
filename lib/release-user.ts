@@ -3,7 +3,6 @@ import { eq } from "drizzle-orm";
 import { scrubAccountEvents } from "@/lib/events/scrub-account";
 import { releaseAccountClaims } from "@/lib/connectors/number-claims";
 import { db } from "@/lib/db";
-import { retryOnLockConflict } from "@/lib/db/retry-lock-conflict";
 import { paymentOrders, phoneNumbers, users } from "@/lib/db/schema";
 import { logEvent } from "@/lib/logger";
 import { recordTrialHistory } from "@/lib/trial-history";
@@ -141,14 +140,10 @@ export async function fullyDeleteUser(userId: string): Promise<{
   // status, transaction id, plan / period and dates. Their one personal
   // column, raw_response (the provider's payload: card digits, payer name),
   // is nulled here first, in the same transaction.
-  // Run again when Postgres stops it for a lock conflict with another
-  // transaction (lib/db/retry-lock-conflict.ts): this step only, never 0 or 1.
-  await retryOnLockConflict(() =>
-    db.transaction(async (tx) => {
-      await scrubAccountEvents(tx, userId);
-      await tx.update(paymentOrders).set({ rawResponse: null }).where(eq(paymentOrders.userId, userId));
-      await tx.delete(users).where(eq(users.id, userId));
-    }),
-  );
+  await db.transaction(async (tx) => {
+    await scrubAccountEvents(tx, userId);
+    await tx.update(paymentOrders).set({ rawResponse: null }).where(eq(paymentOrders.userId, userId));
+    await tx.delete(users).where(eq(users.id, userId));
+  });
   return { release, email: target.email };
 }
