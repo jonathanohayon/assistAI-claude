@@ -290,9 +290,6 @@ async function main() {
     [{ status: 409, body: { error: "product_unavailable" } }, "closed"],
     [{ status: 400, body: { error: "product_orders_disabled" } }, "closed"],
     [{ status: 401, body: { error: "unauthorized" } }, "signed_out"],
-    [{ status: 429, body: { error: "too_many_payment_attempts" } }, "too_many"],
-    [{ status: 429, body: { error: "too_many_payment_attempts", limit: "day" } }, "too_many_today"],
-    [{ status: 429, body: { error: "rate_limited" } }, "general"],
     [{ status: 409, body: { error: "wrong_site" } }, "general"],
     // What a page opened before this change gets (it sends no `expected`), and a quote that can't be read.
     [{ status: 400, body: { error: "expected_required" } }, "general"],

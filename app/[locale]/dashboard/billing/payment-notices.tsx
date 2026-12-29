@@ -4,7 +4,6 @@ import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 
 import type { PaymentHold } from "@/lib/payment-return-state";
-import type { PaymentStartError } from "@/lib/payment-start-error";
 
 const BOX = "rounded-xl border border-[var(--color-border)] bg-white px-4 py-3 text-sm text-[var(--color-foreground)]";
 
@@ -54,27 +53,5 @@ export function RecentOrderNotice() {
     <p role="status" data-recent-order="" className={BOX}>
       {t("recentOrder")}
     </p>
-  );
-}
-
-const TOO_MANY = {
-  too_many: ["paymentTooMany", "paymentTooManyNoContact"],
-  too_many_today: ["paymentTooManyToday", "paymentTooManyTodayNoContact"],
-} as const;
-
-/** The payment page could not open (lib/payment-start-error.ts). « Write to us » only with the link that does it. */
-export function PaymentStartErrorLine({ error, supportUrl, className }: { error: PaymentStartError; supportUrl: string | null; className: string }) {
-  const t = useTranslations("DashboardBilling");
-  const tSupport = useTranslations("Support");
-  const contact = error === "failed" ? null : supportUrl;
-  return (
-    <div role="alert" data-payment-start-error={error} className={className}>
-      <p className="text-red-600">{t(error === "failed" ? "paymentFailed" : TOO_MANY[error][contact ? 0 : 1])}</p>
-      {contact && (
-        <a href={contact} target="_blank" rel="noopener noreferrer" className="mt-1 inline-flex min-h-11 items-center font-medium text-[var(--color-foreground)] underline underline-offset-4">
-          {tSupport("waLabel")}
-        </a>
-      )}
-    </div>
   );
 }

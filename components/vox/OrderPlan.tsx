@@ -13,9 +13,6 @@ import { createOrderFlow, type VoxOrderState } from "./order-flow";
 import { Panel, PanelRow } from "./Panel";
 import { formatPaymentAmount } from "./payment-amount";
 
-/** The refusals followed by the contact link (when there is one): the link itself says « write to us ». */
-const WITH_CONTACT: readonly string[] = ["general", "overage_currency", "too_many", "too_many_today"];
-
 export function OrderPlan({ locale, renew, oneOff, contact }: { locale: VoxLocale; renew: boolean; /** Nothing renews by itself (lib/billing/auto-renew.ts). */ oneOff: boolean; contact: { href: string; label: string } | null }) {
   const t = useTranslations("Vox.account.billing.order");
   const [state, setState] = useState<VoxOrderState | null>(null);
@@ -41,7 +38,7 @@ export function OrderPlan({ locale, renew, oneOff, contact }: { locale: VoxLocal
         {error ? (
           <p className="vx-note vx-billing__order-error" data-order-error={error.kind}>
             {error.kind === "overage_currency" ? t("error.overage_currency", { amount: money(error.amount, error.currency) }) : t(`error.${error.kind}`)}
-            {contact && WITH_CONTACT.includes(error.kind) ? (
+            {contact && (error.kind === "general" || error.kind === "overage_currency") ? (
               <>
                 {" "}
                 <a className="vx-lnk" href={contact.href} target="_blank" rel="noopener noreferrer">
