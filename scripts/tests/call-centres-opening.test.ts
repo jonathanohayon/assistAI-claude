@@ -67,7 +67,7 @@ const REFUSED = [
   "", "  \n", "\u00a0\u202f", "\u200b\u200d\ufeff", "\u2060 \u00ad", "\u3164", "\u2800", "\ufe0f", "\u0001", "\ue000",
   "A\nB", "A\r\nB", "A\rB", "A\u0085B", "A\u2028B", "A\u2029B", "A\tB", "A\u0001B", "A\u007fB",
   "« A »", "A « B", "A » B", 'A "B"', 'A """ B', "\u201cA\u201d", "A \u201c B", "A \u201d B",
-  "{{name}}", "A {{ B", "Exemple {{company", // the start of a variable of a greeting (not in the table shared with the app yet)
+  "{{name}}", "A {{ B", "Exemple {{company", // the start of a variable of a greeting
 ];
 for (const name of [...REFUSED, undefined, null, 12]) {
   assert.equal(named(name), null, `called: ${JSON.stringify(name)}`);

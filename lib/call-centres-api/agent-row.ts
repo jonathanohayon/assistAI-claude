@@ -34,7 +34,7 @@ export type Agent = AgentInput & { id: string; updatedAt: string; questions: Age
 
 type Written = Pick<AgentInput, "companyName" | "offer" | "goal" | "purpose" | "objective" | "successRule" | "neverSay" | "advanced"> & {
   questions: AgentQuestion[];
-  /** The owner's own greeting; absent on an agent saved before the fixed sentence, whose column holds it alone. */
+  /** The owner's own greeting. Absent: the greeting column is read in its place. */
   greeting?: string | null;
 };
 export type AppMission = Written & { version: typeof VERSION; app: typeof APP_MARK };
