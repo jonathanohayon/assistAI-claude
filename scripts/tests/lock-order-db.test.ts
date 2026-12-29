@@ -15,7 +15,8 @@
 //      error: 1 try;
 //   5. a payment confirmed, then the deletion, and the deletion, then the
 //      payment (a plan order and a products order): both finish, no lock
-//      conflict, the account gone, the order kept as paid.
+//      conflict, the account gone, the order kept with the accounting fields
+//      of the provider's answer at most; the same for a payment refused.
 //   6. a campaign result while an ordinary edit of the account and of the
 //      campaign is not committed yet: it doesn't wait for it.
 // Without the account's and the campaign's locks first in campaign-result, 1
@@ -250,8 +251,10 @@ async function main() {
   console.log("ok: 4. a lock conflict: 4 tries, then the error; another error: 1 try");
 
   // ── 5. A payment and the deletion, in both orders ─────────────────────
+  const PERSONAL = { ClientName: "Mock", ClientLName: "Payer", L4digit: "0000", Token: "mock-token", UserId: "000000000", email: "payer@example.test" };
   let k = 10;
-  for (const kind of ["plan", "products"] as const) {
+  // "refused": the confirmed amount is not the order's: it is closed as failed.
+  for (const kind of ["plan", "products", "refused"] as const) {
     for (const first of ["payment", "deletion"] as const) {
       const name = `${kind} order, the ${first} first`;
       const uid = await account(++k);
@@ -259,12 +262,12 @@ async function main() {
       const lines = kind === "products" ? JSON.stringify([{ kind: "base", product: "reception", period: "monthly", amount: 89 }]) : null;
       await db.execute(sql`INSERT INTO payment_orders (id, user_id, plan_key, period, currency, coin, expected_amount, status, expires_at, products)
         VALUES (${order}, ${uid}, 'global', 'monthly', 'EUR', '3', 89, 'pending', now() + interval '1 day', ${lines}::jsonb)`);
-      mock.verifyAnswers[order] = { CCode: "0", Id: `mock-txn-${k}`, Order: order, Amount: "89", Coin: "3" };
+      mock.verifyAnswers[order] = { CCode: "0", Id: `mock-txn-${k}`, Order: order, Amount: kind === "refused" ? "88" : "89", Coin: "3", ...PERSONAL };
       const pay = () => callback.GET(new NextRequest(`http://localhost/api/dashboard/hyp/callback?locale=fr&${mock.hypReturn(order)}`));
       const before = await deadlocks();
       const [p, d] =
         first === "payment"
-          ? await withTrigger("AFTER UPDATE", "users", "mock_wait()", async () => {
+          ? await withTrigger("AFTER UPDATE", kind === "refused" ? "payment_orders" : "users", "mock_wait()", async () => {
               const a = settle(pay());
               await waiting();
               return Promise.all([a, settle(del(uid))]);
@@ -279,12 +282,17 @@ async function main() {
       assert.equal(d.v!.status, 200, name);
       assert.equal(p.e, undefined, `${name}: the payment: ${p.e}`);
       assert.equal(await userThere(uid), 0, name);
-      const [o] = await rows<{ status: string; user_id: string | null; hyp_transaction_id: string | null }>(
-        sql`SELECT status, user_id, hyp_transaction_id FROM payment_orders WHERE id = ${order}`,
+      const [o] = await rows<{ status: string; user_id: string | null; hyp_transaction_id: string | null; raw_response: unknown }>(
+        sql`SELECT status, user_id, hyp_transaction_id, raw_response FROM payment_orders WHERE id = ${order}`,
       );
-      assert.deepEqual([o!.status, o!.user_id, o!.hyp_transaction_id], ["paid", null, `mock-txn-${k}`], name);
+      assert.deepEqual([o!.status, o!.user_id, o!.hyp_transaction_id], kind === "refused" ? ["failed", null, null] : ["paid", null, `mock-txn-${k}`], name);
+      assert.deepEqual(
+        o!.raw_response,
+        first === "payment" ? null : { CCode: "0", Id: `mock-txn-${k}`, Amount: kind === "refused" ? "88" : "89", Coin: "3" },
+        `${name}: the accounting fields at most`,
+      );
       assert.equal((await deadlocks()) - before, 0, `${name}: no lock conflict`);
-      console.log(`ok: 5. ${name}: both finish, no lock conflict, the order kept as paid`);
+      console.log(`ok: 5. ${name}: both finish, no lock conflict, the order kept`);
     }
   }
 

@@ -33,7 +33,7 @@ import { extractCardFromVerify } from "@/lib/hyp";
 import { logEvent } from "@/lib/logger";
 import { accountSite } from "@/lib/site-url";
 import { billedOverageKeys, overageKey, parseOrderLines, selectionOf, type OrderLine } from "@/lib/order-lines";
-import { alertSecondPayment, markOrderFailed } from "@/lib/payment-return";
+import { alertSecondPayment, answerToKeep, markOrderFailed } from "@/lib/payment-return";
 
 export type ActivationOrder = {
   id: string;
@@ -149,7 +149,7 @@ export async function activateProductsOrder(opts: {
 
       await tx
         .update(paymentOrders)
-        .set({ status: "paid", paidAt: now, hypTransactionId: txnId, rawResponse: raw, products: paidLines })
+        .set({ status: "paid", paidAt: now, hypTransactionId: txnId, rawResponse: answerToKeep(raw), products: paidLines })
         .where(eq(paymentOrders.id, order.id));
       return { kind: "paid" };
     });
