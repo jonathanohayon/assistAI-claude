@@ -144,6 +144,57 @@ async function main() {
   assert.equal(sessions.length, 1);
   console.log("success: the right code → a setup for its own unverified account only (no verification, no session); an already verified account → invalid_code");
 
+  // ── Every refusal takes the same steps: as many writes, one compare ──────
+  {
+    await resetLimits();
+    const { verifyEmailCode } = await import("../../lib/verify-code");
+    const code = "424242";
+    const { default: bcrypt } = await import("bcryptjs");
+    const hash = await bcrypt.hash(code, 10);
+    // Each writing transaction takes one transaction id.
+    const xid = async () => Number((await rows(sql`SELECT pg_current_xact_id()::text AS x`))[0].x);
+    const states: Array<[string, { attempts: number; ttl: number; verified?: boolean } | null]> = [
+      ["no account", null],
+      ["verified account", { attempts: 0, ttl: 15, verified: true }],
+      ["a code waiting", { attempts: 0, ttl: 15 }],
+      ["last try", { attempts: MAX_ATTEMPTS - 1, ttl: 15 }],
+      ["no try left", { attempts: MAX_ATTEMPTS, ttl: 15 }],
+      ["expired", { attempts: 0, ttl: -1 }],
+    ];
+    const steps: Record<string, [number, number]> = {};
+    for (const [i, [label, st]] of states.entries()) {
+      const email = `steps-${i}@example.com`;
+      if (st) {
+        await db.execute(sql`INSERT INTO users (email, password_hash, email_verified) VALUES (${email}, '', ${st.verified ?? false})`);
+        await db.execute(sql`INSERT INTO email_verifications (user_id, code_hash, expires_at, attempts)
+          SELECT id, ${hash}, now() + make_interval(mins => ${st.ttl}), ${st.attempts} FROM users WHERE email = ${email}`);
+      }
+      const later: (() => Promise<void>)[] = [];
+      const d = {
+        ...deps,
+        defer: (t: () => Promise<void>) => later.push(t) > 0,
+        verifyCode: (id: string | null, c: string) => verifyEmailCode(id, c, async (t) => void later.push(t)),
+      };
+      compares = 0;
+      const before = await xid();
+      const r = await handleVerifyCode({ body: { email, code: "111111" }, headers: new Headers({ "x-real-ip": `192.0.2.${40 + i}` }) }, d);
+      steps[label] = [(await xid()) - before - 1, compares];
+      assert.equal(bytes(r), invalid, label);
+      for (const t of later) await t();
+      if (!st) continue;
+      const [row] = await rows(sql`SELECT attempts, consumed_at IS NOT NULL AS used FROM email_verifications
+        WHERE user_id = (SELECT id FROM users WHERE email = ${email})`);
+      assert.deepEqual(
+        [Number(row.attempts), row.used],
+        { "verified account": [0, false], "a code waiting": [1, false], "last try": [MAX_ATTEMPTS, true], "no try left": [MAX_ATTEMPTS, true], expired: [0, true] }[label],
+        `${label}: the code after it`,
+      );
+    }
+    // Three limits, then the check.
+    for (const [label, s] of Object.entries(steps)) assert.deepEqual(s, [4, 1], `${label}: ${JSON.stringify(steps)}`);
+    console.log("every refusal: the same number of writes, one compare");
+  }
+
   // ── 5 wrong tries VOID the code ───────────────────────────────────────────
   await resetLimits();
   const voidCode = codes.get("void@example.com")!;
