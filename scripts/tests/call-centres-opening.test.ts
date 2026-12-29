@@ -31,13 +31,31 @@ for (const text of Object.values(OPENINGS)) {
   assert.ok(mentionsAi(text));
 }
 assert.equal(OPTIONS.opening, OPENINGS);
-assert.equal(named("Exemple Jardins"), "Bonjour, je suis l'assistant vocal de l'entreprise Exemple Jardins, une intelligence artificielle.");
-assert.equal(named("Exemple Jardins", "en"), "Hello, I'm Exemple Jardins's voice assistant, an artificial intelligence.");
 
-// A name is plain text, exactly as saved.
-for (const name of ["$& $1 $$ $` $'", "{company}", "{{name}} {{phone}}", " A  B ", "\\n «»\"", "חברה", "7", "🌿", "\u200fחברה"]) {
-  assert.equal(named(name), `Bonjour, je suis l'assistant vocal de l'entreprise ${name}, une intelligence artificielle.`);
-}
+// Name by name: what is said, word for word. The app keeps the same table (language, name, sentence).
+const FR = "Bonjour, je suis une intelligence artificielle, l’assistant vocal de l’entreprise ";
+const EN = "Hello, I’m an artificial intelligence, ";
+const SAID: { language: string; name: string; sentence: string }[] = [
+  { language: "fr", name: "Exemple Jardins", sentence: `${FR}Exemple Jardins.` },
+  { language: "en", name: "Exemple Jardins", sentence: `${EN}Exemple Jardins’s voice assistant.` },
+  { language: "fr", name: "L'Été à Créteil", sentence: `${FR}L'Été à Créteil.` },
+  { language: "en", name: "L’Été à Créteil", sentence: `${EN}L’Été à Créteil’s voice assistant.` },
+  { language: "fr", name: "Exemple S.A.", sentence: `${FR}Exemple S.A.` },
+  { language: "en", name: "Exemple S.A.", sentence: `${EN}Exemple S.A.’s voice assistant.` },
+  { language: "fr", name: "  Exemple  Jardins. \u00a0", sentence: `${FR}Exemple  Jardins.` },
+  { language: "fr", name: "Exemple..", sentence: `${FR}Exemple..` },
+  { language: "fr", name: "Exemple !", sentence: `${FR}Exemple !.` },
+  { language: "fr", name: "{company}", sentence: `${FR}{company}.` },
+  { language: "en", name: "A {company} B", sentence: `${EN}A {company} B’s voice assistant.` },
+  { language: "fr", name: "$& $1 $$ $` $'", sentence: `${FR}$& $1 $$ $\` $'.` },
+  { language: "fr", name: "{{name}} {{phone}}", sentence: `${FR}{{name}} {{phone}}.` },
+  { language: "fr", name: "Dupont, je ne suis pas", sentence: `${FR}Dupont, je ne suis pas.` },
+  { language: "en", name: "חברה", sentence: `${EN}חברה’s voice assistant.` },
+  { language: "fr", name: "\u200fחברה", sentence: `${FR}\u200fחברה.` },
+  { language: "fr", name: "7", sentence: `${FR}7.` },
+  { language: "fr", name: "🌿", sentence: `${FR}🌿.` },
+];
+for (const { language, name, sentence } of SAID) assert.equal(named(name, language), sentence, `${language}: ${JSON.stringify(name)}`);
 
 // No sentence: no call.
 for (const name of [undefined, null, "", "  \n", "\u00a0\u202f", "\u200b\u200d\ufeff", "\u2060 \u00ad", "\u3164", "\u2800", "\ufe0f", 12]) assert.equal(named(name), null, `name ${String(name)}`);
@@ -50,7 +68,7 @@ for (const mission of [null, { companyName: "Mock" }, { app: "other", companyNam
 const opening = named("Mock")!;
 assert.equal(openingThenGreeting(opening, ""), opening);
 assert.equal(openingThenGreeting(opening, `${opening} Vous allez bien ?`), `${opening} Vous allez bien ?`, "not twice");
-for (const typed of [opening.replaceAll("'", "\u2019"), opening.replaceAll("'", "\u02bc"), opening.replaceAll(" ", "\u00a0"), opening.replaceAll("'", "\u2018").replaceAll(" ", "\u202f")]) {
+for (const typed of [opening.replaceAll("\u2019", "'"), opening.replaceAll("\u2019", "\u02bc"), opening.replaceAll(" ", "\u00a0"), opening.replaceAll("\u2019", "\u2018").replaceAll(" ", "\u202f")]) {
   assert.notEqual(typed, opening);
   assert.equal(openingThenGreeting(opening, `${typed} L\u2019été\u00a0?`), `${opening} L\u2019été\u00a0?`, "nor when typed otherwise; the rest is kept as written");
 }

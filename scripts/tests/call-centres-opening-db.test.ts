@@ -101,8 +101,8 @@ async function main() {
 
   // ── 1. The words, in the four cases, on every path ─────────────────────
   const uid = await account("leads");
-  const FR = "Bonjour, je suis l'assistant vocal de l'entreprise Exemple Jardins, une intelligence artificielle.";
-  const EN = "Hello, I'm Exemple Jardins's voice assistant, an artificial intelligence.";
+  const FR = "Bonjour, je suis une intelligence artificielle, l’assistant vocal de l’entreprise Exemple Jardins.";
+  const EN = "Hello, I’m an artificial intelligence, Exemple Jardins’s voice assistant.";
   const says = async (agentId: string, heard: (name: string) => string, opening: string) => {
     for (const [path, { status, json }] of Object.entries(await prepared(uid, agentId))) {
       assert.equal(status, 200, path);
@@ -131,7 +131,7 @@ async function main() {
   const [row] = (await db.execute(sql`SELECT row_to_json(a)::text AS stored FROM outbound_agents a WHERE id = ${agentId}`)) as unknown as { stored: string }[];
   assert.ok(!row.stored.includes("assistant vocal"), "never saved on the agent");
   for (const companyName of ["$& $1", "{company}", "{{name}}"]) {
-    const odd = `Bonjour, je suis l'assistant vocal de l'entreprise ${companyName}, une intelligence artificielle.`;
+    const odd = `Bonjour, je suis une intelligence artificielle, l’assistant vocal de l’entreprise ${companyName}.`;
     await says(await appAgent(uid, { companyName }), () => odd, odd);
   }
   console.log("ok: no disclosure setting, greeting or instruction changes it; a name is plain text");

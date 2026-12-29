@@ -192,11 +192,11 @@ async function main() {
     const said = String(c.instructions);
     assert.deepEqual(
       { voice: c.voice, language: c.primaryLanguage, greeting: c.greetingInstructions, name: c.agentName, noise: c.noiseReductionLevel },
-      { voice: "cedar", language: "fr", greeting: "Bonjour, je suis l'assistant vocal de l'entreprise Exemple Jardins, une intelligence artificielle. Bonjour, ici Exemple Jardins.", name: "Marc", noise: 3 },
+      { voice: "cedar", language: "fr", greeting: "Bonjour, je suis une intelligence artificielle, l’assistant vocal de l’entreprise Exemple Jardins. Bonjour, ici Exemple Jardins.", name: "Marc", noise: 3 },
     );
     for (const part of ["Ton prénom est Marc", "Entreprise : Exemple Jardins", "Création de jardins.", "Ouvert le samedi.", "Reste bref.", "Ne dis jamais :\nUn prix."]) assert.ok(said.includes(part), part);
     const en = await config(String(agentOf(await save(ONE, sale({ language: "en", voice: { ...VOICE, voiceId: "dana" } }))).id));
-    assert.deepEqual([en.voice, en.primaryLanguage, en.greetingInstructions, en.agentName], ["coral", "en", "Hello, I'm Exemple Jardins's voice assistant, an artificial intelligence.", "Dana"]);
+    assert.deepEqual([en.voice, en.primaryLanguage, en.greetingInstructions, en.agentName], ["coral", "en", "Hello, I’m an artificial intelligence, Exemple Jardins’s voice assistant.", "Dana"]);
 
     // The longest texts reach a test and a campaign's call whole, with what the core adds around them.
     const text = (name: string, n: number) => Array.from({ length: n / 10 }, (_, i) => `${name}${String(i).padStart(9, "0")}`).join("");

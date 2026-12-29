@@ -10,8 +10,8 @@ const COMPANY_SLOT = "{company}";
 
 /** THE words, provisional. Each holds the slot exactly once. */
 export const OPENINGS: Record<Language, string> = {
-  fr: "Bonjour, je suis l'assistant vocal de l'entreprise {company}, une intelligence artificielle.",
-  en: "Hello, I'm {company}'s voice assistant, an artificial intelligence.",
+  fr: "Bonjour, je suis une intelligence artificielle, l’assistant vocal de l’entreprise {company}.",
+  en: "Hello, I’m an artificial intelligence, {company}’s voice assistant.",
 };
 
 /** One character that shows: not a space, a format mark or a blank letter. */
@@ -24,7 +24,9 @@ export function openingSentence(accountId: string, agent: Pick<OutboundAgent, "u
   if (typeof companyName !== "string" || !VISIBLE.test(companyName) || !Object.hasOwn(OPENINGS, agent.language)) return null;
   // Not String.replace, which would read "$&" in a name.
   const [before, after] = OPENINGS[agent.language as Language].split(COMPANY_SLOT);
-  return before + companyName + after;
+  const name = companyName.trim();
+  // One period when the name ends with its own ("S.A.").
+  return before + name + (name.endsWith(".") && after.startsWith(".") ? after.slice(1) : after);
 }
 
 /** As typed on another keyboard: one character for one, so that lengths are kept. */

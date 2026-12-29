@@ -33,8 +33,8 @@ import { sale, VOICE } from "./lib/call-centres-agent-samples";
     },
     outcomes: ["pending", "calling", "reached", "qualified", "refused", "no_answer", "failed"],
     opening: {
-      fr: "Bonjour, je suis l'assistant vocal de l'entreprise {company}, une intelligence artificielle.",
-      en: "Hello, I'm {company}'s voice assistant, an artificial intelligence.",
+      fr: "Bonjour, je suis une intelligence artificielle, l’assistant vocal de l’entreprise {company}.",
+      en: "Hello, I’m an artificial intelligence, {company}’s voice assistant.",
     },
   });
   assert.equal(normalizeRetryRules({ maxAttempts: MAX_TRIES }).maxAttempts, MAX_TRIES, "a campaign can hold the app's maximum");
