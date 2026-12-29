@@ -19,8 +19,8 @@ import { NextResponse } from "next/server";
 import { siteEmailSender } from "../../lib/email-sender";
 import { calendarAvailableForSite, handleGoogleOAuthStart, type GoogleStartDeps } from "../../lib/google-oauth-start";
 import { publicAppOrigin } from "../../lib/renewal-reminder";
-import { brandValues, senderForSite, siteBrand, siteEmailDeps, SITE_BRANDS } from "../../lib/site-email";
-import { accountSite, RECEPTION_PUBLIC_ORIGIN, siteAppUrl, siteBaseUrl } from "../../lib/site-url";
+import { alertSignupSenderMissing, brandValues, senderForSite, siteBrand, siteEmailDeps, SITE_BRANDS } from "../../lib/site-email";
+import { accountSite, RECEPTION_PUBLIC_ORIGIN, siteAppUrl, siteBaseUrl, siteHost } from "../../lib/site-url";
 import type { Site } from "../../lib/sites";
 import { usageBillingUrl } from "../../lib/usage-warnings";
 
@@ -46,6 +46,12 @@ async function main() {
   assert.equal(accountSite("vox"), "vox");
   assert.equal(accountSite("leads"), "leads");
   for (const raw of ["reception", null, undefined, "", "VOX", "admin"]) assert.equal(accountSite(raw), "reception", `${raw} → reception`);
+  {
+    const env = { SITE_HOSTS: "reception=app.example.com,www.app.example.com;leads=leads.example.com" };
+    assert.deepEqual([siteHost("reception", env), siteHost("leads", env), siteHost("vox", env)], ["app.example.com", "leads.example.com", null]);
+    assert.equal(siteHost("leads", {}), null, "no configured address: none, never reception's");
+    assert.equal(siteHost("leads", { SITE_HOSTS: "reception=app.example.com;leads=1.2.3.4.5" }), "1.2.3.4.5", "a name the URL parser refuses: as configured, never an error");
+  }
   console.log("ok: siteBaseUrl / siteAppUrl / accountSite");
 
   // ── Builders ───────────────────────────────────────────────────────────
@@ -72,7 +78,7 @@ async function main() {
   assert.equal(siteEmailSender("leads", { EMAIL_FROM_VOX: "Vox <v@example.com>" }), null, "leads never reads vox's");
   assert.equal(siteEmailSender("leads", { EMAIL_FROM_LEADS: "Leads <l@example.com>" }), "Leads <l@example.com>");
 
-  const alerts: { key: string; dedupMs: number; body: string }[] = [];
+  const alerts: { key: string; subject: string; dedupMs: number; body: string }[] = [];
   const logs: string[] = [];
   siteEmailDeps.alert = async (a) => alerts.push(a);
   siteEmailDeps.log = (l) => logs.push(l);
@@ -103,14 +109,22 @@ async function main() {
     ],
   );
   assert.ok(alerts[0].body.includes("EMAIL_FROM_VOX") && alerts[1].body.includes("EMAIL_FROM_LEADS"));
+  // An admin alert names its site whatever the customers read: no two alike.
+  for (const site of ["vox", "leads"] as const) await alertSignupSenderMissing(site, "sign-up");
+  assert.deepEqual(alerts.map((a) => a.subject), [
+    "Vox Tamara e-mails refused: no sender configured",
+    "Leads Tamara e-mails refused: no sender configured",
+    "Vox Tamara sign-ups refused: no sender configured",
+    "Leads Tamara sign-ups refused: no sender configured",
+  ]);
   console.log("ok: senders per site; unset = refused + one alert key per site, never reception's sender");
 
   // ── Brand ──────────────────────────────────────────────────────────────
-  assert.deepEqual(SITE_BRANDS, { reception: "Tamara", vox: "Vox Tamara", leads: "Leads Tamara" });
+  assert.deepEqual(SITE_BRANDS, { reception: "Tamara", vox: "Vox Tamara", leads: "Tamara" });
   assert.equal(siteBrand("vox"), "Vox Tamara");
   assert.deepEqual(brandValues("reception"), { brand: "Tamara" });
   assert.deepEqual(brandValues("vox"), { brand: "Vox Tamara" });
-  assert.deepEqual(brandValues("leads"), { brand: "Leads Tamara" });
+  assert.deepEqual(brandValues("leads"), { brand: "Tamara" });
   // The brand is an explicit {brand} placeholder in messages/*.json, never a
   // text replace (the persona's name "Tamara" must never change).
   const siteEmailSrc = readFileSync(new URL("../../lib/site-email.ts", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "");

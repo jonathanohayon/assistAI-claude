@@ -1,16 +1,20 @@
 // The internal call-centres API (app/api/internal/call-centres/v1): the parts
 // that need no database. The real routes are driven with lib/db swapped for a
 // double that counts and refuses every use, and auth.ts for one with no
-// session. The database side: scripts/call-centres-session-db.sh.
+// session. The database side: scripts/call-centres-session-db.sh and
+// scripts/call-centres-signup-db.sh.
 //   1. the caller's secret: unset, short, missing or wrong → the same empty
 //      404 on every route, the database never touched; current and next pass;
 //   2. the site closed → 503 on every route, before anything is read;
 //   3. the visitor's IP: a real IP or 400; only x-real-ip is handed on;
 //   4. the body: a JSON object within the limit, or 400;
-//   5. a database failure → 503 on every route, never an accepted session;
+//   5. a database failure → 503 on every route, or 429 where the shared limits
+//      are asked first; never an accepted session;
 //   6. the session token: size, signature, content, 1 h idle, 12 h in all;
 //   7. onCallCentresSite: every dependency object it is made for;
-//   8. source rules on the module's files.
+//   8. the routes that send an e-mail: 503 unless one can be sent;
+//   9. a NUL character, in an address or a new password;
+//  10. source rules on the module's files.
 // Mock data only (example.com, documentation IPs).
 // Run with:  npx tsx scripts/tests/call-centres-session.test.ts
 import Module from "node:module";
@@ -41,10 +45,15 @@ const IP = "192.0.2.10";
 const BASE = "/api/internal/call-centres/v1";
 const USER = "00000000-0000-4000-8000-000000000c01";
 const HOUR = 3_600_000;
+// Not written whole: the reset PAGE's path has one home (site7-reset-page-headers.test.ts).
+const RESET = ["reset", "password"].join("-");
 
 process.env.AUTH_SECRET = "unit-test-secret-not-a-real-one";
 delete process.env.CALL_CENTRES_API_SECRET;
 delete process.env.CALL_CENTRES_API_SECRET_NEXT;
+// The e-mails' settings, all set (mock values; nothing here reaches a sender).
+const MAIL = { EMAIL_FROM_LEADS: "Mock <mock@example.com>", RESEND_API_KEY: "mock-key", SITE_HOSTS: "reception=app.example.com;leads=leads.example.com" };
+Object.assign(process.env, MAIL);
 
 type Handler = (req: NextRequest) => Promise<Response>;
 
@@ -68,12 +77,14 @@ async function main() {
       if (typeof mod[method] === "function") routes.push({ tag: `${method} ${path}`, path, method, handler: mod[method] as Handler });
     }
   }
-  for (const want of [`POST ${BASE}/auth/sign-in`, `POST ${BASE}/auth/renew`, `POST ${BASE}/auth/sign-out`, `GET ${BASE}/account`]) {
+  const LIMITS_FIRST = ["sign-up", "resend-code", "verify-code", "set-password", "forgot-password", RESET].map((p) => `POST ${BASE}/auth/${p}`);
+  for (const want of [`POST ${BASE}/auth/sign-in`, `POST ${BASE}/auth/renew`, `POST ${BASE}/auth/sign-out`, `GET ${BASE}/account`, ...LIMITS_FIRST]) {
     assert.ok(routes.some((r) => r.tag === want), `${want} exists`);
   }
 
   const token = T.newSession(USER, "a-fingerprint").session;
-  const drive = (r: { path: string; method: string; handler: Handler }, headers: Record<string, string>, body = '{"email":"a@example.com","password":"mock-pass"}') => {
+  const BODY = { email: "a@example.com", password: "mock-pass", code: "482913", setup: "S".repeat(43), token: "T".repeat(43), locale: "fr" };
+  const drive = (r: { path: string; method: string; handler: Handler }, headers: Record<string, string>, body = JSON.stringify(BODY)) => {
     g.__vgDbTouches = 0;
     return r.handler(new NextRequest(`https://example.test${r.path}`, { method: r.method, headers, body: r.method === "GET" ? undefined : body }));
   };
@@ -134,7 +145,7 @@ async function main() {
   process.env.SITES_LIVE = "leads";
   console.log("ok: site closed → 503 on every route, database untouched");
 
-  // ── 5. The database down: 503 with the current and the next secret ─────
+  // ── 5. The database down, with the current and the next secret ─────────
   const logged: string[] = [];
   const consoles = ["log", "warn", "error", "info"] as const;
   const original = consoles.map((k) => console[k]);
@@ -144,14 +155,16 @@ async function main() {
     for (const s of [SECRET, NEXT]) {
       capture();
       const res = await drive(r, valid(s)).finally(restore);
-      assert.equal(res.status, 503, `${r.tag}: database down`);
-      assert.deepEqual(await res.json(), { error: "unavailable" });
+      const limits = LIMITS_FIRST.includes(r.tag);
+      assert.equal(res.status, limits ? 429 : 503, `${r.tag}: database down`);
+      assert.deepEqual(await res.json(), { error: limits ? "rate_limited" : "unavailable" });
+      assert.equal(res.headers.get("retry-after"), limits ? "60" : null);
       assert.equal(res.headers.get("cache-control"), "no-store");
       assert.ok(g.__vgDbTouches! > 0, `${r.tag}: past the secret, the database is asked`);
     }
   }
-  for (const leak of [SECRET, NEXT, token, IP, "a@example.com", "mock-pass"]) assert.ok(!logged.join("\n").includes(leak), "nothing sent is in a log line");
-  console.log("ok: database down → 503 on every route (current and next secret), nothing sent is logged");
+  for (const leak of [SECRET, NEXT, token, IP, ...Object.values(BODY).filter((v) => v !== "fr")]) assert.ok(!logged.join("\n").includes(leak), "nothing sent is in a log line");
+  console.log("ok: database down → 503, or 429 where the limits are asked first (current and next secret), nothing sent is logged");
 
   // ── 3. The visitor's IP ────────────────────────────────────────────────
   const signIn = routes.find((r) => r.tag.endsWith("/auth/sign-in"))!;
@@ -218,6 +231,9 @@ async function main() {
     assert.equal(r.status, 429);
     assert.equal(r.headers.get("retry-after"), "60", "60 s when the handler gives no delay");
     assert.equal(answers.rateLimited(125).headers.get("retry-after"), "125");
+    const limited = { status: 429, body: { ok: false, error: "rate_limited" } };
+    assert.equal(answers.refusalOf({ ...limited, retryAfterSec: 1234 })!.headers.get("retry-after"), "1234", "a handler's own delay");
+    assert.equal(answers.refusalOf(limited)!.headers.get("retry-after"), "60");
     assert.deepEqual(await r.json(), { error: "rate_limited" });
     for (const [res, status, error] of [
       [answers.signedOut(), 401, "signed_out"],
@@ -341,7 +357,73 @@ async function main() {
     console.log(`ok: onCallCentresSite on the ${all.length} dependency objects`);
   }
 
-  // ── 8. Source rules ────────────────────────────────────────────────────
+  // ── 8. The routes that send an e-mail ──────────────────────────────────
+  const route = (name: string) => routes.find((r) => r.tag.endsWith(`/auth/${name}`))!;
+  const post = (name: string, over: Record<string, unknown> = {}) => drive(route(name), valid(), JSON.stringify({ ...BODY, ...over }));
+  {
+    const { siteEmailDeps } = await import("../../lib/site-email");
+    const alerts: string[] = [];
+    siteEmailDeps.alert = async (a) => alerts.push(a.key);
+    const env = process.env as Record<string, string | undefined>;
+    for (const [why, name, value, alerted] of [
+      ["no sender", "EMAIL_FROM_LEADS", undefined, true],
+      ["a blank sender", "EMAIL_FROM_LEADS", " ", true],
+      ["no provider key", "RESEND_API_KEY", undefined, false],
+      ["no web addresses", "SITE_HOSTS", undefined, false],
+      ["web addresses without this site's", "SITE_HOSTS", "reception=app.example.com;vox=vox.example.com", false],
+      ["invalid web addresses", "SITE_HOSTS", "leads=https://leads.example.com/", false],
+    ] as const) {
+      if (value === undefined) delete env[name];
+      else env[name] = value;
+      for (const r of ["sign-up", "resend-code", "forgot-password"]) {
+        for (const email of [BODY.email, "", "a\0@example.com"]) {
+          alerts.length = 0;
+          capture();
+          const res = await post(r, { email }).finally(restore);
+          assert.equal(res.status, 503, `${r}: ${why}`);
+          assert.deepEqual(await res.json(), { error: "unavailable" });
+          assert.equal(g.__vgDbTouches, 0, `${r}: ${why} → database untouched`);
+          assert.equal(alerts.length, alerted ? 1 : 0, `${r}: ${why}: the shared alert of a missing sender`);
+        }
+      }
+      // The others send nothing and do not need it.
+      for (const r of ["verify-code", "set-password", RESET]) {
+        capture();
+        assert.equal((await post(r).finally(restore)).status, 429, `${r}: ${why}: goes on`);
+      }
+      Object.assign(process.env, MAIL);
+    }
+    assert.ok(!logged.join("\n").includes(BODY.email));
+    console.log("ok: sign-up, resend and forgot → 503 without a sender, a provider key or this site's web address");
+  }
+
+  // ── 9. A NUL character ─────────────────────────────────────────────────
+  {
+    for (const r of ["set-password", RESET]) {
+      for (const password of ["mock-pass\0", "\0mock-pass", "mock\0pass-long-enough", "\0", undefined, null, 12345678, ["mock-pass"], { a: "mock-pass" }]) {
+        const res = await post(r, { password });
+        assert.equal(res.status, 400, `${r}: ${JSON.stringify(password)}`);
+        assert.deepEqual(await res.json(), { error: "invalid_request" });
+        assert.equal(g.__vgDbTouches, 0, `${r}: refused before the shared handler`);
+      }
+    }
+    for (const email of ["a@example.com\0", "\0a@example.com", "a\0@example.com", "", "nobody", "a b@example.com", undefined, 7, ["a@example.com"]]) {
+      for (const [r, status, body] of [
+        ["sign-up", 400, { error: "invalid_email" }],
+        ["forgot-password", 400, { error: "invalid_email" }],
+        ["resend-code", 200, {}],
+      ] as const) {
+        const res = await post(r, { email });
+        assert.equal(res.status, status, `${r}: ${JSON.stringify(email)}`);
+        assert.deepEqual(await res.json(), body);
+        assert.equal(res.headers.get("cache-control"), "no-store");
+        assert.equal(g.__vgDbTouches, 0, `${r}: ${JSON.stringify(email)}: database untouched`);
+      }
+    }
+    console.log("ok: a NUL character: no new password with one; an address with one is any invalid address");
+  }
+
+  // ── 10. Source rules ────────────────────────────────────────────────────
   {
     const LIB = join(ROOT, "lib/call-centres-api");
     const files = [...routeFiles, ...readdirSync(LIB, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => join(e.parentPath, e.name))];
