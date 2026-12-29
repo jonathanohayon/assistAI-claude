@@ -364,9 +364,9 @@ async function main() {
       assert.equal(await state(), held);
       assert.equal((await ask(status.POST, "POST", String(c.id), { action: "archive" })).status, 200, "stopping it stays possible");
       await db.execute(sql`UPDATE campaigns SET agent_id = ${id(0xb03)}, status = 'draft' WHERE id = ${String(c.id)}`);
-      assert.equal((await ask(testCall.POST, "POST", String(c.id), { phoneNumber: "+33100000002" })).json.error, "no_caller_id", "any other agent: as before");
-      assert.equal((await ask(status.POST, "POST", String(c.id), { action: "start" })).status, 200);
-      await db.execute(sql`UPDATE campaigns SET status = 'draft' WHERE id = ${String(c.id)}`);
+      // Any other agent of this site: its own refusal (call-centres-opening-db.test.ts, with the other sites).
+      assert.deepEqual(await ask(testCall.POST, "POST", String(c.id), { phoneNumber: "+33100000002" }), refused("opening_unavailable", 409));
+      assert.deepEqual(await ask(status.POST, "POST", String(c.id), { action: "start" }), refused("opening_unavailable", 409));
 
       const detached = await ask(campaign.PATCH, "PATCH", String(c.id), { agentId: null });
       assert.deepEqual([detached.status, (detached.json.campaign as Row).agentId], [200, null]);

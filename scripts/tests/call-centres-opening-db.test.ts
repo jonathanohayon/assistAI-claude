@@ -325,8 +325,9 @@ async function main() {
     for (const site of ["mock", "", null]) {
       await db.execute(sql`UPDATE users SET site = ${site} WHERE id = ${owner}`);
       await refused(`site ${String(site)}`, owner, a);
-      const cid = await ended(owner, a);
-      assert.deepEqual([await start(owner, cid), await phone(owner, cid), await browser(owner, a)], [NO, NO, NO], `site ${String(site)}`);
+      const old = await older(owner);
+      const cid = await ended(owner, old);
+      assert.deepEqual([await start(owner, cid), await phone(owner, cid), await browser(owner, old)], [NO, NO, NO], `site ${String(site)}`);
     }
   }
   console.log("ok: no config for a site that can't be read");
