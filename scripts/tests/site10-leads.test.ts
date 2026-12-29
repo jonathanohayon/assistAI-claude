@@ -117,7 +117,7 @@ async function main() {
   assert.deepEqual(signupProductsFor("leads"), { base: "sales", addons: [] });
   assert.deepEqual(signupProductsFor("reception"), { base: "reception_multi", addons: [] });
   assert.deepEqual(signupProductsFor("vox"), { base: "connect", addons: [] });
-  assert.equal(siteBrand("leads"), "Leads Tamara", "the provisional brand, from its one constant");
+  assert.equal(siteBrand("leads"), "Tamara");
   console.log("ok: 2. closed leads: e-mail sign-up site_closed (nothing looked up), Google refused, provisionTenant throws; L1 records");
 
   // ── 3. The campaigns access ──────────────────────────────────────────

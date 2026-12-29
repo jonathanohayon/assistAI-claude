@@ -36,6 +36,11 @@ function activeOrigin(site: Site, env: UrlEnv): string | null {
   return siteOrigin(site, siteHostMap(env));
 }
 
+/** The host of the site's configured origin ("app.example.com"), or null when none is: never another site's. */
+export function siteHost(site: Site, env: UrlEnv = process.env): string | null {
+  return activeOrigin(site, env)?.slice("https://".length) ?? null;
+}
+
 /**
  * The public origin of the account's site, for e-mail links
  * ("https://aitamara.com" with SITE_HOSTS unset, byte-identical to today).

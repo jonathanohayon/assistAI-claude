@@ -59,7 +59,9 @@ export const users = pgTable("users", {
   // G2: the account's time zone, an IANA name ("Europe/Paris"). NULL =
   // "Asia/Jerusalem" at read time (lib/account-timezone.ts accountTimeZone):
   // byte-identical behaviour for every account that never set one. Written
-  // by an admin only (PATCH /api/admin/users/[userId]).
+  // by an admin (PATCH /api/admin/users/[userId]), by the owner of a vox or
+  // reception account, and by the verification of a vox or leads account
+  // (lib/display-timezone.ts lists them).
   timeZone: text("time_zone"),
   // The account's products (lib/product-values.ts AccountProductsRecord:
   // { base, addons }). NULL = grandfathered from the plan/status

@@ -63,7 +63,7 @@ export async function POST(req: NextRequest) {
     });
   }
 
-  // W2: errors[] holds Google's raw text: it stays in the admin's event
+  // W2: errors[] holds each step and its closed outcome: it stays in the admin's event
   // metadata and the admin-only detail event, never on the wire. The button
   // (calendar/sync-button.tsx) reads ok / reason (a fixed code) / the counts.
   if (r.errors.length > 0) {

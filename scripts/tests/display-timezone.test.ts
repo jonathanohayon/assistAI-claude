@@ -78,18 +78,17 @@ for (const [zone, date, utcHour] of [
 }
 console.log("ok 09:00 in New York, Jerusalem and Paris is right on both sides of each clock change");
 
-// ── signupTimeZoneValue: vox stores (canonical | NULL), others store nothing ─
+// ── signupTimeZoneValue: vox (canonical | NULL), leads one zone, reception nothing ─
 assert.equal(signupTimeZoneValue("vox", "America/New_York"), "America/New_York");
 assert.equal(signupTimeZoneValue("vox", "asia/jerusalem"), "Asia/Jerusalem");
 for (const bad of [undefined, null, "", "Mars/Base", "+01:00", 7, {}, ["Europe/Paris"]]) {
   assert.equal(signupTimeZoneValue("vox", bad), null, `vox ${JSON.stringify(bad)} → NULL`);
 }
-for (const site of ["reception", "leads"] as const) {
-  for (const v of ["America/New_York", undefined, "Mars/Base"]) {
-    assert.equal(signupTimeZoneValue(site, v), undefined, `${site}: nothing stored`);
-  }
+for (const v of ["America/New_York", undefined, null, "", "Asia/Jerusalem", "Mars/Base", 7, {}]) {
+  assert.equal(signupTimeZoneValue("leads", v), "Europe/Paris", `leads ${JSON.stringify(v)} → Europe/Paris`);
+  assert.equal(signupTimeZoneValue("reception", v), undefined, `reception ${JSON.stringify(v)}: nothing stored`);
 }
-console.log("ok signupTimeZoneValue: vox → canonical or NULL (never a refusal); reception / leads → nothing");
+console.log("ok signupTimeZoneValue: vox → canonical or NULL (never a refusal); leads → Europe/Paris whatever is sent; reception → nothing");
 
 // ── parseTimeZoneSettingsBody ────────────────────────────────────────────
 assert.deepEqual(parseTimeZoneSettingsBody({ timeZone: "America/New_York" }), { ok: true, value: "America/New_York" });

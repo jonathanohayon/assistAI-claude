@@ -6,7 +6,7 @@ import { parseJsonBody } from "@/lib/api/request-parsing";
 import { safeErrorResponse } from "@/lib/api/safe-error";
 import { outboundCallerUserId } from "@/lib/call-direction";
 import { getTenantGoogleClients } from "@/lib/google";
-import { classifyGoogleFailure } from "@/lib/google-failure";
+import { googleFailureFacts, googleFailureLine } from "@/lib/google-failure";
 import { logEvent } from "@/lib/logger";
 import { phoneFields } from "@/lib/event-pii";
 import { ensureSheet, forceTextPhone, prependRow } from "@/lib/sheets-helpers";
@@ -131,20 +131,19 @@ export async function POST(req: NextRequest) {
     });
     return NextResponse.json({ success: true });
   } catch (err) {
-    const msg = err instanceof Error ? err.message : "orders_sheet_error";
+    const facts = googleFailureFacts(err, "sheet"); // closed codes only, never the error's text
     await logEvent({
       source: "sheets",
       event: "order_failed",
-      message: `Enregistrement commande échoué : ${msg.slice(0, 200)}`,
+      message: `Enregistrement commande échoué : ${googleFailureLine(facts)}`,
       level: "error",
       userId,
-      // outcome (W2): classified from the status / reason code of the error, never its text.
-      metadata: { error: msg, outcome: classifyGoogleFailure(err, "sheet") },
+      metadata: { ...facts },
     });
     // The wire carries a fixed code, never Google's text: the only caller is
     // the worker (internal secret), whose record_order tool cancels the body
-    // unread on any non-2xx (worker tools/orders.ts:67-71). The scrubbed
-    // detail goes to the server log + the admin-only safe_error_detail event.
-    return safeErrorResponse({ code: "internal", route: "orders/record", error: err, userId, source: "sheets", status: 500 });
+    // unread on any non-2xx (worker tools/orders.ts:67-71). The server log and
+    // the admin-only safe_error_detail event keep the same codes.
+    return safeErrorResponse({ code: "internal", route: "orders/record", error: googleFailureLine(facts), userId, source: "sheets", status: 500 });
   }
 }
