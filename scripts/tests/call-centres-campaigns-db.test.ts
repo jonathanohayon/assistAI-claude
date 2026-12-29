@@ -26,7 +26,10 @@ const ambient = mockEnv(url);
 
 const HOURS = { timeZone: "Europe/Paris", days: [1, 2], windows: [{ startMinute: 600, endMinute: 780 }] };
 /** Every one of them, with an address that names a campaign nobody has. */
-const ROUTES = [["GET", "campaigns?limit=2"], ["GET", `campaigns/${id(1)}`], ["GET", `campaigns/${id(1)}/shared-contacts`]] as const;
+const ROUTES = [
+  ["GET", "campaigns?limit=2"], ["GET", `campaigns/${id(1)}`], ["GET", `campaigns/${id(1)}/shared-contacts`],
+  ["POST", "campaigns"], ["POST", `campaigns/${id(1)}`], ["POST", `campaigns/${id(1)}/state`],
+] as const;
 const NONE = { callableTotal: 0, called: 0, done: 0, remaining: 0, held: 0, inCall: 0 };
 const mock = (n: number, over: Partial<Planted> = {}): Planted => ({
   id: id(n), state: "draft", name: `Mock ${n}`, callingHours: HOURS, tries: 2, captureFields: [], progress: NONE, createdAt: "2026-11-02T10:00:00.000Z", ...over,
@@ -54,7 +57,7 @@ async function main() {
   const one = async (n: number) => (await get(`campaigns/${id(n)}`)).json.campaign as Row;
 
   // ── 1. The shared examples ─────────────────────────────────────────────
-  console.log(`ok: ${await replay(kit, SHARED, (e) => e.request.method === "GET")} shared examples`);
+  console.log(`ok: ${await replay(kit, SHARED)} shared examples`);
 
   // ── The secret, the site, the session, the account: every route ────────
   for (const [method, path] of ROUTES) {
@@ -182,6 +185,161 @@ async function main() {
       assert.equal((await get(`campaigns/${id(1)}`)).status, 200);
     }
     console.log("ok: one campaign: its contacts, its reasons, a stored value that can't be read");
+  }
+
+  // ── 5. A creation ──────────────────────────────────────────────────────
+  const settings = { name: "Mock", callingHours: HOURS, tries: 2, captureFields: [{ key: "surface", label: "Surface", type: "number", options: [], required: true }] };
+  const post = (path: string, body: unknown, account = ONE) => call("POST", path, account, body);
+  const count = async () => Number((await db.execute(sql`SELECT count(*)::int AS n FROM campaigns`))[0].n);
+  {
+    await kit.wipe();
+    await kit.setAgent(ONE, { objective: "", successRule: "Un rendez-vous." });
+    // The same request twice at once, then several, each with its own settings.
+    for (const [n, times] of [[1, 2], [2, 8]] as const) {
+      const answers = await Promise.all(Array.from({ length: times }, (_, i) => post("campaigns", { campaign: { ...settings, name: `Mock ${i}` }, requestId: i % 2 ? id(n) : id(n).toUpperCase() })));
+      assert.deepEqual(answers.map((a) => a.status), Array(times).fill(200));
+      for (const a of answers) assert.deepEqual(a.json, answers[0].json, "one campaign, the same for all");
+      assert.equal(await count(), n);
+    }
+    // Two accounts with the same id at once: one makes it, the other is told what a wrong id is told.
+    const both = await Promise.all([ONE, TWO].map((account) => post("campaigns", { campaign: settings, requestId: id(3) }, account)));
+    assert.deepEqual(both.map((a) => a.status).sort(), [200, 400]);
+    assert.deepEqual(both.find((a) => a.status === 400), refused("invalid_request", 400));
+
+    const [row] = await db.execute(sql`SELECT * FROM campaigns WHERE id = ${id(1)}`);
+    assert.deepEqual(row.call_window, {
+      timezone: "Europe/Paris", days: [], startHour: 0, endHour: 0, respectDnc: true, app: "call-centres", hours: { days: HOURS.days, windows: HOURS.windows },
+    });
+    assert.deepEqual([row.status, row.started_at, row.goal_preset, row.success_criteria, row.from_number], ["draft", null, "custom", "Un rendez-vous.", ""]);
+    assert.ok(String(row.objective).startsWith("Présenter notre offre"), "the agent's objective, or the one by default");
+
+    // Sent again after changes, or with settings that would be refused: as it now is, nothing saved.
+    const before = await kit.storedRow(id(1));
+    const again = await post("campaigns", { campaign: { name: "" }, requestId: id(1) });
+    assert.deepEqual(again, await get(`campaigns/${id(1)}`));
+    assert.equal(await kit.storedRow(id(1)), before);
+    // The id of a campaign of the account that is not the app's.
+    await db.execute(sql`INSERT INTO campaigns (id, user_id, name) VALUES (${id(4)}, ${ONE}, 'Unmarked')`);
+    const unmarked = await kit.storedRow(id(4));
+    assert.deepEqual(await post("campaigns", { campaign: settings, requestId: id(4) }), refused("invalid_request", 400));
+    assert.deepEqual(await post(`campaigns/${id(4)}`, { campaign: settings }), refused("not_found", 404));
+    for (const action of ["start", "pause", "resume", "confirm"]) assert.deepEqual(await post(`campaigns/${id(4)}/state`, { action }), refused("not_found", 404));
+    assert.equal(await kit.storedRow(id(4)), unmarked);
+    console.log("ok: one creation per id, whoever asks and however often; what its row holds");
+  }
+
+  // ── 6. What settings are refused, for a new one and for a change ───────
+  {
+    const hours = (over: Row) => ({ ...settings, callingHours: { ...HOURS, ...over } });
+    const w = (...pairs: [unknown, unknown][]) => hours({ windows: pairs.map(([startMinute, endMinute]) => ({ startMinute, endMinute })) });
+    const field = (over: Row) => ({ ...settings, captureFields: [{ ...settings.captureFields[0], ...over }] });
+    const cases: [string, unknown][] = [
+      ["invalid_request", null], ["invalid_request", []], ["invalid_request", "x"],
+      ...[
+        {}, { ...settings, name: undefined }, { ...settings, name: 3 }, { ...settings, name: "x".repeat(161) }, { ...settings, name: "a\0b" }, { ...settings, name: "\ud800" },
+        ...[0, 5, 1.5, "2", null].map((tries) => ({ ...settings, tries })),
+        { ...settings, callingHours: null }, { ...settings, captureFields: null },
+        ...[null, [1, 1], [7], ["1"], []].map((days) => hours({ days })),
+        ...[null, [], [null], "x"].map((windows) => hours({ windows })),
+        w([700, 700]), w([700, 600]), w([-1, 700]), w([600, 1441]), w([600.5, 700]), w([600, 700], [690, 780]), w([840, 900], [600, 700]), w([600, 650], [700, 780]), w([600, 650], [840, 900], [910, 920]),
+        ...[{ key: undefined }, { key: "" }, { key: "É" }, { label: " " }, { label: "x".repeat(121) }, { type: "date" }, { options: null }, { required: "yes" }, { type: "choice", options: [] }, { type: "choice", options: ["a", "a"] }].map(field),
+        { ...settings, captureFields: [settings.captureFields[0], settings.captureFields[0]] },
+      ].map((bad): [string, unknown] => ["invalid_campaign", bad]),
+      ...["Europe/Madrid", "UTC", "europe/paris", "", null].map((timeZone): [string, unknown] => ["invalid_time_zone", hours({ timeZone })]),
+      ["outside_legal_hours", hours({ days: [0, 1] })], ["outside_legal_hours", w([599, 700])], ["outside_legal_hours", w([700, 850])], ["outside_legal_hours", w([1100, 1201])],
+      ["too_many_fields", { ...settings, captureFields: Array(21).fill(null) }],
+    ];
+    const held = await kit.storedRow(id(1));
+    const n = await count();
+    for (const [code, campaign] of cases) {
+      assert.deepEqual(await post("campaigns", { campaign, requestId: id(0x50) }), refused(code, 400), `new: ${JSON.stringify(campaign)}`);
+      assert.deepEqual(await post(`campaigns/${id(1)}`, { campaign }), refused(code, 400), `change: ${JSON.stringify(campaign)}`);
+    }
+    for (const path of ["campaigns", `campaigns/${id(1)}`]) {
+      assert.deepEqual(await post(path, "{"), refused("invalid_request", 400));
+      assert.deepEqual(await post(path, { campaign: settings, requestId: id(0x50), more: "x".repeat(256 * 1024) }), refused("invalid_request", 400), "too large");
+    }
+    assert.deepEqual([await kit.storedRow(id(1)), await count()], [held, n], "nothing was saved");
+
+    // The longest one passes, and reads back as sent.
+    const option = (i: number) => "\u0001".repeat(58) + String(i).padStart(2, "0");
+    const longest = {
+      ...settings, name: "é".repeat(160),
+      captureFields: Array.from({ length: 20 }, (_, i) => ({ key: `k${i}`.padEnd(60, "x"), label: "é".repeat(120), type: "choice", options: Array.from({ length: 20 }, (_, j) => option(j)), required: false })),
+    };
+    const kept = await post("campaigns", { campaign: longest, requestId: id(5) });
+    assert.equal(kept.status, 200);
+    const { name, tries, callingHours, captureFields } = kept.json.campaign as Row;
+    assert.deepEqual({ name, tries, callingHours, captureFields }, longest);
+    console.log(`ok: ${cases.length} settings refused, for a new one and for a change; the longest one kept`);
+  }
+
+  // ── 7. A change, by state ──────────────────────────────────────────────
+  {
+    const change = (over: Row) => post(`campaigns/${id(1)}`, { campaign: { ...settings, ...over } });
+    const moved = { ...HOURS, days: [2, 3] };
+    for (const [state, status, allowed, refusal] of [
+      ["draft", "draft", ["name", "callingHours", "tries", "captureFields"], ""],
+      ["paused", "paused", ["name", "callingHours", "tries", "captureFields"], ""],
+      ["running", "running", ["name", "callingHours"], "pause_to_edit"],
+      ["finished", "completed", ["name"], "not_editable"],
+      ["finished", "archived", ["name"], "not_editable"],
+    ] as const) {
+      for (const [setting, value] of Object.entries({ name: "Autre", callingHours: moved, tries: 3, captureFields: [] })) {
+        await kit.wipe();
+        await kit.plant(ONE, mock(1, { ...(settings as unknown as Planted), id: id(1), state }), { window: { pausedBecause: "offer_changed", brake: { by: RECEPTION, at: "2026-12-03T09:00:00.000Z" } } });
+        await db.execute(sql`UPDATE campaigns SET status = ${status} WHERE id = ${id(1)}`);
+        const before = await kit.storedRow(id(1));
+        assert.equal((await change({ callingHours: { ...HOURS, days: [2, 1] } })).status, 200, "the same settings, days in another order");
+        assert.equal(await kit.storedRow(id(1)), before, "are not a change");
+        const got = await change({ [setting]: value });
+        if ((allowed as readonly string[]).includes(setting)) {
+          assert.equal(got.status, 200, `${status}: ${setting}`);
+          assert.deepEqual((got.json.campaign as Row)[setting], value);
+          const [{ call_window: window }] = (await db.execute(sql`SELECT call_window FROM campaigns WHERE id = ${id(1)}`)) as unknown as { call_window: Row }[];
+          assert.ok(window.brake && window.pausedBecause === "offer_changed" && window.app === "call-centres", "the other keys stay");
+        } else {
+          assert.deepEqual(got, refused(refusal, 409), `${status}: ${setting}`);
+          // Along with one that may change: neither is.
+          assert.deepEqual(await change({ [setting]: value, name: "Encore" }), refused(refusal, 409));
+          assert.equal(await kit.storedRow(id(1)), before);
+        }
+      }
+    }
+    // Stored with no hours left, a finished campaign is still renamed; others are asked for some.
+    await db.execute(sql`UPDATE campaigns SET call_window = jsonb_set(call_window, '{hours}', '{"days":[],"windows":[]}') WHERE id = ${id(1)}`);
+    const empty = { ...HOURS, days: [], windows: [] };
+    assert.equal((await change({ name: "Sans heures", callingHours: empty })).status, 200);
+    await db.execute(sql`UPDATE campaigns SET status = 'paused' WHERE id = ${id(1)}`);
+    assert.deepEqual(await change({ callingHours: empty }), refused("invalid_campaign", 400));
+    // More tries than the most there can be now: read as the most, and left as they are.
+    await db.execute(sql`UPDATE campaigns SET retry_rules = jsonb_set(retry_rules, '{maxAttempts}', '5') WHERE id = ${id(1)}`);
+    assert.equal(((await change({ tries: 4 })).json.campaign as Row).tries, 4);
+    assert.equal((await db.execute(sql`SELECT retry_rules ->> 'maxAttempts' AS n FROM campaigns WHERE id = ${id(1)}`))[0].n, "5");
+    console.log("ok: a change in each state, and what it leaves alone");
+  }
+
+  // ── 8. The actions ─────────────────────────────────────────────────────
+  {
+    const FROM = { start: "draft", resume: "paused", confirm: "running", pause: "running" } as const;
+    for (const state of ["draft", "running", "paused", "finished"] as const) {
+      for (const [action, from] of Object.entries(FROM)) {
+        await kit.wipe();
+        // Nothing else is looked at: no agent, and paused from the dashboard.
+        await kit.setAgent(ONE, null);
+        await kit.plant(ONE, mock(1, { state }), { window: { brake: { by: RECEPTION, at: "2026-12-03T09:00:00.000Z" } } });
+        const before = await kit.storedRow(id(1));
+        const got = await post(`campaigns/${id(1)}/state`, { action });
+        if (action === "pause" && state === "running") {
+          assert.deepEqual([got.status, (got.json.campaign as Row).state], [200, "paused"]);
+          continue;
+        }
+        assert.deepEqual(got, refused(state === from ? "activation_needed" : "invalid_transition", 409), `${action} from ${state}`);
+        assert.equal(await kit.storedRow(id(1)), before);
+      }
+    }
+    for (const action of [undefined, null, "", "START", "lift", "toString", ["start"]]) assert.deepEqual(await post(`campaigns/${id(1)}/state`, { action }), refused("invalid_request", 400));
+    console.log("ok: each action from each state");
   }
 
   assert.deepEqual(ambient.reads, [], "the browser session and the ambient headers are not read");

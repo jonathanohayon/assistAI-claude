@@ -56,6 +56,7 @@ export async function campaignsKit() {
   const list: Route = await import("../../../app/api/internal/call-centres/v1/campaigns/route");
   const one: Route = await import("../../../app/api/internal/call-centres/v1/campaigns/[id]/route");
   const shared: Route = await import("../../../app/api/internal/call-centres/v1/campaigns/[id]/shared-contacts/route");
+  const state: Route = await import("../../../app/api/internal/call-centres/v1/campaigns/[id]/state/route");
 
   await db.execute(sql`INSERT INTO users (id, email, password_hash, role, email_verified, site, locale) VALUES
     (${ONE}, 'one@example.com', ${HASH}, 'user', true, 'leads', 'fr'),
@@ -69,7 +70,7 @@ export async function campaignsKit() {
   async function call(method: "GET" | "POST", path: string, account: string | null, body?: unknown, headers: Record<string, string> = {}): Promise<Answer> {
     const target = new URL(path, API);
     const [, campaignId = "", what] = target.pathname.slice(new URL(API).pathname.length).split("/");
-    const route = !campaignId ? list : what === "shared-contacts" ? shared : one;
+    const route = !campaignId ? list : what === "shared-contacts" ? shared : what === "state" ? state : one;
     const handler = route[method];
     assert.ok(handler, `no route for ${method} ${path}`);
     const res = await handler(
