@@ -199,8 +199,6 @@ async function main() {
       "lib/auth/session-jwt-deps.ts": "reader",
       "lib/auth/session-jwt.ts": "reader",
       "lib/auth/password-fingerprint.ts": "reader",
-      "app/api/internal/call-centres/v1/auth/sign-in/route.ts": "reader", // the fingerprint of the hash that was compared
-      "lib/call-centres-api/account.ts": "reader", // the session's fingerprint against the current hash, on every call
       "lib/db/schema.ts": "reader",
       "lib/voice-try/account.ts": "writer", // #669: INSERTS the try account with a NON-hash literal (no login possible), ON CONFLICT DO NOTHING; never updates it
       "app/[locale]/dashboard/settings/page.tsx": "reader",

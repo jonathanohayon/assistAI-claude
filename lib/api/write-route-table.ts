@@ -117,10 +117,6 @@ export const ALLOW_LISTED: readonly AllowListedRoute[] = [
   { path: "/api/auth/password-reset/request", methods: ["POST"], reason: "public, no session: sends a reset link to an address" },
   { path: "/api/auth/password-reset/confirm", methods: ["POST"], reason: "public, no session: the reset token is the credential" },
   { path: "/api/admin/auth/[...nextauth]", methods: ["POST"], reason: "Auth.js sign-in / sign-out / session handlers" },
-  // ── Internal call-centres API: server to server (x-cc-secret, lib/call-centres-api/gate.ts), no browser session ──
-  { path: "/api/internal/call-centres/v1/auth/sign-in", methods: ["POST"], reason: "server to server (x-cc-secret): the sign-in itself; an unverified account is refused like a wrong password" },
-  { path: "/api/internal/call-centres/v1/auth/renew", methods: ["POST"], reason: "server to server (x-cc-secret) + its own signed session, whose account is checked verified on every call" },
-  { path: "/api/internal/call-centres/v1/auth/sign-out", methods: ["POST"], reason: "server to server (x-cc-secret): ends its own signed session; must work whatever became of the account" },
   // ── Admin (role-gated) ──
   { path: "/api/admin/campaign-framings", methods: ["PUT"], reason: ADMIN_ROLE },
   { path: "/api/admin/configs/[userId]", methods: ["PUT"], reason: ADMIN_ROLE },
