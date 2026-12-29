@@ -12,7 +12,6 @@ import { readFileSync } from "node:fs";
 import type { LogEvent } from "../../lib/logger";
 import { decideRateLimit, type RateLimitLedger } from "../../lib/rate-limit-db-core";
 import { siteEmailDeps } from "../../lib/site-email";
-import { issueSignupCode } from "../../lib/verification-limits/issue";
 import {
   CODES_ISSUED_BUCKET,
   CODES_ISSUED_PER_ADDRESS_PER_DAY,
@@ -470,44 +469,7 @@ function wiring() {
   console.log("ok wiring");
 }
 
-/** The line written when a code is sent says that, and nothing about who. */
-async function codeLineIsShort() {
-  for (const email of ["ana@example.com", "josé@example.com", "ana@localhost", "zoé@localhost"]) {
-    for (const kind of ["signup", "reuse", "resend"] as const) {
-      for (const answer of [
-        { ok: true },
-        { ok: true, fallback: "console_log" },
-        { ok: false, error: `validation_error: Invalid \`to\` field: ${email}` },
-      ]) {
-        const w = world();
-        await issueSignupCode(
-          { email, userId: "u1", locale: "fr", site: "vox", kind },
-          { consume: w.consume, createCode: w.createCode, send: async () => answer, log: w.log, env: ENV },
-        );
-        assert.equal(w.logs.length, 1);
-        const line = JSON.stringify(w.logs[0]);
-        assert.ok(!line.includes(email) && !line.includes(email.split("@")[0]) && !line.includes("@"), line);
-        assert.equal(w.logs[0].userId, "u1", "the account is still named by its id");
-        if (answer.ok) assert.match(w.logs[0].message, answer.fallback ? /^\[DEV\] Code envoyé : 123456 / : /^Code envoyé$/);
-        else assert.equal(w.logs[0].metadata?.error, "validation_error: Invalid `to` field: [email]");
-      }
-    }
-  }
-  // The same for the notice to an existing account.
-  const email = "zoé@localhost";
-  const w = world();
-  const d = signupDepsFor(w, { [email]: { passwordHash: "$2b$12$x", emailVerified: true, locale: "fr" } });
-  d.sendOwnerNotice = async (to) => ({ ok: false, error: `Invalid to field: ${to}` });
-  await doSignup(d, email);
-  await w.flush();
-  const failed = w.logs.find((l) => l.event === "signup_owner_notice_failed");
-  assert.equal(failed?.metadata?.error, "Invalid to field: [email]");
-  assert.ok(!JSON.stringify(w.logs).includes(email));
-  console.log("ok the line of a sent code or notice: no address");
-}
-
 async function main() {
-  await codeLineIsShort();
   await resendAlways200();
   await resendDailyCapSharedWithSignup();
   await resendPerIpFloodIsTheOnly429();

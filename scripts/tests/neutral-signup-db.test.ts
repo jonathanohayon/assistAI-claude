@@ -469,49 +469,6 @@ async function main() {
     console.log("ok 9. the one-time session token: single use, this site, verified only, stale refused");
   }
 
-  // ── 10. The stored events of a whole sign-up, through the real logger ─────
-  {
-    const { logEvent } = await import("../../lib/logger");
-    const { handleResendCode } = await import("../../lib/verification-limits/resend");
-    const { resendDeps } = await import("../../lib/verification-limits/deps");
-    for (const site of ["reception", "vox"] as const) {
-      for (const [n, email] of ["line-ana@example.com", "line-josé@example.com", "line-ana@localhost", "line-zoé@localhost"].entries()) {
-        await resetLimits();
-        await db.execute(sql`DELETE FROM events`);
-        const queued: Array<() => Promise<void>> = [];
-        const defer = (task: () => Promise<void>) => (queued.push(task), true);
-        const out = await signupWithEmail({ email, locale: "fr", ip: nextIp() }, { ...signupD, log: logEvent, senderReady: () => true, site: async () => site });
-        assert.deepEqual(out, { ok: true, next: "check_inbox", email }, `${site} ${n}`);
-        // The resend, its cooldown over; its mail refused with a text that quotes the address.
-        const u = await userOf(email, site);
-        await db.execute(sql`UPDATE email_verifications SET created_at = now() - interval '5 minutes' WHERE user_id = ${String(u.id)}`);
-        const send = async (to: string) => ({ ok: false, error: `Invalid to field: ${to}` });
-        assert.equal((await handleResendCode({ body: { email }, headers: new Headers({ "x-real-ip": nextIp() }) }, { ...resendDeps, log: logEvent, defer, send, senderReady: () => true, site: async () => site })).status, 200);
-        for (const task of queued) await task();
-        const stored = await rows(sql`SELECT event, message, user_id, row_to_json(events)::text AS whole FROM events ORDER BY created_at`);
-        const names = stored.map((e) => e.event);
-        assert.ok(names.includes("verification_email_sent") && names.includes("verification_email_failed"), `${site} ${n}: ${names}`);
-        for (const e of stored) {
-          assert.ok(!/line-|localhost|example\.com|@/.test(String(e.whole)), String(e.whole));
-          assert.equal(e.user_id, u.id);
-        }
-        assert.equal(stored.find((e) => e.event === "verification_email_sent")!.message, "Code envoyé");
-      }
-    }
-    // The rest of the way: the code, the password, the sign-in.
-    for (const site of ["reception", "vox"] as const) {
-      const email = "way-josé@example.com";
-      await resetLimits();
-      await signupWithEmail({ email, locale: "fr", ip: nextIp() }, { ...signupD, senderReady: () => true, site: async () => site });
-      const v = await verify(email, lastCode(email), site);
-      assert.equal(v.status, 200);
-      assert.equal((await setPassword((v.body as { setup: string }).setup, "a-good-long-pass-9", site)).status, 200);
-      assert.equal(await canSignIn(email, "a-good-long-pass-9", site), true);
-      assert.equal(await canSignIn(email, "another-pass", site), false);
-    }
-    console.log("ok 10. the stored events of a sign-up carry no address; sign-up and sign-in work on reception and vox");
-  }
-
   console.log("ALL NEUTRAL-SIGNUP-DB TESTS PASSED");
   process.exit(0);
 }

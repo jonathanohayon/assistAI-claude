@@ -169,7 +169,7 @@ async function deliverReset(email: string, userId: string, locale: string | null
       level: sent.ok ? (sent.fallback ? "warn" : "info") : "error",
       userId,
       // Server-side only; never in the response. Never the token or the link.
-      metadata: { site, fallback: sent.fallback, error: sent.error?.replaceAll(email, "[email]") },
+      metadata: { site, fallback: sent.fallback, error: sent.error },
     });
   } catch {
     await deps
