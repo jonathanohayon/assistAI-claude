@@ -33,7 +33,7 @@ for (const text of Object.values(OPENINGS)) {
 }
 assert.equal(OPTIONS.opening, OPENINGS);
 
-// Name by name: what is said, word for word. The app keeps the same table (language, name, sentence).
+// More names than the table shared with the app (call-centres-ai-sentence.test.ts): what is said, word for word.
 const FR = "Bonjour, je suis une intelligence artificielle, l’assistant vocal de l’entreprise ";
 const EN = "Hello, I’m an artificial intelligence, ";
 const SAID: { language: string; name: string; sentence: string }[] = [
