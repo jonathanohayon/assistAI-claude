@@ -32,9 +32,11 @@ import { sale, VOICE } from "./lib/call-centres-agent-samples";
       lastCallMarginMinutes: 5,
     },
     outcomes: ["pending", "calling", "reached", "qualified", "refused", "no_answer", "failed"],
-    opening: null,
+    opening: {
+      fr: "Bonjour, je suis l'assistant vocal de l'entreprise {company}, une intelligence artificielle.",
+      en: "Hello, I'm {company}'s voice assistant, an artificial intelligence.",
+    },
   });
-  assert.equal(OPTIONS.opening, null, "no opening is served yet");
   assert.equal(normalizeRetryRules({ maxAttempts: MAX_TRIES }).maxAttempts, MAX_TRIES, "a campaign can hold the app's maximum");
   assert.equal(normalizeRetryRules({ maxAttempts: 9 }).maxAttempts, 5, "the shared maximum is unchanged");
   // What is offered is what a save takes.

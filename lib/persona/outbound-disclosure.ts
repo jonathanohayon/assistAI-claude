@@ -8,11 +8,14 @@
 // Off = today's greeting and instructions, byte-identical (tested).
 
 import { disclosureSentence, insertDisclosure, mentionsAi } from "@/lib/ai-disclosure";
+import { openingRules, openingThenGreeting } from "@/lib/call-centres-api/opening";
 import { parsePersona } from "@/lib/persona/contract";
 
 export interface OutboundDisclosure {
   enabled: boolean;
   text: string;
+  /** The fixed first sentence of a call-centres app call (lib/agent/outbound-disclosure-load.ts): it replaces the two above. Never stored. */
+  opening?: string;
 }
 
 /** The stored outbound disclosure (never written / invalid → off). */
@@ -31,15 +34,18 @@ export function outboundGreetingWithDisclosure(
   d: OutboundDisclosure,
   ctx: { language: string; agentName: string },
 ): string {
+  if (d.opening !== undefined) return openingThenGreeting(d.opening, greeting);
   if (!d.enabled || !greeting.trim() || mentionsAi(greeting)) return greeting;
   return insertDisclosure(greeting, d.text.trim() || disclosureSentence(ctx.language, ctx.agentName));
 }
 
 /**
  * When the model opens by itself (no fixed sentence), it is told to say it in
- * its first sentence. Off or a fixed sentence → "" (nothing added).
+ * its first sentence. Off or a fixed sentence → "" (nothing added). A
+ * call-centres app call always gets its own rules.
  */
 export function outboundDisclosureDirective(greeting: string, d: OutboundDisclosure): string {
+  if (d.opening !== undefined) return openingRules(d.opening);
   if (!d.enabled || greeting.trim()) return "";
   const line = d.text.trim();
   return line

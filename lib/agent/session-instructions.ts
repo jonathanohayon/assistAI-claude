@@ -119,9 +119,10 @@ export interface OutboundInstructionsInput {
 
 /** An outbound agent's instructions, exactly as the campaign / test routes assembled them. */
 export function outboundSessionInstructions(input: OutboundInstructionsInput): string {
-  const base = buildCampaignInstructions(input.campaign, input.contact, input.framings);
+  const base = buildCampaignInstructions(input.campaign, input.contact, input.framings, input.disclosure.opening !== undefined);
   // The ONE language rule (voice v2), on every outbound call.
   const withLanguages = withOutboundLanguages(base, input.primaryLanguage, input.spokenLanguages, input.languageRule);
-  // Outbound AI disclosure (Persona P5): off = today's text.
+  // Outbound AI disclosure (Persona P5): off = today's text. LAST: the
+  // rules of a fixed opening end the text.
   return withOutboundDisclosureDirective(withLanguages, input.baseGreeting, input.disclosure);
 }

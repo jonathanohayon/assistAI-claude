@@ -6,7 +6,8 @@ import { outboundKnowledgeText } from "@/lib/knowledge/outbound-sheet";
 import { accountSheetForOutbound } from "@/lib/knowledge/outbound-sheet-load";
 import { knowledgeFromOutbound } from "@/lib/knowledge/adapters";
 import { outboundKnowledgeParts } from "@/lib/knowledge/render";
-import { effectiveOutboundDisclosure, outboundGreetingWithDisclosure } from "@/lib/persona/outbound-disclosure";
+import { OPENING_UNAVAILABLE, outboundDisclosureFor } from "@/lib/agent/outbound-disclosure-load";
+import { outboundGreetingWithDisclosure } from "@/lib/persona/outbound-disclosure";
 import { effectiveSpokenLanguages } from "@/lib/persona/languages";
 import { outboundSessionInstructions } from "@/lib/agent/session-instructions";
 import { servedLanguageRule } from "@/lib/agent/call-language-rule";
@@ -89,8 +90,10 @@ export async function handleOutboundTestConfig(req: NextRequest, engineFx: Engin
   const framings = await getCampaignGoalFramings();
   const baseGreeting = buildCampaignGreeting({ persona }, {});
   // Outbound AI disclosure (Persona P5), OFF unless enabled on the agent
-  // (admins only for now). Off = today's greeting and instructions.
-  const disclosure = effectiveOutboundDisclosure(agent.personaConfig);
+  // (admins only for now). Off = today's greeting and instructions. On the
+  // call-centres app's site, its fixed opening; no opening = no call.
+  const disclosure = await outboundDisclosureFor(agent.userId, agent);
+  if (!disclosure) return NextResponse.json({ error: OPENING_UNAVAILABLE }, { status: 409 });
   const greetingInstructions = outboundGreetingWithDisclosure(baseGreeting, disclosure, {
     language: persona.language || "fr",
     agentName: (persona.agentName || "Sarah").trim(),

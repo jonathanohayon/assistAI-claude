@@ -20,7 +20,8 @@ import { accountCallLanguageRule } from "@/lib/agent/inbound-served-engine";
 import { getEngineLanguages } from "@/lib/engine-languages-storage";
 import { effectiveSpokenLanguages } from "@/lib/persona/languages";
 import { outboundModel } from "@/lib/voice/serve";
-import { effectiveOutboundDisclosure, outboundGreetingWithDisclosure } from "@/lib/persona/outbound-disclosure";
+import { outboundDisclosureFor } from "@/lib/agent/outbound-disclosure-load";
+import { outboundGreetingWithDisclosure } from "@/lib/persona/outbound-disclosure";
 import { featuresForPlan } from "@/lib/plan-features";
 import { getPlanFeatureMatrix } from "@/lib/plan-features-storage";
 import { PLANS, type PlanKey } from "@/lib/plans";
@@ -83,7 +84,8 @@ export async function loadInboundInstructionsInput(
 
 /**
  * Outbound agent: what its TEST call gets (/api/agent/outbound-test-config:
- * "sales" preset, no contact). null if the agent isn't the account's.
+ * "sales" preset, no contact). null if the agent isn't the account's,
+ * or if its call would be refused.
  */
 export async function loadOutboundTestInstructionsInput(
   agentId: string,
@@ -104,7 +106,8 @@ export async function loadOutboundTestInstructionsInput(
     successCriteria: "",
   };
   const baseGreeting = buildCampaignGreeting({ persona }, {});
-  const disclosure = effectiveOutboundDisclosure(agent.personaConfig);
+  const disclosure = await outboundDisclosureFor(agent.userId, agent);
+  if (!disclosure) return null;
   return {
     input: {
       campaign: { goalPreset: "sales", objective: "", persona },
