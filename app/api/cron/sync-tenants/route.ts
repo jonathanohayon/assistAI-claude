@@ -4,7 +4,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireInternalSecret } from "@/lib/api/auth-guards";
 import { db } from "@/lib/db";
 import { users } from "@/lib/db/schema";
-import { classifyGoogleFailure } from "@/lib/google-failure";
+import { googleFailureFacts, googleFailureLine } from "@/lib/google-failure";
 import { logEvent } from "@/lib/logger";
 import { syncTenantCalendarToSheet } from "@/lib/sync-tenant";
 import { syncClientVisits } from "@/lib/loyalty-sync";
@@ -73,16 +73,16 @@ export async function GET(req: NextRequest) {
         });
       }
     } catch (e) {
-      const outcome = classifyGoogleFailure(e, "sheet"); // the closed code only, never the error's text
+      const facts = googleFailureFacts(e, "sheet"); // closed codes only, never the error's text
       notSynced.failed++;
       counts.totalErrors++;
       await logEvent({
         source: "sync",
         event: "tenant_sync_failed",
-        message: `Sync ${t.id} crashed : ${outcome}`,
+        message: `Sync ${t.id} crashed : ${googleFailureLine(facts)}`,
         level: "error",
         userId: t.id,
-        metadata: { outcome },
+        metadata: { ...facts },
       });
     }
 

@@ -6,7 +6,7 @@ import { parseJsonBody } from "@/lib/api/request-parsing";
 import { safeErrorResponse } from "@/lib/api/safe-error";
 import { outboundCallerUserId } from "@/lib/call-direction";
 import { getTenantGoogleClients } from "@/lib/google";
-import { classifyGoogleFailure } from "@/lib/google-failure";
+import { googleFailureFacts, googleFailureLine } from "@/lib/google-failure";
 import { logEvent } from "@/lib/logger";
 import { phoneFields } from "@/lib/event-pii";
 import { ensureSheet, forceTextPhone, prependRow } from "@/lib/sheets-helpers";
@@ -131,19 +131,19 @@ export async function POST(req: NextRequest) {
     });
     return NextResponse.json({ success: true });
   } catch (err) {
-    const outcome = classifyGoogleFailure(err, "sheet"); // the closed code only, never the error's text
+    const facts = googleFailureFacts(err, "sheet"); // closed codes only, never the error's text
     await logEvent({
       source: "sheets",
       event: "order_failed",
-      message: `Enregistrement commande échoué : ${outcome}`,
+      message: `Enregistrement commande échoué : ${googleFailureLine(facts)}`,
       level: "error",
       userId,
-      metadata: { outcome },
+      metadata: { ...facts },
     });
     // The wire carries a fixed code, never Google's text: the only caller is
     // the worker (internal secret), whose record_order tool cancels the body
     // unread on any non-2xx (worker tools/orders.ts:67-71). The server log and
-    // the admin-only safe_error_detail event keep the outcome.
-    return safeErrorResponse({ code: "internal", route: "orders/record", error: outcome, userId, source: "sheets", status: 500 });
+    // the admin-only safe_error_detail event keep the same codes.
+    return safeErrorResponse({ code: "internal", route: "orders/record", error: googleFailureLine(facts), userId, source: "sheets", status: 500 });
   }
 }

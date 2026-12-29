@@ -10,7 +10,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { clientVisits, users } from "@/lib/db/schema";
 import { getTenantGoogleClients } from "@/lib/google";
-import { classifyGoogleFailure } from "@/lib/google-failure";
+import { googleFailureFacts, googleFailureLine } from "@/lib/google-failure";
 import { visitChangeFromEvent, type CalendarEventLike } from "@/lib/loyalty";
 
 const DAY = 24 * 3600 * 1000;
@@ -67,7 +67,7 @@ export async function syncClientVisits(userId: string): Promise<VisitSyncResult>
       pageToken = res.data.nextPageToken ?? undefined;
     } catch (e) {
       // Cursor left untouched → the next run retries the same window.
-      result.reason = `calendar_fetch_failed: ${classifyGoogleFailure(e, "calendar")}`;
+      result.reason = `calendar_fetch_failed: ${googleFailureLine(googleFailureFacts(e, "calendar"))}`;
       return result;
     }
     result.scanned += items.length;

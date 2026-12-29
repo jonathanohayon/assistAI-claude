@@ -340,7 +340,7 @@ async function main() {
       }
     }
     if (google.sheetRefusal && u.startsWith("https://sheets.googleapis.com/")) {
-      return new Response(JSON.stringify({ error: { code: 403, status: "PERMISSION_DENIED", message: google.sheetRefusal } }), { status: 403, headers: { "content-type": "application/json" } });
+      return new Response(JSON.stringify({ error: { code: 403, status: google.sheetRefusal, message: google.sheetRefusal, errors: [{ reason: google.sheetRefusal, message: google.sheetRefusal }], details: [{ reason: google.sheetRefusal }] } }), { status: 403, headers: { "content-type": "application/json" } });
     }
     throw new Error(`test: unexpected Google call ${method} ${u}`);
   };
@@ -411,7 +411,7 @@ async function main() {
     assert.equal(client()[0].vars!["1"], `Votre rendez-vous du samedi 21 novembre à 09:00 est annulé. · — Demo Salon · ${callLine}`);
     console.log("cancel stores its date; read failure falls back to the old chain");
 
-    // ── The call's row in the account's Sheet refused by Google: the event keeps the closed outcome, none of Google's text ──
+    // ── The call's row in the account's Sheet refused by Google: the event keeps closed codes, none of Google's text or unlisted reason ──
     await exec(sql`UPDATE users SET google_sheet_id = 'mock-sheet' WHERE id = ${USER}`);
     const planted = `Unable to parse row: Dana ${CALLER} josé@example.com`;
     google.sheetRefusal = planted;
@@ -422,12 +422,12 @@ async function main() {
     assert.ok(google.calls.some((x) => x.includes("sheets.googleapis.com")), "presence: the Sheet was asked, and refused");
     const failed = rows<{ message: string; metadata: Record<string, unknown> }>(await exec(sql`SELECT message, metadata FROM events WHERE event = 'call_log_failed'`));
     assert.equal(failed.length, 1);
-    assert.equal(failed[0].message, "Push Appels échoué : permission_denied");
-    assert.deepEqual(Object.keys(failed[0].metadata).sort(), ["callId", "outcome"]);
-    assert.equal(failed[0].metadata.outcome, "permission_denied");
+    assert.equal(failed[0].message, "Push Appels échoué : permission_denied (403 other)");
+    assert.deepEqual(Object.keys(failed[0].metadata).sort(), ["callId", "googleReason", "googleStatus", "outcome"]);
+    assert.deepEqual([failed[0].metadata.outcome, failed[0].metadata.googleStatus, failed[0].metadata.googleReason], ["permission_denied", 403, "other"]);
     const all = JSON.stringify(rows(await exec(sql`SELECT message, metadata FROM events`)));
     assert.ok(!/Unable to parse|josé|Dana/.test(all), "none of Google's text in any event");
-    console.log("Sheet refusal at the call's end: the closed outcome only");
+    console.log("Sheet refusal at the call's end: closed codes only");
   } finally {
     delete g.window;
     await exec(sql`UPDATE users SET google_refresh_token = NULL, google_sheet_id = '' WHERE id = ${USER}`);

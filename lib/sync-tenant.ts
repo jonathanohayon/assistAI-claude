@@ -21,7 +21,7 @@ import { accountTimeZone } from "@/lib/account-timezone";
 import { accountRule, CLIENTS_HEADERS, CLIENTS_SHEET_TITLE, newRowNumber, upsertClient } from "@/lib/clients-sheet";
 import { ensureSheet } from "@/lib/sheets-helpers";
 import { getTenantGoogleClients } from "@/lib/google";
-import { classifyGoogleFailure, type GoogleOutcome, type GoogleResource } from "@/lib/google-failure";
+import { googleFailureFacts, googleFailureLine, type GoogleOutcome, type GoogleResource } from "@/lib/google-failure";
 
 /** Replaceable in tests. */
 export const syncTenantDeps = { getTenantGoogleClients };
@@ -42,11 +42,11 @@ export interface SyncTenantResult {
   outcome?: GoogleOutcome;
 }
 
-/** Records one failure: its step and closed outcome in errors[], the first one's in `outcome`. Never the error's text. */
+/** Records one failure: its step and closed facts in errors[], the first one's in `outcome`. Never the error's text. */
 function fail(result: SyncTenantResult, step: string, e: unknown, resource: GoogleResource) {
-  const outcome = classifyGoogleFailure(e, resource);
-  result.errors.push(`${step}: ${outcome}`);
-  if (!result.outcome) result.outcome = outcome;
+  const facts = googleFailureFacts(e, resource);
+  result.errors.push(`${step}: ${googleFailureLine(facts)}`);
+  if (!result.outcome) result.outcome = facts.outcome;
 }
 
 /**

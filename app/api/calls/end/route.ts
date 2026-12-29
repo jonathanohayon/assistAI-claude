@@ -15,7 +15,7 @@ import { attributionFromToken } from "@/lib/connectors/call-attribution";
 import { db } from "@/lib/db";
 import { calls } from "@/lib/db/schema";
 import { getTenantGoogleClients } from "@/lib/google";
-import { classifyGoogleFailure } from "@/lib/google-failure";
+import { googleFailureFacts, googleFailureLine } from "@/lib/google-failure";
 import { logEvent } from "@/lib/logger";
 import { summaryFailedEvent, summaryFailedWhatsappError } from "@/lib/provider-failure-events";
 import { callReceivedEvent } from "@/lib/call-received-event";
@@ -451,14 +451,14 @@ export async function POST(req: NextRequest) {
       });
     }
   } catch (e) {
-    const outcome = classifyGoogleFailure(e, "sheet"); // the closed code only, never the error's text
+    const facts = googleFailureFacts(e, "sheet"); // closed codes only, never the error's text
     await logEvent({
       source: "sheets",
       event: "call_log_failed",
-      message: `Push Appels échoué : ${outcome}`,
+      message: `Push Appels échoué : ${googleFailureLine(facts)}`,
       level: "error",
       userId: user.id,
-      metadata: { callId: callRow.id, outcome },
+      metadata: { callId: callRow.id, ...facts },
     });
   }
 

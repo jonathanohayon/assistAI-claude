@@ -7,7 +7,7 @@
 
 import assert from "node:assert/strict";
 
-import { classifyGoogleFailure, GOOGLE_THEIRS_OUTCOMES as SOURCE_THEIRS, isTheirsGoogleOutcome } from "../../lib/google-failure";
+import { classifyGoogleFailure, googleFailureFacts, googleFailureLine, GOOGLE_THEIRS_OUTCOMES as SOURCE_THEIRS, isTheirsGoogleOutcome } from "../../lib/google-failure";
 import { GOOGLE_MIXED_EVENTS, GOOGLE_THEIRS_OUTCOMES as CONSOLE_THEIRS, theirsView } from "../../lib/console-theirs-events";
 import { eventsForViewer } from "../../lib/engine-visibility";
 import { CONSOLE_INTERNAL_FR } from "../../lib/safe-error-codes";
@@ -50,6 +50,30 @@ for (const [label, err, resource, want] of CASES) assert.equal(classifyGoogleFai
 assert.equal(isTheirsGoogleOutcome("sheet_not_found"), true);
 for (const o of ["quota", "token", "network", "unknown", "SHEET_NOT_FOUND", "", null]) assert.equal(isTheirsGoogleOutcome(o), false, String(o));
 
+// ── The facts an event keeps: the outcome, the HTTP status, a LISTED reason word ──
+const NAMED = "Dana Mock dana.mock@example.com";
+const FACTS: Array<[string, unknown, unknown, string]> = [
+  ["our project's API is off", gaxios(403, apiErr(403, "PERMISSION_DENIED", ["accessNotConfigured"])), { outcome: "unknown", googleStatus: 403, googleReason: "accessNotConfigured" }, "unknown (403 accessNotConfigured)"],
+  ["quota", gaxios(429, apiErr(429, "RESOURCE_EXHAUSTED", ["rateLimitExceeded"])), { outcome: "quota", googleStatus: 429, googleReason: "rateLimitExceeded" }, "quota (429 rateLimitExceeded)"],
+  ["the general status alone", gaxios(404, apiErr(404, "NOT_FOUND")), { outcome: "sheet_not_found", googleStatus: 404, googleReason: "NOT_FOUND" }, "sheet_not_found (404 NOT_FOUND)"],
+  ["dead token", gaxios(400, { error: "invalid_grant", error_description: NAMED }), { outcome: "token", googleStatus: 400, googleReason: "invalid_grant" }, "token (400 invalid_grant)"],
+  ["no answer", Object.assign(new Error(NAMED), { code: "ECONNRESET" }), { outcome: "network", googleReason: "ECONNRESET" }, "network (ECONNRESET)"],
+  ["a name and an address as text, reason, status and token error", gaxios(403, { error: { code: 403, status: NAMED, message: NAMED, errors: [{ reason: NAMED, message: NAMED }], details: [{ reason: NAMED }] } }), { outcome: "permission_denied", googleStatus: 403, googleReason: "other" }, "permission_denied (403 other)"],
+  ["a name as the token error", gaxios(400, { error: NAMED, error_description: NAMED }), { outcome: "unknown", googleStatus: 400, googleReason: "other" }, "unknown (400 other)"],
+  ["a listed word beside an unlisted one", gaxios(403, apiErr(403, NAMED, [NAMED, "forbidden"])), { outcome: "permission_denied", googleStatus: 403, googleReason: "forbidden" }, "permission_denied (403 forbidden)"],
+  ["a status that is not one", { response: { status: 15550100123, data: {} } }, { outcome: "unknown" }, "unknown"],
+  ["a code that is not a network one", Object.assign(new Error(NAMED), { code: NAMED }), { outcome: "unknown" }, "unknown"],
+  ["a plain error", new Error(NAMED), { outcome: "unknown" }, "unknown"],
+  ["a string", NAMED, { outcome: "unknown" }, "unknown"],
+  ["null", null, { outcome: "unknown" }, "unknown"],
+];
+for (const [label, err, facts, line] of FACTS) {
+  const got = googleFailureFacts(err, "sheet");
+  assert.deepEqual(got, facts, label);
+  assert.equal(googleFailureLine(got), line, label);
+  assert.ok(!/dana|mock|@/i.test(JSON.stringify(got) + googleFailureLine(got)), `${label}: nothing of the name or the address`);
+}
+
 // ── The console: planted words never reach the tenant ───────────────────
 const USER = "11111111-1111-4111-8111-111111111111";
 /** Upstream text a stored row may carry (message + metadata). */
@@ -68,7 +92,7 @@ for (const event of GOOGLE_MIXED_EVENTS) {
   for (const level of ["error", "warn"]) {
     // Customer's side: the rebuilt line + { outcome } only.
     for (const outcome of CONSOLE_THEIRS) {
-      const row = { id: "r", level, event, message: PLANTED_MSG, metadata: { ...PLANTED_META, outcome }, userId: USER };
+      const row = { id: "r", level, event, message: PLANTED_MSG, metadata: { ...PLANTED_META, outcome, googleStatus: 403, googleReason: "accessNotConfigured" }, userId: USER };
       const [shown] = eventsForViewer([row], false);
       assert.deepEqual(shown.metadata, { outcome }, `${event}/${outcome}: outcome only`);
       assert.ok(shown.message.includes(outcome), `${event}/${outcome}: the line names the outcome: ${shown.message}`);
