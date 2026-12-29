@@ -25,6 +25,7 @@ import { orphanEventsSummary } from "@/lib/events/orphan-scrub";
 import { orphanEventsScrubSafely } from "@/lib/events/orphan-scrub-run";
 import { notTryAccount } from "@/lib/voice-try/predicate";
 import { voiceTryCleanupSafely, voiceTrySummary } from "@/lib/voice-try/purge";
+import { ccTryCleanupSafely } from "@/lib/cc-voice-try/purge";
 import { recordTrialHistory } from "@/lib/trial-history";
 import {
   parseTrialEndEmailSwitch,
@@ -65,6 +66,9 @@ import {
 //      account's test calls and events older than 30 days (once a day, at
 //      03 UTC, bounded). Fail-safe: a failure is one admin event
 //      (voice_try_purge_failed), never a failed cron.
+//   4b) The call-center demo's voice try (lib/cc-voice-try/purge.ts): its
+//      ledgers pruned to their windows and its events older than 30 days
+//      deleted, bounded, every run. Fail-safe (cc_voice_try_purge_failed).
 //   5) The events left unscrubbed by accounts deleted before #706 (#708,
 //      lib/events/orphan-scrub-run.ts): user-less events created before the
 //      cutoff, content-gated (the #706 scrub; message blanked unless a known
@@ -403,6 +407,10 @@ export async function GET(req: NextRequest) {
   // The detail block keeps its previous shape (the counts only); the step states feed the summary fields.
   const voiceTry = { calls: voiceTryRun.calls, events: voiceTryRun.events, ledgerEntries: voiceTryRun.ledgerEntries, failed: voiceTryRun.failed };
 
+  // ─── Phase 4b : the call-center demo's voice try ─────────────────────
+  // Never throws (a failed step is one cc_voice_try_purge_failed event).
+  const ccVoiceTry = await ccTryCleanupSafely(now);
+
   // ─── Phase 5 : pre-#706 orphan events (#708) ─────────────────────────
   // Never throws (orphanEventsScrubSafely reports orphan_events_scrub_failed).
   // `startedAt`: the route's own start, so the step's route budget counts the phases above.
@@ -428,6 +436,7 @@ export async function GET(req: NextRequest) {
     ...(trialEndEmail === "on" ? { pausedForMinutesCount, pausedEmailedCount: pausedEmailed.length } : {}),
     // Only when the try's cleanup did something, so the response is otherwise the previous one.
     ...(voiceTry.calls + voiceTry.events + voiceTry.ledgerEntries + voiceTry.failed > 0 ? { voiceTry } : {}),
+    ...(ccVoiceTry.events + ccVoiceTry.ledgerEntries + ccVoiceTry.failed > 0 ? { ccVoiceTry } : {}),
   });
 }
 

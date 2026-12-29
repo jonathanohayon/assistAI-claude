@@ -14,6 +14,7 @@ import {
 } from "@/lib/agent/tool-outcome-alert";
 import { parseJsonBody } from "@/lib/api/request-parsing";
 import { alertAdmins } from "@/lib/alerts";
+import { CC_TRY_EVENT_MESSAGE, isCcTryEvent, isCcTryUnknownEvent, logCcTryEvent } from "@/lib/cc-voice-try/events";
 import { intakeEventName } from "@/lib/event-classes";
 import {
   droppedKeysMetric,
@@ -57,6 +58,15 @@ export async function POST(req: NextRequest) {
       { error: "source + event + message requis" },
       { status: 400 },
     );
+  }
+
+  // A session of the call-center demo's voice try (no account): stored under
+  // its one admin-only name, ids and numbers only (lib/cc-voice-try/events.ts).
+  // The alerts on our own services still read the posted name, never its message.
+  if (isCcTryEvent(body) || (await isCcTryUnknownEvent(body))) {
+    await logCcTryEvent(body.event, { level: body.level, metadata: body.metadata });
+    await alertOnServiceEvent(body.event, CC_TRY_EVENT_MESSAGE, body.metadata, async () => null);
+    return NextResponse.json({ ok: true });
   }
 
   // Decided at WRITE time (lib/events/worker-intake.ts): an AUDIT name is the
@@ -128,33 +138,41 @@ export async function POST(req: NextRequest) {
   if (toolOutcome && reducedAccount) void fireToolOutcomeAlert({ userId: reducedAccount, fields: toolOutcome });
   if (callEnd && reducedAccount) void fireCallEndNotDelivered({ userId: reducedAccount, fields: callEnd });
 
+  await alertOnServiceEvent(body.event, body.message, body.metadata, () =>
+    resolveEventUserId({ userId: body.userId ?? null, metadata: body.metadata }).catch(() => null),
+  );
+  return NextResponse.json({ ok: true });
+}
+
+/** The admin alerts of a worker event about our own services (engines, config). */
+async function alertOnServiceEvent(
+  name: string,
+  message: string,
+  metadata: Record<string, unknown> | undefined,
+  accountOf: () => Promise<string | null>,
+): Promise<void> {
   // A realtime provider refused the worker's key (xAI incident 04/12): one
   // critical alert per outage + a daily reminder, the state in the DB
   // (lib/provider-refused-alert.ts). Never throws (fail-open).
-  if (body.event === PROVIDER_REFUSED_EVENT) {
-    await alertProviderRefused({
-      metadata: body.metadata,
-      accountId: await resolveEventUserId({ userId: body.userId ?? null, metadata: body.metadata }).catch(() => null),
-    });
+  if (name === PROVIDER_REFUSED_EVENT) {
+    await alertProviderRefused({ metadata, accountId: await accountOf() });
   }
   // The worker's probe sees the provider answer again: clear the state, one « OK again ».
-  if (body.event === PROVIDER_RECOVERED_EVENT) {
-    await alertProviderRecovered({ metadata: body.metadata });
+  if (name === PROVIDER_RECOVERED_EVENT) {
+    await alertProviderRecovered({ metadata });
   }
 
   // Worker events that mean calls are failing (lib/monitoring-rules EVENT_ALERTS):
   // alert at once, deduped per event + code, quiet hours for warnings.
-  const rule = EVENT_ALERTS[body.event];
+  const rule = EVENT_ALERTS[name];
   if (rule) {
-    const code = String(body.metadata?.["code"] ?? body.metadata?.["missingKey"] ?? body.metadata?.["requested"] ?? "");
+    const code = String(metadata?.["code"] ?? metadata?.["missingKey"] ?? metadata?.["requested"] ?? "");
     await alertAdmins({
-      key: `${body.event}:${code || "-"}`,
+      key: `${name}:${code || "-"}`,
       subject: rule.subject(code || "unknown"),
-      body: `${body.message}\n\n${rule.hint}`,
+      body: `${message}\n\n${rule.hint}`,
       dedupMs: rule.dedupMs,
       severity: rule.severity,
     });
   }
-
-  return NextResponse.json({ ok: true });
 }

@@ -64,6 +64,8 @@ export interface FinanceStats {
   byEngine: EngineCost[];
   /** Global scope only: the vox real-voice try's own line (#669), outside every other figure. */
   voiceTry?: { label: string; minutes: number; cost: CategoryCost };
+  /** Global scope only: the call-center demo's voice try, outside every other figure. */
+  ccVoiceTry?: { label: string; minutes: number; cost: CategoryCost };
 }
 
 export interface CostRates {
