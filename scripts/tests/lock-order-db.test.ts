@@ -16,8 +16,11 @@
 //   5. a payment confirmed, then the deletion, and the deletion, then the
 //      payment (a plan order and a products order): both finish, no lock
 //      conflict, the account gone, the order kept as paid.
+//   6. a campaign result while an ordinary edit of the account and of the
+//      campaign is not committed yet: it doesn't wait for it.
 // Without the account's and the campaign's locks first in campaign-result, 1
 // is RED (a lock conflict); without the retry, 3 and 4 are RED. 2 and 5 are controls.
+// With a stronger lock (FOR UPDATE) in campaign-result, 6 is RED.
 // Provoked states (declared): the rows seeded by SQL, the mock triggers.
 // Plain `npm test` skips it. Run it with:  bash scripts/lock-order-db.sh
 // Mock data only (example.test, +1555 numbers).
@@ -283,6 +286,28 @@ async function main() {
       assert.equal((await deadlocks()) - before, 0, `${name}: no lock conflict`);
       console.log(`ok: 5. ${name}: both finish, no lock conflict, the order kept as paid`);
     }
+  }
+
+  // ── 6. An ordinary edit doesn't hold a result back ────────────────────
+  {
+    const uid = await account(8);
+    const x = await campaign(8, uid);
+    // Another contact still waits: the result doesn't complete the campaign (that write does wait for the edit).
+    await db.execute(sql`INSERT INTO campaign_contacts (campaign_id, user_id, phone_number) VALUES (${x.c}, ${uid}, '+15550100008')`);
+    const other = postgres(url!, { max: 1, prepare: false });
+    const seen = await other.begin(async (tx) => {
+      await tx`UPDATE users SET display_name = 'Edited' WHERE id = ${uid}`;
+      await tx`UPDATE campaigns SET name = 'Edited' WHERE id = ${x.c}`;
+      const r = settle(result(x));
+      const late = new Promise<"waits">((ok) => setTimeout(() => ok("waits"), 5000));
+      return { r, first: await Promise.race([r.then(() => "answered" as const), late]) };
+    });
+    await other.end();
+    const r = await seen.r;
+    assert.equal(seen.first, "answered", "the result waited for the edit");
+    assert.equal(r.e, undefined, `the result: ${r.e}`);
+    assert.equal(r.v!.status, 200);
+    console.log("ok: 6. a campaign result doesn't wait for an ordinary edit of the account or of the campaign");
   }
 }
 
