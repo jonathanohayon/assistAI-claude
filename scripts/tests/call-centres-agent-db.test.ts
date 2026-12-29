@@ -110,14 +110,15 @@ async function main() {
     const list = await rows(sql`SELECT a.*, a.mission::text AS stored, a.xmin::text AS x FROM outbound_agents a WHERE user_id = ${RECEPTION} OR id = ${OLD_AGENT} ORDER BY id`);
     const served = [];
     for (const a of list) {
-      const c = await config(String(a.id));
+      // An agent the app did not make can't call from this site (lib/call-centres-api/opening.ts).
+      const c = await config(String(a.id), a.id === OLD_AGENT ? 409 : 200);
       served.push({ ...c, updatedAt: null });
     }
     return JSON.stringify({ list, read: list.map((a) => currentAgentMission(a.mission)), served });
   };
-  const config = async (agentId: string): Promise<Row> => {
+  const config = async (agentId: string, status = 200): Promise<Row> => {
     const res = await handleOutboundTestConfig(new NextRequest(`https://x.example.com/?agentId=${agentId}`, { headers: { "x-internal-secret": INTERNAL } }));
-    assert.equal(res.status, 200);
+    assert.equal(res.status, status);
     return (await res.json()) as Row;
   };
   const untouched = await others();
@@ -191,11 +192,11 @@ async function main() {
     const said = String(c.instructions);
     assert.deepEqual(
       { voice: c.voice, language: c.primaryLanguage, greeting: c.greetingInstructions, name: c.agentName, noise: c.noiseReductionLevel },
-      { voice: "cedar", language: "fr", greeting: "Bonjour, ici Exemple Jardins.", name: "Marc", noise: 3 },
+      { voice: "cedar", language: "fr", greeting: "Bonjour, je suis l'assistant vocal de l'entreprise Exemple Jardins, une intelligence artificielle. Bonjour, ici Exemple Jardins.", name: "Marc", noise: 3 },
     );
-    for (const part of ["Tu t'appelles Marc", "Entreprise : Exemple Jardins", "Création de jardins.", "Ouvert le samedi.", "Reste bref.", "Ne dis jamais :\nUn prix."]) assert.ok(said.includes(part), part);
+    for (const part of ["Ton prénom est Marc", "Entreprise : Exemple Jardins", "Création de jardins.", "Ouvert le samedi.", "Reste bref.", "Ne dis jamais :\nUn prix."]) assert.ok(said.includes(part), part);
     const en = await config(String(agentOf(await save(ONE, sale({ language: "en", voice: { ...VOICE, voiceId: "dana" } }))).id));
-    assert.deepEqual([en.voice, en.primaryLanguage, en.greetingInstructions, en.agentName], ["coral", "en", "", "Dana"]);
+    assert.deepEqual([en.voice, en.primaryLanguage, en.greetingInstructions, en.agentName], ["coral", "en", "Hello, I'm Exemple Jardins's voice assistant, an artificial intelligence.", "Dana"]);
 
     // The longest texts reach a test and a campaign's call whole, with what the core adds around them.
     const text = (name: string, n: number) => Array.from({ length: n / 10 }, (_, i) => `${name}${String(i).padStart(9, "0")}`).join("");
