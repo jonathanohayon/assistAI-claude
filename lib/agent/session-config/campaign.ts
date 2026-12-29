@@ -2,13 +2,10 @@
 // legacy route and the single session-config route run the SAME code: the
 // legacy response stays byte-identical. SERVER-ONLY.
 
-import { outboundKnowledgeText } from "@/lib/knowledge/outbound-sheet";
 import { accountSheetForOutbound } from "@/lib/knowledge/outbound-sheet-load";
-import { knowledgeFromOutbound } from "@/lib/knowledge/adapters";
-import { outboundKnowledgeParts } from "@/lib/knowledge/render";
-import { effectiveOutboundDisclosure, outboundGreetingWithDisclosure } from "@/lib/persona/outbound-disclosure";
 import { effectiveSpokenLanguages } from "@/lib/persona/languages";
 import { outboundSessionInstructions } from "@/lib/agent/session-instructions";
+import { campaignCall } from "@/lib/agent/session-config/campaign-call";
 import { servedLanguageRule } from "@/lib/agent/call-language-rule";
 import { voiceEngineOf } from "@/lib/voice/choice";
 import { eq } from "drizzle-orm";
@@ -17,7 +14,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireInternalSecret } from "@/lib/api/auth-guards";
 import { db } from "@/lib/db";
 import { campaignContacts, campaigns, outboundAgents } from "@/lib/db/schema";
-import { buildCampaignGreeting } from "@/lib/campaigns/prompt";
 import { getCampaignGoalFramings } from "@/lib/settings";
 import type { AgentPersonality } from "@/lib/voice-tuning";
 import { outboundEngineFields } from "@/lib/agent/session-config/outbound-engine-fields";
@@ -25,7 +21,6 @@ import { outboundModel, servedOutboundVoice } from "@/lib/voice/serve";
 import { outboundCallFeatures, outboundToolFields } from "@/lib/tools/adapters";
 import { capabilityInputsFor } from "@/lib/tools/load";
 import { outboundCapabilities } from "@/lib/tools/store";
-import { campaignGoalFields, missionFromCampaign } from "@/lib/mission/adapters";
 import { toEngineSettings } from "@/lib/voice/engine";
 import { decideEngineSafely, decideSalesEngine, LIVE_ENGINE_ALERT, type EngineFx } from "@/lib/engine-override-load";
 import { guardCallLanguageSafely } from "@/lib/engine-language-guard-load";
@@ -75,52 +70,15 @@ export async function handleCampaignConfig(req: NextRequest, engineFx: EngineFx 
           .limit(1)
       )[0] ?? null)
     : null;
-  // Knowledge (brick S1): the agent's facts and instructions through the
-  // Knowledge contract — identical text to before (route snapshots).
-  const agentKnowledge = outboundKnowledgeParts(knowledgeFromOutbound(agent ?? null));
   // Knowledge S5: the ACCOUNT's company sheet, only when the server switch
   // OUTBOUND_COMPANY_SHEET is on for this account (off = null = today).
   const accountSheet = await accountSheetForOutbound(campaign.userId);
   // Tools (T1): the same function as the receptionist and the screen.
   const toolInputs = await capabilityInputsFor(campaign.userId);
   const { capabilities } = outboundCapabilities(agent?.toolsConfig ?? null, toolInputs.account, toolInputs.plan);
-  // Mission (M1): the campaign's goal through the Mission contract —
-  // identical instructions (route snapshots).
-  const goal = campaignGoalFields(missionFromCampaign(campaign));
-  const persona = agent
-    ? {
-        agentName: agent.agentName,
-        voice: agent.voice,
-        language: agent.language,
-        instructions: agentKnowledge.instructions,
-        greeting: agent.greeting,
-        knowledge: outboundKnowledgeText(agentKnowledge.knowledge, accountSheet),
-        successCriteria: goal.successCriteria,
-      }
-    : {
-        // Campagne sans agent associé : défauts sûrs (la persona embarquée
-        // n'existe plus depuis la Phase 3). Objectif + critère de succès
-        // restent injectés dans le prompt via la campagne.
-        agentName: "Sarah",
-        voice: "marin",
-        language: "fr",
-        successCriteria: goal.successCriteria,
-        ...(accountSheet ? { knowledge: outboundKnowledgeText("", accountSheet) } : {}),
-      };
   // Framings de prompt éditables par l'admin (override des défauts par preset).
   const framings = await getCampaignGoalFramings();
-  const baseGreeting = buildCampaignGreeting({ persona }, {
-    contactName: contact.contactName,
-    phoneNumber: contact.phoneNumber,
-    vars: contact.vars,
-  });
-  // Outbound AI disclosure (Persona P5), OFF unless enabled on the agent
-  // (admins only for now). Off = today's greeting and instructions.
-  const disclosure = effectiveOutboundDisclosure(agent?.personaConfig);
-  const greetingInstructions = outboundGreetingWithDisclosure(baseGreeting, disclosure, {
-    language: persona.language || "fr",
-    agentName: (persona.agentName || "Sarah").trim(),
-  });
+  const { persona, greetingInstructions, instructionsInput } = campaignCall({ campaign, agent, contact, accountSheet, framings });
 
   // Voice contract (V2), served as `voiceConfig` (`voice` is the legacy voice
   // id the live worker reads). The legacy fields stay until worker V2 is live.
@@ -162,13 +120,7 @@ export async function handleCampaignConfig(req: NextRequest, engineFx: EngineFx 
   // the languages of the SERVED engine). Pure; its inputs are all read above
   // and never written in between, so the text is unchanged.
   const instructions = outboundSessionInstructions({
-    campaign: { goalPreset: goal.goalPreset, objective: goal.objective, persona },
-    contact: { contactName: contact.contactName, phoneNumber: contact.phoneNumber, vars: contact.vars },
-    framings,
-    primaryLanguage: persona.language || "fr",
-    spokenLanguages: effectiveSpokenLanguages(agent?.personaConfig),
-    baseGreeting,
-    disclosure,
+    ...instructionsInput,
     // Voice v2: the rule names the SERVED engine's languages and the admin's lock.
     languageRule: servedLanguageRule({
       primary: persona.language || "fr",
