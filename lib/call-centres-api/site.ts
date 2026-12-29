@@ -3,7 +3,7 @@
 
 import type { Site } from "@/lib/sites";
 
-export const CALL_CENTRES_SITE: Site = "leads";
+export const CALL_CENTRES_SITE = "leads" satisfies Site;
 /** The time zone of every account of this site, whatever its row stores. */
 export const CALL_CENTRES_TIME_ZONE = "Europe/Paris";
 

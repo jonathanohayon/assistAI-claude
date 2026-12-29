@@ -112,6 +112,7 @@ async function main() {
     ["existing VERIFIED, its own latest code", "verified@example.com", codes.get("verified@example.com")!],
     ["malformed code", "unverified@example.com", "12a456"],
     ["no address", "", "123456"],
+    ["malformed address", "unverified\0@example.com", codes.get("unverified@example.com")!],
     ["existing unverified, wrong code", "unverified@example.com", wrongFor(codes.get("unverified@example.com")!)],
     ["existing verified, wrong code", "verified@example.com", wrongFor(codes.get("verified@example.com")!)],
     ["existing unverified, expired code", "expired@example.com", codes.get("expired@example.com")!],
