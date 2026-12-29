@@ -89,10 +89,13 @@ import { sale, VOICE } from "./lib/call-centres-agent-samples";
 
   // [time to the end, seconds used, state, days left, seconds left]
   const table: [number, number, string, number, number][] = [
-    [7 * DAY - 1, 0, "active", 6, 1800],
+    [7 * DAY + 5_000, 0, "active", 7, 1800],
+    [7 * DAY - 1, 0, "active", 7, 1800],
+    [6 * DAY + 60_001, 0, "active", 7, 1800],
+    [6 * DAY + 60_000, 0, "active", 6, 1800],
     [DAY, 1, "active", 1, 1799],
-    [DAY - 1, 1799, "active", 0, 1],
-    [1, 0, "active", 0, 1800],
+    [DAY - 1, 1799, "active", 1, 1],
+    [1, 0, "active", 1, 1800],
     [0, 0, "ended_by_days", 0, 1800],
     [-3 * DAY, 60, "ended_by_days", 0, 1740],
     [3 * DAY, 1800, "ended_by_minutes", 3, 0],
@@ -104,6 +107,8 @@ import { sale, VOICE } from "./lib/call-centres-agent-samples";
     assert.deepEqual(l.trial, { state, endsAt: at(left).toISOString(), daysLeft }, `${left} ms, ${used} s`);
     assert.deepEqual(l.minutes, { includedSeconds: 1800, usedSeconds: used, leftSeconds }, `${left} ms, ${used} s`);
   }
+  assert.deepEqual(limitsOf(trial(DAY), -5, NOW).minutes, { includedSeconds: 1800, usedSeconds: 0, leftSeconds: 1800 });
+  assert.deepEqual(limitsOf(trial(DAY, -1), 0, NOW).minutes, { includedSeconds: 0, usedSeconds: 0, leftSeconds: 0 });
   assert.equal(limitsOf(trial(DAY, 45), 0, NOW).minutes.includedSeconds, 2700, "the minutes stored, not the offer's");
   assert.equal(mayPlaceRealCalls("any"), false, "no account places real calls yet");
   console.log(`ok: limits: ${table.length + 2} trials`);

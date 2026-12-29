@@ -187,7 +187,7 @@ async function main() {
     await talk(ONE, cid, lead, 61, start);
     await talk(ONE, cid, await contact(ONE, cid, "completed", 1, testContactVars()), 40, ago(DAY));
     const mid = await limits(ONE);
-    assert.deepEqual(mid.trial, { state: "active", endsAt: end, daysLeft: 4 });
+    assert.deepEqual(mid.trial, { state: "active", endsAt: end, daysLeft: 5 });
     assert.match(String(mid.trial.endsAt), /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/);
     assert.deepEqual(mid.minutes, { includedSeconds: 1800, usedSeconds: 101, leftSeconds: 1699 }, "the owner's own test call counts");
 
@@ -211,7 +211,7 @@ async function main() {
     await agrees("ended_by_minutes", "sales_trial_minutes_used");
     await talk(ONE, cid, lead, 600, ago(300));
     const usedUp = await limits(ONE);
-    assert.deepEqual([usedUp.trial.daysLeft, usedUp.minutes], [4, { includedSeconds: 1800, usedSeconds: 2400, leftSeconds: 0 }]);
+    assert.deepEqual([usedUp.trial.daysLeft, usedUp.minutes], [5, { includedSeconds: 1800, usedSeconds: 2400, leftSeconds: 0 }]);
     const ended = await setTrial(ONE, -8 * DAY, -DAY);
     await agrees("ended_by_days", "sales_trial_ended");
     assert.deepEqual((await limits(ONE)).trial, { state: "ended_by_days", endsAt: ended.end, daysLeft: 0 });
