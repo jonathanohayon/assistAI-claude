@@ -25,6 +25,7 @@ const read = (p: string) => readFileSync(join(ROOT, p), "utf8");
   assert.equal(actionErrorKey(403, { error: "Forbidden" }), "forbidden");
   assert.equal(actionErrorKey(409, { error: "invalid_transition", from: "completed", action: "pause" }), "changed");
   assert.equal(actionErrorKey(409, { error: "opening_unavailable" }), "agentCannotCall");
+  assert.equal(actionErrorKey(409, { error: "opening_unavailable", noAgent: true }), "unknown", "no agent: nothing said about one");
   assert.equal(actionErrorKey(500, null), "unknown", "500 with no body");
   assert.equal(actionErrorKey(500, { error: "boom: supplier text" }), "unknown", "never echoes a raw error");
   assert.equal(actionErrorKey(404, { error: "not_found" }), "notFound");
@@ -56,9 +57,9 @@ const read = (p: string) => readFileSync(join(ROOT, p), "utf8");
 // 3b. The launch panel says it too, for a start and for a test call; an agent's refusal never leaves it silent
 {
   const src = read("app/[locale]/dashboard/campaigns/campaign-launch.tsx");
-  assert.match(src, /setCannotCall\(data\.error === "opening_unavailable"\)/);
-  assert.match(src, /\{cannotCall && \(\s*<p role="alert"[^>]*>\s*\{t\("live\.actionError\.agentCannotCall"\)\}/);
-  assert.match(src, /data\.error === "opening_unavailable"\)\s*setTestMsg\(\{ ok: false, text: t\("live\.actionError\.agentCannotCall"\) \}\)/);
+  assert.match(src, /setCannotCall\(data\.error === "opening_unavailable" \? actionErrorKey\(res\.status, data\) : null\)/);
+  assert.match(src, /\{cannotCall && \(\s*<p role="alert"[^>]*>\s*\{t\(`live\.actionError\.\$\{cannotCall\}`, \{ action: "start" \}\)\}/);
+  assert.match(src, /data\.error === "opening_unavailable" && !data\.noAgent\)\s*setTestMsg\(\{ ok: false, text: t\("live\.actionError\.agentCannotCall"\) \}\)/);
 }
 
 // 4. Copy: same keys in fr/en/he, every message formats for both actions, no supplier or env name

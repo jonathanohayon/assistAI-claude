@@ -212,7 +212,8 @@ export type ActionErrorKey = "session" | "forbidden" | "notFound" | "changed" | 
  */
 export function actionErrorKey(status: number | null, body: unknown): ActionErrorKey {
   const code = body && typeof body === "object" ? (body as { error?: unknown }).error : undefined;
-  if (code === "opening_unavailable") return "agentCannotCall";
+  // A campaign without an agent: nothing to say about "this agent".
+  if (code === "opening_unavailable") return (body as { noAgent?: unknown }).noAgent === true ? "unknown" : "agentCannotCall";
   if (code === "invalid_transition" || status === 409) return "changed";
   if (code === "not_found" || status === 404) return "notFound";
   if (code === "Forbidden" || status === 403) return "forbidden";

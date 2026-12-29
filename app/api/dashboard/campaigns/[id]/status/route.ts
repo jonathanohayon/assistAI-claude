@@ -90,7 +90,7 @@ export async function POST(req: NextRequest, ctx: Ctx) {
 
   // Before anything is written: a campaign whose every call would be refused.
   if (rule.to === "running" && (await outboundCallRefused(row.site, r.userId, campaign.agentId)))
-    return NextResponse.json({ error: OPENING_UNAVAILABLE }, { status: 409 });
+    return NextResponse.json({ error: OPENING_UNAVAILABLE, ...(campaign.agentId ? {} : { noAgent: true }) }, { status: 409 });
 
   // Relance d'une campagne terminée/archivée : on re-met en file les contacts
   // non aboutis (échec / pas de réponse / messagerie / occupé / ignoré). Les

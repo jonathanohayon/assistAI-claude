@@ -85,7 +85,7 @@ export async function POST(req: NextRequest, ctx: Ctx) {
 
   // Before anything is counted, written or dialled: a call that would be refused.
   if (await outboundCallRefused(row.site, r.userId, campaign.agentId))
-    return NextResponse.json({ error: OPENING_UNAVAILABLE }, { status: 409 });
+    return NextResponse.json({ error: OPENING_UNAVAILABLE, ...(campaign.agentId ? {} : { noAgent: true }) }, { status: 409 });
 
   // Caller-id: the campaign's number if the account still owns it
   // (lib/campaigns/from-number.ts, re-checked at dial time: a number released

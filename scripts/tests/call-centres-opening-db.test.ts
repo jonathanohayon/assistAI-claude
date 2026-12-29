@@ -217,7 +217,8 @@ async function main() {
   };
   const answer = async (p: Promise<Response>) => {
     const res = await p;
-    return [res.status, ((await res.json()) as Body).error];
+    const { error, noAgent } = (await res.json()) as Body & { noAgent?: boolean };
+    return noAgent ? [res.status, error, "no agent"] : [res.status, error];
   };
   const start = (who: string, cid: string, action = "start") => answer(status.POST(post(who, { action }), on(cid)));
   const phone = (who: string, cid: string) => answer(testCall.POST(post(who, { phoneNumber: "+33199000002" }), on(cid)));
@@ -245,7 +246,8 @@ async function main() {
     const a = await older(owner);
     const [withIt, without] = [await ended(owner, a), await ended(owner, null)];
     const before = await stored();
-    for (const cid of [withIt, without]) assert.deepEqual([await start(owner, cid), await phone(owner, cid)], [NO, NO]);
+    assert.deepEqual([await start(owner, withIt), await phone(owner, withIt)], [NO, NO]);
+    assert.deepEqual([await start(owner, without), await phone(owner, without)], [[...NO, "no agent"], [...NO, "no agent"]]);
     for (const agent of [a, id(), "not-an-id"]) assert.deepEqual(await browser(owner, agent), NO);
     assert.equal(await stored(), before, "nothing counted, written, changed or deleted");
     assert.deepEqual(await start(owner, withIt, "archive"), [200, undefined], "putting it away stays possible");
