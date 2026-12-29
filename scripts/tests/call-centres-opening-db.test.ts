@@ -264,6 +264,8 @@ async function main() {
     const a = await older(who);
     const cid = await ended(who, a);
     const lead = await contact(who, cid, {}, "calling");
+    const draft = await campaign(who, a);
+    await db.execute(sql`UPDATE campaigns SET status = 'draft' WHERE id = ${draft}`);
     // Counted on the code before the opening existed, with this same data.
     const EXPECTED: [string, number, () => Promise<unknown>][] = [
       ["campaign config", 10, () => get("campaign", `campaignId=${cid}&contactId=${lead}`)],
@@ -273,6 +275,7 @@ async function main() {
       ["preview", 3, () => loadOutboundTestInstructionsInput(a, who)],
       ["test call", 8, () => phone(who, cid)],
       ["browser test", 9, () => browser(who, a)],
+      ["start", 7, () => start(who, draft)],
     ];
     for (const [what, count, run] of EXPECTED) {
       sent = 0;
