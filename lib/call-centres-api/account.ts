@@ -5,8 +5,7 @@
 
 import type { NextRequest, NextResponse } from "next/server";
 
-import { canonicalTimeZone } from "@/lib/account-timezone";
-import { userIdOnSite } from "@/lib/auth/account-lookup";
+import { siteEmailMatch, userIdOnSite } from "@/lib/auth/account-lookup";
 import { sessionPasswordValid } from "@/lib/auth/password-fingerprint";
 import { accountChanged } from "@/lib/connectors/expected-account";
 import { db } from "@/lib/db";
@@ -15,7 +14,7 @@ import { users } from "@/lib/db/schema";
 import { accountChangedAnswer, signedOut } from "./answers";
 import { sessionEnded } from "./ended-sessions";
 import { readSession, type SessionClaims } from "./session-token";
-import { CALL_CENTRES_SITE } from "./site";
+import { CALL_CENTRES_SITE, CALL_CENTRES_TIME_ZONE } from "./site";
 
 /** GET /account's answer. */
 export type Account = {
@@ -24,12 +23,25 @@ export type Account = {
   displayName: string;
   locale: "fr" | "en";
   timeZone: string;
-  country: string;
 };
 
-const DEFAULT_TIME_ZONE = "Europe/Paris";
-// Accounts store no country.
-const COUNTRY = "FR";
+/** Only a verified plain user signs in and acts here. */
+const mayAct = (u: { role: string; emailVerified: boolean }) => u.role === "user" && u.emailVerified === true;
+
+/**
+ * The account a sign-in is for, as the shared sign-in reads it (one query,
+ * whatever it finds). `emailVerified` says whether it may act here: one that
+ * may not, an admin included, is refused, counted and logged by the shared
+ * sign-in exactly as an unverified account.
+ */
+export async function signInAccount(email: string) {
+  const [u] = await db
+    .select({ id: users.id, email: users.email, passwordHash: users.passwordHash, emailVerified: users.emailVerified, role: users.role })
+    .from(users)
+    .where(siteEmailMatch(CALL_CENTRES_SITE, email))
+    .limit(1);
+  return u ? { id: u.id, email: u.email, passwordHash: u.passwordHash, emailVerified: mayAct(u) } : null;
+}
 
 /**
  * The account of a session whose token was read as live, or null: the session
@@ -47,20 +59,18 @@ export async function accountOfSession(claims: SessionClaims): Promise<Account |
       passwordHash: users.passwordHash, // read for its fingerprint, never returned
       displayName: users.displayName,
       locale: users.locale,
-      timeZone: users.timeZone,
     })
     .from(users)
     .where(userIdOnSite(CALL_CENTRES_SITE, claims.userId))
     .limit(1);
-  if (!u || u.role !== "user" || u.emailVerified !== true) return null;
+  if (!u || !mayAct(u)) return null;
   if (!sessionPasswordValid(claims.fingerprint, u.passwordHash)) return null;
   return {
     id: u.id,
     email: u.email,
     displayName: u.displayName,
     locale: u.locale === "en" ? "en" : "fr",
-    timeZone: canonicalTimeZone(u.timeZone) ?? DEFAULT_TIME_ZONE,
-    country: COUNTRY,
+    timeZone: CALL_CENTRES_TIME_ZONE,
   };
 }
 
