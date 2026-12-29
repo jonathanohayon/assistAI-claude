@@ -1779,7 +1779,6 @@
     "dangerKept": "Les enregistrements de vos paiements et de vos numéros (montants, dates, références de transaction) sont conservés, sans votre nom ni votre adresse e-mail. Une empreinte codée de votre adresse e-mail est conservée, uniquement pour qu'elle ne puisse pas ouvrir un nouvel essai.",
     "adminCannotDelete": "⚠️ En tant qu'admin, vous ne pouvez pas vous self-supprimer depuis ce menu (risque de lock-out de l'instance). Demandez à un autre admin de vous supprimer via le panneau /admin.",
     "deleteButton": "Supprimer mon compte",
-    "deletePaidTime": "Votre abonnement est payé jusqu'au {date}. Si vous supprimez votre compte maintenant, ce temps sera perdu.",
     "confirmRetypeEmailPre": "Pour confirmer, retapez votre adresse e-mail",
     "errEmailMismatch": "L'adresse e-mail saisie ne correspond pas.",
     "errNetwork": "Erreur réseau",

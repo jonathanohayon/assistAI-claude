@@ -1350,7 +1350,6 @@
           "button": "Delete the account",
           "what": "Your account, its agents and their numbers will be deleted. This is final: it can't be undone.",
           "trial": "Your trial can't be started again with this address.",
-          "paidTime": "Your subscription is paid until {date}. If you delete your account now, you will lose that time.",
           "field": "Retype your e-mail address to confirm",
           "confirm": "Delete permanently",
           "pending": "Deleting…",

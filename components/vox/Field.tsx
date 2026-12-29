@@ -7,8 +7,8 @@ import { cloneElement, type InputHTMLAttributes, type ReactElement, type ReactNo
 
 type ControlProps = { id?: string; "aria-describedby"?: string; "aria-invalid"?: boolean | "true" | "false" };
 
-export function fieldIds(id: string, has: { help?: boolean; error?: boolean; also?: string }) {
-  const ids = [has.also ?? "", has.help ? `${id}-help` : "", has.error ? `${id}-error` : ""].filter(Boolean);
+export function fieldIds(id: string, has: { help?: boolean; error?: boolean }) {
+  const ids = [has.help ? `${id}-help` : "", has.error ? `${id}-error` : ""].filter(Boolean);
   return ids.length ? ids.join(" ") : undefined;
 }
 
@@ -17,20 +17,17 @@ export function Field({
   label,
   help,
   error,
-  describedBy,
   children,
 }: {
   id: string;
   label: ReactNode;
   help?: ReactNode;
   error?: ReactNode;
-  /** The id of a text elsewhere on the page the control is described by too. */
-  describedBy?: string;
   children: ReactElement<ControlProps>;
 }) {
   const control = cloneElement(children, {
     id,
-    "aria-describedby": fieldIds(id, { help: !!help, error: !!error, also: describedBy }),
+    "aria-describedby": fieldIds(id, { help: !!help, error: !!error }),
     "aria-invalid": error ? true : undefined,
   });
   return (

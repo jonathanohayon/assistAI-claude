@@ -5,8 +5,6 @@ import { useState, useTransition } from "react";
 
 interface DeleteAccountSectionProps {
   email: string;
-  /** The last day of the paid subscription, already written out, while it is still ahead (lib/paid-time-left.ts). */
-  paidUntilDay?: string | null;
 }
 
 /**
@@ -20,7 +18,7 @@ interface DeleteAccountSectionProps {
  * Pattern UX standard SaaS pour actions destructives — Stripe / GitHub
  * font tous pareil avec retape de l'identifiant.
  */
-export function DeleteAccountSection({ email, paidUntilDay }: DeleteAccountSectionProps) {
+export function DeleteAccountSection({ email }: DeleteAccountSectionProps) {
   const t = useTranslations("DashboardSettings");
   const [opened, setOpened] = useState(false);
   const [confirm, setConfirm] = useState("");
@@ -83,11 +81,6 @@ export function DeleteAccountSection({ email, paidUntilDay }: DeleteAccountSecti
       onSubmit={submit}
       className="mt-4 flex flex-col gap-3 rounded-xl bg-white p-4 ring-1 ring-inset ring-red-200"
     >
-      {paidUntilDay ? (
-        <p id="delete-paid-time" className="text-sm font-medium text-red-900" data-delete-paid-time>
-          {t("deletePaidTime", { date: paidUntilDay })}
-        </p>
-      ) : null}
       <p className="text-sm text-red-900">
         {t("confirmRetypeEmailPre")}{" "}
         <code className="rounded bg-red-100 px-1.5 py-0.5 font-mono text-xs [overflow-wrap:anywhere]">
@@ -101,7 +94,6 @@ export function DeleteAccountSection({ email, paidUntilDay }: DeleteAccountSecti
         onChange={(e) => setConfirm(e.target.value)}
         autoComplete="off"
         placeholder={email}
-        aria-describedby={paidUntilDay ? "delete-paid-time" : undefined}
         className="rounded-lg border border-red-200 bg-white px-3 py-2 text-sm text-[var(--color-foreground)] shadow-xs focus:border-red-400 focus:outline-none focus:ring-4 focus:ring-red-100"
         autoFocus
       />

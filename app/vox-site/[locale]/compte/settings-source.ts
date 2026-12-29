@@ -27,8 +27,6 @@ export type VoxProfile = {
   timeZone?: string | null;
   /** VP 06/12: an admin account; the delete route refuses admins (403), so the page shows no delete block. Omitted = false. */
   isAdmin?: boolean;
-  /** The end of the paid subscription while it is still ahead (lib/paid-time-left.ts), an ISO instant. Omitted = none. */
-  paidUntil?: string | null;
 };
 
 export type VoxSettingsDeps = {
@@ -40,12 +38,11 @@ export type VoxSettingsDeps = {
 
 /** The real dependencies, loaded on first use (tests inject their own). */
 export async function defaultVoxSettingsDeps(): Promise<VoxSettingsDeps> {
-  const [{ auth }, { db }, { users }, { eq, sql }, { paidTimeLeft }] = await Promise.all([
+  const [{ auth }, { db }, { users }, { eq, sql }] = await Promise.all([
     import("@/auth"),
     import("@/lib/db"),
     import("@/lib/db/schema"),
     import("drizzle-orm"),
-    import("@/lib/paid-time-left"),
   ]);
   return {
     userId: async () => (await auth())?.user?.id ?? null,
@@ -60,13 +57,11 @@ export async function defaultVoxSettingsDeps(): Promise<VoxSettingsDeps> {
           hasPassword: sql<boolean>`${users.passwordHash} <> ''`,
           timeZone: users.timeZone,
           role: users.role,
-          subscriptionStatus: users.subscriptionStatus,
-          paidUntil: users.paidUntil,
         })
         .from(users)
         .where(eq(users.id, userId))
         .limit(1);
-      return u ? { email: u.email, displayName: u.displayName, hasPassword: u.hasPassword === true, timeZone: u.timeZone ?? null, isAdmin: u.role === "admin", paidUntil: paidTimeLeft(u, new Date())?.toISOString() ?? null } : null;
+      return u ? { email: u.email, displayName: u.displayName, hasPassword: u.hasPassword === true, timeZone: u.timeZone ?? null, isAdmin: u.role === "admin" } : null;
     },
   };
 }

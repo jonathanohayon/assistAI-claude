@@ -2,7 +2,6 @@
 // the real ones; the tests pass mocks). SERVER ONLY.
 import { AccountNav } from "@/components/vox/AccountNav";
 import { AccountSettings } from "@/components/vox/AccountSettings";
-import { voxDay } from "@/components/vox/billing";
 import { voxT } from "@/components/vox/i18n";
 import { voxAccountHeadLabel } from "@/components/vox/app-shell-switch";
 import { VOX_APP_SHELL_SERVED } from "@/lib/vox-app-shell-switch";
@@ -27,13 +26,12 @@ export async function renderSettingsPage(locale: string, deps: VoxSettingsDeps, 
     effective: displayTimeZone({ timeZone: stored, site: "vox" }),
     siteDefault: SITE_DEFAULT_TIME_ZONE.vox,
   };
-  const paidUntilDay = profile.paidUntil ? voxDay(profile.paidUntil, l, timeZone.effective) : null;
   return (
     <>
       <PageHead label={voxAccountHeadLabel(t, shell)} title={t("account.settings.h1")} lede={t("account.settings.lede")} />
       <AccountNav locale={l} current="settings" shell={shell} />
       <div className="vx-wrap vx-account__wrap">
-        <AccountSettings locale={l} accountId={accountId} profile={profile} timeZone={timeZone} paidUntilDay={paidUntilDay} />
+        <AccountSettings locale={l} accountId={accountId} profile={profile} timeZone={timeZone} />
       </div>
     </>
   );
