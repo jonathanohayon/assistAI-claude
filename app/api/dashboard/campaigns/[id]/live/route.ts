@@ -13,6 +13,7 @@ import {
   type CallWindow,
   type DispatchTick,
 } from "@/lib/campaigns/live";
+import { campaignForBrowser } from "@/lib/campaigns/managed-campaign";
 import { dispatchMode } from "@/lib/campaigns/dispatch-mode";
 import { campaignEventsWhere, eventContactId } from "@/lib/campaigns/live-events";
 import { eventRowForBrowser } from "@/lib/event-display";
@@ -99,7 +100,7 @@ export async function GET(req: NextRequest, ctx: Ctx) {
     if (c.status === "queued" && (!c.nextAttemptAt || c.nextAttemptAt <= now)) dueQueued++;
   }
 
-  const callWindow = campaign.callWindow as CallWindow;
+  const callWindow = campaignForBrowser(campaign).callWindow as CallWindow;
   let lastTick: DispatchTick | null = null;
   try {
     lastTick = tickRaw ? (JSON.parse(tickRaw) as DispatchTick) : null;

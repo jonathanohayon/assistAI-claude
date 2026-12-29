@@ -20,6 +20,7 @@ import { consumeRateLimit } from "@/lib/rate-limit-db";
 import { testCallLimitOpts, testCallRateLimited } from "@/lib/campaigns/test-call-limit";
 import { testContactVars } from "@/lib/campaigns/test-contact";
 import { siteOnlyRefusal } from "@/lib/api/site-guard";
+import { managedCampaignRefusal } from "@/lib/campaigns/managed-campaign";
 import { managedAgentRefusal } from "@/lib/campaigns/managed-agent";
 import { expiredGraceRefused, SUBSCRIPTION_EXPIRED } from "@/lib/expired-grace-gate";
 
@@ -79,7 +80,7 @@ export async function POST(req: NextRequest, ctx: Ctx) {
   if (!found)
     return NextResponse.json({ error: "not_found" }, { status: 404 });
   const { campaign, site } = found;
-  const managed = await managedAgentRefusal(campaign.agentId);
+  const managed = managedCampaignRefusal(campaign) ?? (await managedAgentRefusal(campaign.agentId));
   if (managed) return managed;
 
   // Caller-id: the campaign's number if the account still owns it

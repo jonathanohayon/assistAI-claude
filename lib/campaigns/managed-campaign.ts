@@ -1,0 +1,54 @@
+// The campaigns of the call-centres app in the dashboard: shown there, and
+// paused there, nothing else. Any other campaign goes through here unchanged.
+// SERVER-ONLY.
+
+import { NextResponse } from "next/server";
+
+import { auth } from "@/auth";
+import { liftBrake, pauseFromDashboard } from "@/lib/call-centres-api/campaign-brake";
+import { isAppWindow } from "@/lib/call-centres-api/campaign-window";
+import { hasAppCampaign } from "@/lib/call-centres-api/campaigns";
+import type { Campaign } from "@/lib/db/schema";
+import { MANAGED_IN_APP } from "@/lib/mission/store";
+import { isUuid } from "@/lib/uuid";
+
+const refused = () => NextResponse.json({ error: MANAGED_IN_APP }, { status: 409 });
+
+/** The 409 to a change, an import, a test call or a deletion of such a campaign; null = go on. */
+export const managedCampaignRefusal = (campaign: Pick<Campaign, "callWindow">): NextResponse | null => (isAppWindow(campaign.callWindow) ? refused() : null);
+
+/**
+ * A campaign as a browser gets it: any other one is given back as it is. Of
+ * the app's, `pausedByAdmin` is all that is said of an admin's pause.
+ */
+export function campaignForBrowser<T extends Pick<Campaign, "callWindow">>(campaign: T): T & { managedInApp?: true; pausedByAdmin?: boolean } {
+  if (!isAppWindow(campaign.callWindow)) return campaign;
+  const { brake, ...callWindow } = campaign.callWindow as Campaign["callWindow"] & { brake?: unknown };
+  return { ...campaign, callWindow, managedInApp: true, pausedByAdmin: brake !== undefined };
+}
+
+/** The admin acting for the account (?asUserId, checked by resolveTargetUserId), or null for its owner. */
+async function adminFor(accountId: string): Promise<string | null> {
+  const actor = (await auth())?.user?.id;
+  return actor && actor !== accountId ? actor : null;
+}
+
+/** An action of the dashboard on a campaign of the app; null = the campaign is another one. */
+export async function managedCampaignAction(accountId: string, campaign: Campaign, action: string): Promise<NextResponse | null> {
+  if (!isAppWindow(campaign.callWindow)) return null;
+  if (action !== "pause") return refused();
+  const paused = await pauseFromDashboard(accountId, campaign.id, await adminFor(accountId));
+  if (!paused) return NextResponse.json({ error: "not_found" }, { status: 404 });
+  if (paused === "invalid_transition") return NextResponse.json({ error: paused, from: campaign.status, action }, { status: 409 });
+  return NextResponse.json({ campaign: campaignForBrowser(paused) });
+}
+
+/** The action of an admin only, for the app's campaigns only. */
+export const LIFT_ACTION = "lift";
+/** null = not a campaign of the app: there is no such action. */
+export async function liftManagedCampaign(accountId: string, id: string): Promise<NextResponse | null> {
+  if (!isUuid(id)) return null;
+  if (!(await adminFor(accountId))) return (await hasAppCampaign(accountId, id)) ? NextResponse.json({ error: "Forbidden" }, { status: 403 }) : null;
+  const lifted = await liftBrake(accountId, id);
+  return lifted && NextResponse.json({ campaign: campaignForBrowser(lifted) });
+}

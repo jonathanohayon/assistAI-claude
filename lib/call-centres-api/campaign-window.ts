@@ -3,8 +3,8 @@
 //   app              the mark: a campaign without it is not the app's;
 //   hours            the app's days and windows, in minutes;
 //   pausedBecause    why it is paused, when a reason was written;
-//   brake            who paused it from the dashboard for the account, and
-//                    when: never sent to a browser nor to the app;
+//   brake            there while an admin holds it (./campaign-brake.ts):
+//                    no answer repeats what it holds;
 //   the shared keys  (timezone, days, startHour, endHour, respectDnc) are the
 //                    shared dialler's, and hold no hour at all: it never
 //                    calls for such a campaign.

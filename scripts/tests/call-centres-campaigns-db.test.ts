@@ -157,7 +157,7 @@ async function main() {
     await window({ pausedBecause: "offer_changed" });
     assert.equal(await because(), "another_paused_by_tamara");
     const told = JSON.stringify((await get("campaigns?limit=200")).json);
-    assert.ok(!told.includes("brake") && !told.includes(RECEPTION), "who paused is not said");
+    assert.ok(!told.includes("brake") && !told.includes(RECEPTION));
     await db.execute(sql`DELETE FROM campaigns WHERE id = ${id(2)}`);
     await kit.plant(TWO, mock(2, { state: "paused" }), { window: { brake } }); // another account's changes nothing
     assert.equal(await because(), "agent_missing");

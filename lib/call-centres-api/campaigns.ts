@@ -20,6 +20,11 @@ import { isAppCampaignSql, isBrakedSql } from "./campaign-window";
 export const theCampaignsOf = (accountId: string) => and(eq(campaigns.userId, accountId), isAppCampaignSql());
 export const theCampaign = (accountId: string, id: string) => and(eq(campaigns.id, id), theCampaignsOf(accountId));
 
+export async function hasAppCampaign(accountId: string, id: string): Promise<boolean> {
+  const [known] = await db.select({ id: campaigns.id }).from(campaigns).where(theCampaign(accountId, id)).limit(1);
+  return known !== undefined;
+}
+
 /** Its contacts counted once each. The owner's own test calls are not among them. */
 async function progressOf(ids: string[]): Promise<Map<string, Progress>> {
   if (ids.length === 0) return new Map();
@@ -83,10 +88,7 @@ export async function listCampaigns(
   { limit, state, cursor, from }: CampaignPage,
 ): Promise<{ items: Campaign[]; nextCursor: string | null; total: number } | null> {
   const listed = and(theCampaignsOf(accountId), state ? inArray(campaigns.status, statusesOf(state)) : undefined);
-  if (cursor) {
-    const [known] = await db.select({ id: campaigns.id }).from(campaigns).where(theCampaign(accountId, cursor)).limit(1);
-    if (!known) return null;
-  }
+  if (cursor && !(await hasAppCampaign(accountId, cursor))) return null;
   // Compared in the database: it keeps finer instants than a Date.
   const after = cursor ? sql`(${campaigns.createdAt}, ${campaigns.id}) < (SELECT c.created_at, c.id FROM campaigns c WHERE c.id = ${cursor})` : undefined;
   const [rows, [{ total }]] = await Promise.all([
@@ -110,8 +112,7 @@ export type SharedContacts = { campaignId: string; name: string; count: number }
  * and how many of them, the newest first. null = no such campaign.
  */
 export async function readSharedContacts(accountId: string, id: string): Promise<SharedContacts[] | null> {
-  const [known] = await db.select({ id: campaigns.id }).from(campaigns).where(theCampaign(accountId, id)).limit(1);
-  if (!known) return null;
+  if (!(await hasAppCampaign(accountId, id))) return null;
   const waiting = db
     .selectDistinct({ phoneNumber: campaignContacts.phoneNumber })
     .from(campaignContacts)
