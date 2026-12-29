@@ -13,7 +13,7 @@ import { accountBillingPathLocalized, SIGNED_OUT_PAYMENT, signedOutPaymentPath }
 import { resolveSite } from "@/lib/site-resolve";
 import { accountSite } from "@/lib/site-url";
 import { activateProductsOrder } from "@/lib/order-activation";
-import { alertRefusedPayment, alertSecondPayment, answerToKeep, markOrderFailed } from "@/lib/payment-return";
+import { alertRefusedPayment, alertSecondPayment, markOrderFailed } from "@/lib/payment-return";
 import { isUuid } from "@/lib/uuid";
 import { HYP_CCODE_SUCCESS, reportPaymentForDeletedAccount } from "@/lib/payment-deleted-account";
 
@@ -233,7 +233,7 @@ export async function GET(req: NextRequest) {
           status: "paid",
           paidAt: now,
           hypTransactionId: txnId,
-          rawResponse: answerToKeep(verify.raw),
+          rawResponse: verify.raw,
         })
         .where(eq(paymentOrders.id, order.id));
 

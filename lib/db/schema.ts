@@ -985,9 +985,7 @@ export const paymentOrders = pgTable("payment_orders", {
   // Référence transaction HYP (Id) posée à l'activation. Unique → idempotence.
   hypTransactionId: text("hyp_transaction_id").unique(),
   // Réponse VERIFY brute (debug / audit / litige). PERSONAL (card digits,
-  // payer name): set NULL when the account is deleted (fullyDeleteUser); an
-  // answer that arrives after that keeps its accounting fields only
-  // (lib/payment-return.ts answerToKeep, the one writer).
+  // payer name): set NULL when the account is deleted (fullyDeleteUser).
   rawResponse: jsonb("raw_response").$type<Record<string, unknown>>(),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
