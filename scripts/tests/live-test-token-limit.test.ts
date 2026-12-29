@@ -320,7 +320,7 @@ async function main() {
   {
     const w = makeWorld();
     const r = await w.post({ agentId: APP_AGENT });
-    assert.deepEqual([r.status, r.json, w.minted], [409, { error: "managed_in_app" }, []]);
+    assert.deepEqual([r.status, r.json, w.minted, w.claims], [409, { error: "managed_in_app" }, [], []], "nothing counted either");
     assert.equal((await w.post({ agentId: AGENT })).status, 200);
     assert.deepEqual(w.minted, [{ userId: TENANT, testAgentId: AGENT }]);
   }

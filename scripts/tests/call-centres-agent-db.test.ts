@@ -284,6 +284,8 @@ async function main() {
     const edit = agent as unknown as { PATCH: Handler };
     const campaigns = (await import("../../app/api/dashboard/campaigns/route")) as unknown as { POST: Handler };
     const campaign = (await import("../../app/api/dashboard/campaigns/[id]/route")) as unknown as { PATCH: Handler };
+    const status = (await import("../../app/api/dashboard/campaigns/[id]/status/route")) as unknown as { POST: Handler };
+    const testCall = (await import("../../app/api/dashboard/campaigns/[id]/test-call/route")) as unknown as { POST: Handler };
     const { liveTestDeps } = await import("../../lib/live-test/deps");
     for (const viewer of [ONE, ADMIN]) {
       const ask = async (h: Handler, method: string, of: string | null, body?: object) => {
@@ -324,6 +326,20 @@ async function main() {
       assert.equal(c.agentId, id(0xb03));
       assert.deepEqual(await ask(campaign.PATCH, "PATCH", String(c.id), { name: "Other", agentId: mine }), refused("managed_in_app", 409));
       assert.deepEqual((await rows(sql`SELECT name, agent_id FROM campaigns WHERE id = ${String(c.id)}`))[0], { name: "Mock", agent_id: id(0xb03) });
+      // A campaign that has it all the same: neither started nor tried, nothing written.
+      await db.execute(sql`UPDATE campaigns SET agent_id = ${mine}, status = 'completed' WHERE id = ${String(c.id)}`);
+      await db.execute(sql`INSERT INTO campaign_contacts (campaign_id, user_id, phone_number, status) VALUES (${String(c.id)}, ${ONE}, '+33100000001', 'failed')`);
+      const state = async () => JSON.stringify([await rows(sql`SELECT * FROM campaigns WHERE id = ${String(c.id)}`), await rows(sql`SELECT * FROM campaign_contacts`), await rows(sql`SELECT * FROM app_settings`)]);
+      const held = await state();
+      assert.deepEqual(await ask(status.POST, "POST", String(c.id), { action: "start" }), refused("managed_in_app", 409));
+      assert.deepEqual(await ask(testCall.POST, "POST", String(c.id), { phoneNumber: "+33100000002" }), refused("managed_in_app", 409));
+      assert.equal(await state(), held);
+      assert.equal((await ask(status.POST, "POST", String(c.id), { action: "archive" })).status, 200, "stopping it stays possible");
+      await db.execute(sql`UPDATE campaigns SET agent_id = ${id(0xb03)}, status = 'draft' WHERE id = ${String(c.id)}`);
+      assert.equal((await ask(testCall.POST, "POST", String(c.id), { phoneNumber: "+33100000002" })).json.error, "no_caller_id", "any other agent: as before");
+      assert.equal((await ask(status.POST, "POST", String(c.id), { action: "start" })).status, 200);
+      await db.execute(sql`UPDATE campaigns SET status = 'draft' WHERE id = ${String(c.id)}`);
+
       const detached = await ask(campaign.PATCH, "PATCH", String(c.id), { agentId: null });
       assert.deepEqual([detached.status, (detached.json.campaign as Row).agentId], [200, null]);
       const back = await ask(campaign.PATCH, "PATCH", String(c.id), { agentId: id(0xb03) });

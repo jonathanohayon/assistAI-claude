@@ -18,6 +18,7 @@ import { consumeRateLimit } from "@/lib/rate-limit-db";
 import { testCallLimitOpts, testCallRateLimited } from "@/lib/campaigns/test-call-limit";
 import { testContactVars } from "@/lib/campaigns/test-contact";
 import { siteOnlyRefusal } from "@/lib/api/site-guard";
+import { managedAgentRefusal } from "@/lib/campaigns/managed-agent";
 import { expiredGraceRefused, SUBSCRIPTION_EXPIRED } from "@/lib/expired-grace-gate";
 
 interface Ctx {
@@ -75,6 +76,8 @@ export async function POST(req: NextRequest, ctx: Ctx) {
     .limit(1);
   if (!campaign)
     return NextResponse.json({ error: "not_found" }, { status: 404 });
+  const managed = await managedAgentRefusal(campaign.agentId);
+  if (managed) return managed;
 
   // Caller-id: the campaign's number if the account still owns it
   // (lib/campaigns/from-number.ts, re-checked at dial time: a number released
