@@ -33,10 +33,12 @@ const CODE_HASH_COST = 10;
 /** Exactly CODE_LENGTH ASCII digits. */
 export const CODE_FORMAT = new RegExp(`^\\d{${CODE_LENGTH}}$`);
 
-// Every outcome that does not reach a real comparison (no account, no active
-// code, expired code, attempts exhausted) runs one bcrypt compare against this
-// throwaway hash, at the same cost as a real code hash. The hashed value is
-// random and never stored.
+// Equal-time padding for the public verify route: every outcome that does not
+// reach a real comparison (unknown address, no active code, expired code,
+// attempts exhausted, an already verified account) runs one bcrypt compare
+// against this throwaway hash, at the same cost as a real code hash, so the
+// answer time does not tell which case it was. The hashed value is random and
+// never stored.
 let dummyHash: Promise<string> | null = null;
 const getDummyHash = (): Promise<string> => {
   dummyHash ??= bcrypt.hash(crypto.randomUUID(), CODE_HASH_COST);
@@ -132,86 +134,76 @@ export type VerifyResult =
 type Rows = unknown[] | { rows: unknown[] };
 const rowsOf = (r: Rows): unknown[] => (Array.isArray(r) ? r : r.rows);
 
-/** No user has this id (ids are random v4): the check then finds no code. */
-const NO_USER = "00000000-0000-0000-0000-000000000000";
-/** Rows shared by the checks that have no try to record; several, so they rarely wait for each other. */
-const CHECK_ROWS = 16;
-
-/** Runs `task` once the answer is decided; the default waits for it. */
-export type Afterwards = (task: () => Promise<void>) => Promise<void>;
-
 /**
  * Checks `code` against the user's ACTIVE code (latest, unconsumed, unexpired,
- * fewer than MAX_ATTEMPTS tries). `userId` null = no account that a code could
- * open (unknown address, already verified): "no_code".
+ * fewer than MAX_ATTEMPTS tries). Exactly ONE bcrypt compare on every path.
  *
- * The same steps whatever the outcome of a well-formed code that is refused:
- * ONE statement that writes ONE row, then ONE bcrypt compare. Anything else
- * goes to `afterwards`.
- *
- *   - the try is reserved first (attempts + 1, re-checked under the row lock);
- *     an expired or used-up code is consumed by the same statement; with no
- *     active code, it writes a row of app_settings that nobody reads;
- *   - wrong code: the 5th wrong try voids the code (consumed_at). The code is
- *     already refused before that write: attempts = MAX_ATTEMPTS;
+ *   - the try is reserved first (attempts + 1, in one statement that also
+ *     re-checks active / unexpired / attempts < MAX): no reservation → the
+ *     dummy compare, "no_code";
+ *   - wrong code: the 5th wrong try voids the code (consumed_at);
  *   - right code: the code is consumed (once); the account stays UNVERIFIED
  *     until the password step (lib/auth/activate-account.ts).
  */
-export async function verifyEmailCode(
-  userId: string | null,
-  code: string,
-  afterwards: Afterwards = (task) => task(),
-): Promise<VerifyResult> {
+export async function verifyEmailCode(userId: string, code: string): Promise<VerifyResult> {
   const cleaned = (code ?? "").trim();
   if (!CODE_FORMAT.test(cleaned)) {
     await burnCodeCompare(cleaned);
     return { ok: false, reason: "wrong_code" };
   }
 
-  const live = drizzleSql`(expires_at > now() AND attempts < ${MAX_ATTEMPTS})`;
-  const [active] = rowsOf(
-    (await db.execute(drizzleSql`
-      WITH tried AS (
-        UPDATE email_verifications
-           SET attempts = CASE WHEN ${live} THEN attempts + 1 ELSE attempts END,
-               consumed_at = CASE WHEN ${live} THEN NULL ELSE now() END
-         WHERE consumed_at IS NULL
-           AND id = (SELECT id FROM email_verifications
-                      WHERE user_id = ${userId ?? NO_USER} AND consumed_at IS NULL
-                      ORDER BY created_at DESC LIMIT 1)
-        RETURNING id, attempts, code_hash, consumed_at IS NULL AS reserved
-      ), untried AS (
-        INSERT INTO app_settings (key, value, updated_at)
-        SELECT ${`code_check:${randomInt(CHECK_ROWS)}`}, '', now() WHERE NOT EXISTS (SELECT 1 FROM tried)
-        ON CONFLICT (key) DO UPDATE SET updated_at = now()
-      )
-      SELECT id, attempts, code_hash, reserved FROM tried
-    `)) as Rows,
-  ) as { id: string; attempts: number; code_hash: string; reserved: boolean }[];
+  const [active] = await db
+    .select({ id: emailVerifications.id })
+    .from(emailVerifications)
+    .where(and(eq(emailVerifications.userId, userId), isNull(emailVerifications.consumedAt)))
+    .orderBy(desc(emailVerifications.createdAt))
+    .limit(1);
 
-  if (!active?.reserved) {
+  const reserved = active
+    ? (rowsOf(
+        (await db.execute(drizzleSql`
+          UPDATE email_verifications SET attempts = attempts + 1
+           WHERE id = ${active.id} AND consumed_at IS NULL
+             AND expires_at > now() AND attempts < ${MAX_ATTEMPTS}
+          RETURNING attempts, code_hash
+        `)) as Rows,
+      ) as { attempts: number; code_hash: string }[])[0]
+    : undefined;
+
+  if (!reserved) {
+    // No active code, expired, or out of tries: void it (if any) so it never
+    // lingers, then the same one compare.
+    if (active) {
+      await db
+        .update(emailVerifications)
+        .set({ consumedAt: drizzleSql`now()` })
+        .where(and(eq(emailVerifications.id, active.id), isNull(emailVerifications.consumedAt)));
+    }
     await burnCodeCompare(cleaned);
     return { ok: false, reason: "no_code" };
   }
 
-  // Consumed ONCE (two parallel right tries: one wins).
-  const consume = () =>
-    db
-      .update(emailVerifications)
-      .set({ consumedAt: drizzleSql`now()` })
-      .where(and(eq(emailVerifications.id, active.id), isNull(emailVerifications.consumedAt)))
-      .returning({ id: emailVerifications.id });
-
-  const attempts = Number(active.attempts);
-  if (!(await codeCompare.compare(cleaned, active.code_hash))) {
-    if (attempts < MAX_ATTEMPTS) return { ok: false, reason: "wrong_code", attemptsLeft: MAX_ATTEMPTS - attempts };
-    await afterwards(async () => void (await consume()));
-    return { ok: false, reason: "max_attempts", attemptsLeft: 0 };
+  const attempts = Number(reserved.attempts);
+  const ok = await codeCompare.compare(cleaned, reserved.code_hash);
+  if (!ok) {
+    if (attempts >= MAX_ATTEMPTS) {
+      await db
+        .update(emailVerifications)
+        .set({ consumedAt: drizzleSql`now()` })
+        .where(and(eq(emailVerifications.id, active!.id), isNull(emailVerifications.consumedAt)));
+      return { ok: false, reason: "max_attempts", attemptsLeft: 0 };
+    }
+    return { ok: false, reason: "wrong_code", attemptsLeft: MAX_ATTEMPTS - attempts };
   }
 
-  // The right code. The account is NOT verified here: it is at POST
-  // /api/auth/set-password, in the same transaction that sets the password
-  // (lib/auth/activate-account.ts).
-  if ((await consume()).length === 0) return { ok: false, reason: "no_code" };
+  // The right code: consumed ONCE (two parallel right tries: one wins). The
+  // account is NOT verified here: it is at POST /api/auth/set-password, in the
+  // same transaction that sets the password (lib/auth/activate-account.ts).
+  const claimed = await db
+    .update(emailVerifications)
+    .set({ consumedAt: drizzleSql`now()` })
+    .where(and(eq(emailVerifications.id, active!.id), isNull(emailVerifications.consumedAt)))
+    .returning({ id: emailVerifications.id });
+  if (claimed.length === 0) return { ok: false, reason: "no_code" };
   return { ok: true };
 }

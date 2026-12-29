@@ -19,7 +19,7 @@ import type { ResendDeps } from "@/lib/verification-limits/resend";
 import type { SetPasswordDeps } from "@/lib/verification-limits/set-password";
 import type { SignupDeps } from "@/lib/verification-limits/signup";
 import type { VerifyDeps } from "@/lib/verification-limits/verify";
-import { createEmailVerification, verifyEmailCode } from "@/lib/verify-code";
+import { burnCodeCompare, createEmailVerification, verifyEmailCode } from "@/lib/verify-code";
 
 
 // after() throws outside a request scope (scripts, the DB suites): report
@@ -95,13 +95,10 @@ export const verifyDeps: VerifyDeps = {
       .limit(1);
     return u ?? null;
   },
-  verifyCode: (userId, code) =>
-    verifyEmailCode(userId, code, async (task) => {
-      if (!defer(task)) await task();
-    }),
+  verifyCode: verifyEmailCode,
+  burnCompare: burnCodeCompare,
   issueSetup: issueSetupToken,
   log: logEvent,
-  defer,
 };
 
 export const setPasswordDeps: SetPasswordDeps = {

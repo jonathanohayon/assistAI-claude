@@ -22,10 +22,11 @@
 //                                             address, the hourly ceiling, or
 //                                             the limiter is down
 //
-// Every refused code past the limits takes the same steps: the account lookup,
-// then the code check (lib/verify-code.ts verifyEmailCode: one write, one
-// bcrypt compare). The log of a refusal is written after the answer
-// (deps.defer). Logs carry a user id at most, never the address.
+// Timing: every path past the limits runs exactly ONE bcrypt compare at the
+// code-hash cost (a dummy one when there is nothing real to compare), so the
+// answer time does not tell an unknown address, a verified account or a
+// voided code from a wrong guess. Logs carry a user id at most, never the
+// address.
 
 import type { LogEvent } from "@/lib/logger";
 import type { RateLimitResult } from "@/lib/rate-limit-db-core";
@@ -63,12 +64,12 @@ export interface VerifyDeps {
   site(): Promise<Site>;
   /** The account of `email` on `site` only. */
   findUser(email: string, site: Site): Promise<{ id: string; emailVerified: boolean } | null>;
-  /** verifyEmailCode: the same steps on every refusal. null = no account that a code could open. */
-  verifyCode(userId: string | null, code: string): Promise<VerifyResult>;
+  /** verifyEmailCode: one bcrypt compare on every outcome; marks the account verified on success. */
+  verifyCode(userId: string, code: string): Promise<VerifyResult>;
+  /** burnCodeCompare: one bcrypt compare that never matches. */
+  burnCompare(code: string): Promise<void>;
   /** issueSetupToken (lib/auth/signup-setup.ts): the password step's one-time setup. */
   issueSetup(userId: string, site: Site): Promise<string>;
-  /** Runs `task` after the response; false when it cannot be scheduled (the handler runs it inline). */
-  defer(task: () => Promise<void>): boolean;
   log(ev: LogEvent): Promise<void>;
 }
 
@@ -110,31 +111,30 @@ export async function handleVerifyCode(input: { body: unknown; headers: Headers 
 
   const user = plausible ? await deps.findUser(email, site) : null;
   // Unknown address, or an ALREADY VERIFIED account: a code never signs it in.
-  const userId = user && !user.emailVerified ? user.id : null;
-
-  const result = await deps.verifyCode(userId, code);
-  if (!userId) return INVALID();
-  if (!result.ok) {
-    const { reason, attemptsLeft } = result;
-    const task = () =>
-      deps.log({
-        source: "auth",
-        event: "verify_failed",
-        message: `Email verification failed: ${reason}`,
-        level: "warn",
-        userId,
-        metadata: { reason, attemptsLeft },
-      });
-    if (!deps.defer(task)) await task();
+  if (!user || user.emailVerified) {
+    await deps.burnCompare(code);
     return INVALID();
   }
 
-  const setup = await deps.issueSetup(userId, site);
+  const result = await deps.verifyCode(user.id, code);
+  if (!result.ok) {
+    await deps.log({
+      source: "auth",
+      event: "verify_failed",
+      message: `Email verification failed: ${result.reason}`,
+      level: "warn",
+      userId: user.id,
+      metadata: { reason: result.reason, attemptsLeft: result.attemptsLeft },
+    });
+    return INVALID();
+  }
+
+  const setup = await deps.issueSetup(user.id, site);
   await deps.log({
     source: "auth",
     event: "verify_success",
     message: "Code verified; the password step is open",
-    userId: userId,
+    userId: user.id,
   });
   return { status: 200, body: { ok: true, setup } };
 }
