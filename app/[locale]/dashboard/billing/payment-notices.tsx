@@ -5,7 +5,6 @@ import type { ReactNode } from "react";
 
 import type { PaymentHold } from "@/lib/payment-return-state";
 import type { PaymentStartError } from "@/lib/payment-start-error";
-import { showInView } from "@/lib/show-in-view";
 
 const BOX = "rounded-xl border border-[var(--color-border)] bg-white px-4 py-3 text-sm text-[var(--color-foreground)]";
 
@@ -69,7 +68,7 @@ export function PaymentStartErrorLine({ error, supportUrl, className }: { error:
   const tSupport = useTranslations("Support");
   const contact = error === "failed" ? null : supportUrl;
   return (
-    <div ref={showInView} role="alert" data-payment-start-error={error} className={`scroll-mb-4 ${className}`}>
+    <div role="alert" data-payment-start-error={error} className={className}>
       <p className="text-red-600">{t(error === "failed" ? "paymentFailed" : TOO_MANY[error][contact ? 0 : 1])}</p>
       {contact && (
         <a href={contact} target="_blank" rel="noopener noreferrer" className="mt-1 inline-flex min-h-11 items-center font-medium text-[var(--color-foreground)] underline underline-offset-4">

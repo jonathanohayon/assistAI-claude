@@ -6,8 +6,6 @@
 import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 
-import { showInView } from "@/lib/show-in-view";
-
 import { Button } from "./Button";
 import { Dialog } from "./Dialog";
 import type { VoxLocale } from "./locales";
@@ -41,7 +39,7 @@ export function OrderPlan({ locale, renew, oneOff, contact }: { locale: VoxLocal
       </Button>
       <div role="alert">
         {error ? (
-          <p ref={showInView} className="vx-note vx-billing__order-error" data-order-error={error.kind}>
+          <p className="vx-note vx-billing__order-error" data-order-error={error.kind}>
             {error.kind === "overage_currency" ? t("error.overage_currency", { amount: money(error.amount, error.currency) }) : t(`error.${error.kind}`)}
             {contact && WITH_CONTACT.includes(error.kind) ? (
               <>
