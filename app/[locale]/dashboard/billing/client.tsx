@@ -13,8 +13,6 @@ import {
 } from "@/components/plans/PlanCard";
 import { currencyForLocale } from "@/lib/hyp";
 import {
-  currencySymbol,
-  exactAmount,
   resolvePrice,
   withPrice,
   type PlanPricingMap,
@@ -35,6 +33,7 @@ import CallsPerDayChart from "./charts/CallsPerDayChart";
 import { MinutesGauge } from "./charts/MinutesGauge";
 import OutcomeDonut from "./charts/OutcomeDonut";
 import SpendChart from "./charts/SpendChart";
+import { formatMoney } from "@/lib/money";
 
 // The status → catalogue key map is shared with the settings page (./status-label.ts).
 
@@ -341,7 +340,7 @@ export function BillingClient({
               usedLabel={t("minutesUsedLabel")}
               includedLabel={t("minutesIncludedLabel")}
               overageLabel={t("overageWarning", {
-                rate: stats.usage.overageRateIls,
+                rate: formatMoney(stats.usage.overageRateIls, "ILS", locale, true),
               })}
             />
             <div className="lg:col-span-2">
@@ -382,7 +381,7 @@ export function BillingClient({
               .filter((p) => p.paidAt)
               .map((p) => ({ date: p.paidAt as string, amount: p.amount }))
               .reverse()}
-            currencySymbol={currencySymbol(currency)}
+            currency={currency}
             title={t("spendTitle")}
             emptyLabel={t("chartEmpty")}
           />
@@ -546,7 +545,7 @@ export function BillingClient({
           planName={planName(payPlanObj.key)}
           period={payPeriod}
           onPeriodChange={changePayPeriod}
-          amount={`${exactAmount(resolvePrice(pricing, payPlan, payPeriod, currency))} ${currencySymbol(currency)}`}
+          amount={formatMoney(resolvePrice(pricing, payPlan, payPeriod, currency), currency, locale)}
           start={payStart}
           onPay={() => void payFlow.pay({ plan: payPlan, period: payPeriod, locale, expected: { amount: resolvePrice(pricing, payPlan, payPeriod, currency), currency } })}
           supportUrl={supportUrl}
@@ -775,6 +774,7 @@ function InvoicesTable({
   fmtDate: (iso: string | null) => string;
   t: ReturnType<typeof useTranslations<"DashboardBilling">>;
 }) {
+  const locale = useLocale();
   if (payments.length === 0) {
     return (
       <div className="rounded-2xl border border-[var(--color-border)] bg-white p-6 text-center text-xs text-[var(--color-muted-foreground)]">
@@ -789,7 +789,7 @@ function InvoicesTable({
           <tr>
             <th className="px-4 py-2.5 font-semibold">{t("invoiceDate")}</th>
             <th className="px-4 py-2.5 font-semibold">{t("invoicePlan")}</th>
-            <th className="px-4 py-2.5 font-semibold">{t("invoicePeriod")}</th>
+            <th className="hidden px-4 py-2.5 font-semibold sm:table-cell">{t("invoicePeriod")}</th>
             <th className="px-4 py-2.5 text-right font-semibold">
               {t("invoiceAmount")}
             </th>
@@ -803,12 +803,14 @@ function InvoicesTable({
               </td>
               <td className="px-4 py-2.5 text-[var(--color-foreground)]">
                 {planName(p.planKey)}
+                {/* Narrow screens: the period goes under the plan, so the amount stays in sight. */}
+                <span className="block text-[var(--color-muted-foreground)] sm:hidden">{p.period === "annual" ? t("annual") : t("monthly")}</span>
               </td>
-              <td className="px-4 py-2.5 text-[var(--color-muted-foreground)]">
+              <td className="hidden px-4 py-2.5 text-[var(--color-muted-foreground)] sm:table-cell">
                 {p.period === "annual" ? t("annual") : t("monthly")}
               </td>
-              <td className="px-4 py-2.5 text-right font-medium text-[var(--color-foreground)]">
-                {Math.round(p.amount)} {p.currency === "ILS" ? "₪" : "€"}
+              <td className="whitespace-nowrap px-4 py-2.5 text-right font-medium text-[var(--color-foreground)]">
+                {formatMoney(p.amount, p.currency === "ILS" ? "ILS" : "EUR", locale)}
               </td>
             </tr>
           ))}

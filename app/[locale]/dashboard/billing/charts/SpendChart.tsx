@@ -1,6 +1,7 @@
 "use client";
 
 import { motion } from "motion/react";
+import { useLocale } from "next-intl";
 import {
   Bar,
   BarChart,
@@ -11,9 +12,11 @@ import {
   YAxis,
 } from "recharts";
 
+import { formatMoney } from "@/lib/money";
+
 export interface SpendChartProps {
   data: { date: string; amount: number }[];
-  currencySymbol: string;
+  currency: "EUR" | "ILS";
   title: string;
   emptyLabel: string;
 }
@@ -41,19 +44,15 @@ function formatTick(iso: string): string {
   return `${MONTHS[d.getMonth()]} ${yy}`;
 }
 
-/** Format an amount with the currency symbol after the number, e.g. "129 ₪". */
-function formatAmount(value: number, symbol: string): string {
-  return `${value} ${symbol}`;
-}
-
 const GRADIENT_ID = "spend-chart-gradient";
 
 export default function SpendChart({
   data,
-  currencySymbol,
+  currency,
   title,
   emptyLabel,
 }: SpendChartProps) {
+  const locale = useLocale();
   const isEmpty = !data || data.length === 0;
 
   return (
@@ -101,17 +100,18 @@ export default function SpendChart({
             />
             <YAxis
               tickFormatter={(value: number) =>
-                formatAmount(value, currencySymbol)
+                formatMoney(value, currency, locale)
               }
               tickLine={false}
               axisLine={false}
               width={64}
-              tick={{ fill: "var(--color-muted-foreground)", fontSize: 12 }}
+              // The amounts end at the scale: right-to-left, that end is the text's start.
+              tick={{ fill: "var(--color-muted-foreground)", fontSize: 12, textAnchor: locale === "he" ? "start" : "end" }}
             />
             <Tooltip
               cursor={{ fill: "var(--color-border)", opacity: 0.3 }}
               formatter={(value) =>
-                formatAmount(Number(value), currencySymbol)
+                formatMoney(Number(value), currency, locale)
               }
               labelFormatter={(label) => formatTick(String(label))}
               contentStyle={{

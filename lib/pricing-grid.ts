@@ -14,6 +14,7 @@
 
 import type { CatalogueCurrency, ProductCatalogue } from "./product-catalogue";
 import type { Currency } from "./landing-currency";
+import { formatMoney } from "./money";
 import { entitledProducts } from "./product-entitlement";
 import { entryOf, type Product } from "./product-values";
 import { TRIAL_PLAN_KEY } from "./plans";
@@ -96,28 +97,14 @@ export function gridCard(cat: ProductCatalogue, product: Product, currency: Cata
   };
 }
 
-/** Number format of the PAGE language (as components/plans/PlanCard.tsx). */
-const PAGE_NUMBER_LOCALE: Record<string, string> = { fr: "fr-FR", he: "he-IL", en: "en-US" };
-
 /** A price: whole amounts without decimals, others with two. */
 export function formatGridMoney(amount: number, currency: CatalogueCurrency, locale: string): string {
-  const whole = Number.isInteger(amount);
-  return new Intl.NumberFormat(PAGE_NUMBER_LOCALE[locale] ?? "fr-FR", {
-    style: "currency",
-    currency,
-    minimumFractionDigits: whole ? 0 : 2,
-    maximumFractionDigits: whole ? 0 : 2,
-  }).format(amount);
+  return formatMoney(amount, currency, locale);
 }
 
 /** A per-minute price: always two decimals (0,39 €, 1,50 ₪). */
 export function formatGridPerMinute(amount: number, currency: CatalogueCurrency, locale: string): string {
-  return new Intl.NumberFormat(PAGE_NUMBER_LOCALE[locale] ?? "fr-FR", {
-    style: "currency",
-    currency,
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(amount);
+  return formatMoney(amount, currency, locale, true);
 }
 
 // ── Which section the page shows ──────────────────────────────────────────

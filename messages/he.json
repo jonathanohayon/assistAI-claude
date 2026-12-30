@@ -1874,7 +1874,7 @@
     "usageTitle": "דקות החודש",
     "minutesUsedLabel": "דקות בשימוש",
     "minutesIncludedLabel": "כלולות",
-    "overageWarning": "חריגה: {rate} ₪/דקה",
+    "overageWarning": "חריגה: {rate}/דקה",
     "callsPerDayTitle": "שיחות ליום",
     "inboundLabel": "נכנסות",
     "outboundLabel": "יוצאות",
