@@ -17,7 +17,8 @@
 #      no partial state, and passes once the duplicate is gone;
 #   4. worker payloads: scripts/config-bytes-snapshot.ts on ONE seeded
 #      database with every site 'reception', then 'vox'/'leads': byte-identical
-#      (users.site is never served to the worker).
+#      (users.site is never served to the worker), but for the campaigns of a
+#      'leads' account without its app's agent: 409, no texts.
 # Asserts the state of THIS tree only (no comparison with main). Never uses
 # DATABASE_URL from your shell; clean env (no provider key). Mock data only.
 set -euo pipefail
@@ -197,16 +198,19 @@ sq -c "UPDATE users SET site = CASE WHEN id::text LIKE '%a' THEN 'vox' ELSE 'lea
 snapshot snap-other.json
 N="$(node -e 'console.log(Object.keys(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"))).length)' "$TMP/snap-reception.json")"
 [ "$N" -gt 0 ] || { echo "empty payload snapshot" >&2; exit 1; }
-if ! cmp -s "$TMP/snap-reception.json" "$TMP/snap-other.json"; then
-  echo "payload snapshot differs (users.site changed a worker payload)" >&2
-  node -e '
-    const fs = require("fs");
-    const [a, b] = process.argv.slice(1).map((f) => JSON.parse(fs.readFileSync(f, "utf8")));
-    for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
-      if (JSON.stringify(a[k]) !== JSON.stringify(b[k])) console.error("  differs: " + k);
-    }' "$TMP/snap-reception.json" "$TMP/snap-other.json"
-  exit 1
-fi
+node -e '
+  const fs = require("fs");
+  const [a, b] = process.argv.slice(1).map((f) => JSON.parse(fs.readFileSync(f, "utf8")));
+  const refused = ["campaign d2", "session campaign d2", "campaign d9", "session campaign d9"]; // the campaigns of the leads account
+  for (const k of refused) {
+    if (a[k]?.status !== 200) throw new Error("not served to reception: " + k);
+    a[k] = { status: 409, text: JSON.stringify({ error: "call_not_allowed" }) };
+  }
+  const differ = [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => JSON.stringify(a[k]) !== JSON.stringify(b[k]));
+  if (differ.length > 0) {
+    console.error("payload snapshot differs (users.site changed a worker payload)\n  differs: " + differ.join("\n  differs: "));
+    process.exit(1);
+  }' "$TMP/snap-reception.json" "$TMP/snap-other.json"
 # No served payload names the site column.
 if grep -q '"site"' "$TMP/snap-other.json"; then echo 'a worker payload carries a "site" key' >&2; exit 1; fi
-echo "worker payloads: ${N} responses byte-identical with every site reception and vox/leads (md5 $(md5 -q "$TMP/snap-reception.json" 2>/dev/null || md5sum "$TMP/snap-reception.json" | cut -d' ' -f1))"
+echo "worker payloads: ${N} responses byte-identical with every site reception and vox/leads, but for the 4 of the leads campaigns: 409 (md5 $(md5 -q "$TMP/snap-reception.json" 2>/dev/null || md5sum "$TMP/snap-reception.json" | cut -d' ' -f1))"

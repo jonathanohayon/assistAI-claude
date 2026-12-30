@@ -6,7 +6,7 @@ import { and, eq, sql } from "drizzle-orm";
 
 import { db } from "@/lib/db";
 import { appSettings, campaignContacts } from "@/lib/db/schema";
-import { dialWhileAccountExists, markIfAllowed, pauseCampaign, setAside, type DialRefusal as AgentDialRefusal } from "@/lib/call-centres-api/dial-check";
+import { markIfAllowed, pauseCampaign, setAside, type DialRefusal as AgentDialRefusal } from "@/lib/call-centres-api/dial-check";
 import { CALL_CENTRES_SITE } from "@/lib/call-centres-api/site";
 import { claimCampaignJobs, claimSkipped, type CampaignJob } from "@/lib/campaigns/claim";
 import { inCallHoursSql, unusableTimezoneSql } from "@/lib/campaigns/call-hours";
@@ -300,13 +300,13 @@ export async function dispatchDueJobs(
         }
         if (checked.marked.length === 0) continue;
         marked = true;
-        if ((await dialWhileAccountExists(job.campaignUserId, dial)) === null) continue;
       } else {
         const markedRows = await mark(db);
         if (markedRows.length === 0) continue;
         marked = true;
-        await dial();
       }
+      // The mark is saved before the request leaves.
+      await dial();
     } catch (e) {
       failed++;
       bump(job.campaignId, "failed");
@@ -590,21 +590,17 @@ async function mergeStartTick(campaignId: string, fresh: DispatchTick): Promise<
 
 // Compose UN appel hors file (bouton "Appel test immédiat") : bypasse la
 // fenêtre horaire et le claim. Le contact doit déjà exister (status 'calling').
-// null = an account of the call-centres app deleted meanwhile: nothing dialled.
 export async function dialOneNow(opts: {
   phoneNumber: string;
   fromNumber?: string;
   campaignId: string;
   contactId: string;
   userId: string;
-  site: string;
-}): Promise<{ roomName: string } | null> {
+}): Promise<{ roomName: string }> {
   // MÊME format que dispatchDueJobs (campaign__<campaignId>__<contactId>__…)
   // pour que le worker reconnaisse l'appel test comme une campagne (sinon il
   // tombe sur un autre tenant). Le 4ᵉ segment marque le test.
   const roomName = `campaign__${opts.campaignId}__${opts.contactId}__test${Date.now()}`;
-  const { site, ...call } = opts;
-  const dial = () => dialContact({ ...call, roomName });
-  const res = site === CALL_CENTRES_SITE ? await dialWhileAccountExists(opts.userId, dial) : await dial();
-  return res && { roomName: res.roomName };
+  const res = await dialContact({ ...opts, roomName });
+  return { roomName: res.roomName };
 }

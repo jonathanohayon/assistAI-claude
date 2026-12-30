@@ -129,16 +129,13 @@ export async function POST(req: NextRequest, ctx: Ctx) {
   }
 
   try {
-    const placed = await dialOneNow({
+    const { roomName } = await dialOneNow({
       phoneNumber,
       fromNumber,
       campaignId: id,
       contactId: contact.id,
       userId: r.userId,
-      site,
     });
-    if (!placed) return NextResponse.json({ error: "account_gone" }, { status: 409 });
-    const { roomName } = placed;
     await logEvent({
       source: "web",
       event: "campaign_test_call",
