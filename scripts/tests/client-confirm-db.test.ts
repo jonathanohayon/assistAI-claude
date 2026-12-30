@@ -99,7 +99,9 @@ async function main() {
     VALUES (${USER}, 'x', 'x', ${OWNER}, 'fr', ${JSON.stringify({ identity: { name: "Demo Salon" } })}::jsonb)`);
   await exec(sql`INSERT INTO phone_numbers (user_id, phone_number) VALUES (${USER}, ${LINE})`);
 
+  const { forgetEnds } = await import("../../lib/calls/save-once");
   const reset = async () => {
+    forgetEnds(); // a clean slate: the site remembers no earlier call end
     await exec(sql`DELETE FROM events`);
     await exec(sql`DELETE FROM calls`);
     await exec(sql`DELETE FROM app_settings WHERE key LIKE 'rate_limit:%'`);
