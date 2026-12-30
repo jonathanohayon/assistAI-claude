@@ -5,8 +5,11 @@
 // where to read: `(…, on = db)`, called with `tx` inside a transaction.
 //
 // Followed with the TypeScript checker, call by call. Left out: what is not
-// waited for (`void …`, fireSafely, trackAlertSideEffect: a log, an alert),
-// and a function that is injected (a `deps` member), which has no one body.
+// waited for (`void …`, fireSafely, trackAlertSideEffect: a log, an alert).
+// ITS LIMIT: it does not follow a function handed over as a parameter,
+// injected (a `deps` member) or loaded on demand (`await import(…)`). Those are
+// read by hand, and shown by a test that runs them
+// (scripts/tests/tool-settings-saved-together-db.test.ts).
 // Pure (nothing is run, no database). Run with:
 //   npx tsx scripts/tests/transaction-reads-on-tx.test.ts
 

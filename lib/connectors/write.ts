@@ -589,6 +589,8 @@ export async function patchConnector(a: ConnectorActor, id: string, patch: Conne
   let targetId = id;
   let changed: string[] = [];
   const save = (last?: PatchStep["write"]) => run(async () => {
+    converted = null;
+    changed = [];
     await db.transaction(async (tx) => {
       const account = await lockAccount(tx, a.userId);
       if (!account) refuse(404, { error: "not_found" });
