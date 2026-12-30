@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 
-import { logEvent, type LogEvent } from "@/lib/logger";
+import { logEvent } from "@/lib/logger";
 import { candidateUrls, isValidTwilioSignature } from "@/lib/twilio-signature";
 
 // Twilio Voice webhook → LiveKit SIP bridge.
@@ -51,18 +51,6 @@ function parseTwilioAddress(raw: string): {
   return { isWhatsApp, number };
 }
 
-/** Past this, the console says the event isn't written yet. */
-const LATE_MS = 10_000;
-
-/** Writes the event without making the answer wait for it. Never throws. */
-function recordLater(ev: LogEvent): void {
-  const late = setTimeout(() => console.error(`[voice-bridge] event not written after ${LATE_MS / 1000} s: ${ev.event}`), LATE_MS);
-  late.unref();
-  void logEvent(ev)
-    .catch(() => console.error(`[voice-bridge] event not written: ${ev.event}`))
-    .finally(() => clearTimeout(late));
-}
-
 export async function POST(req: NextRequest): Promise<Response> {
   const form = await req.formData().catch(() => null);
   const to = form ? String(form.get("To") ?? "") : "";
@@ -85,7 +73,7 @@ export async function POST(req: NextRequest): Promise<Response> {
       params,
     });
     const enforce = process.env.TWILIO_SIGNATURE_MODE === "enforce";
-    recordLater({
+    await logEvent({
       source: "web",
       event: valid ? "twilio_signature_valid" : "twilio_signature_invalid",
       message: valid
