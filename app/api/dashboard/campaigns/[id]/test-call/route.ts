@@ -1,8 +1,10 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
 
 import { db } from "@/lib/db";
 import { campaignContacts, campaigns } from "@/lib/db/schema";
+import { markIfAllowed } from "@/lib/call-centres-api/dial-check";
+import { CALL_CENTRES_SITE } from "@/lib/call-centres-api/site";
 import { oldestTenantNumber } from "@/lib/phone/oldest-number";
 import { dialOneNow } from "@/lib/campaigns/dispatch";
 import { dialCallerId } from "@/lib/campaigns/from-number";
@@ -69,13 +71,14 @@ export async function POST(req: NextRequest, ctx: Ctx) {
     return NextResponse.json({ error: "invalid_phone" }, { status: 400 });
   }
 
-  const [campaign] = await db
-    .select()
+  const [found] = await db
+    .select({ campaign: campaigns, site: sql<string>`(SELECT owner.site FROM users owner WHERE owner.id = ${campaigns}.user_id)` })
     .from(campaigns)
     .where(and(eq(campaigns.id, id), eq(campaigns.userId, r.userId)))
     .limit(1);
-  if (!campaign)
+  if (!found)
     return NextResponse.json({ error: "not_found" }, { status: 404 });
+  const { campaign, site } = found;
   const managed = await managedAgentRefusal(campaign.agentId);
   if (managed) return managed;
 
@@ -98,27 +101,44 @@ export async function POST(req: NextRequest, ctx: Ctx) {
   if (!limit.ok) return testCallRateLimited(limit);
 
   // Contact de test marqué (status 'calling' → ignoré par le dispatcher).
-  const [contact] = await db
-    .insert(campaignContacts)
-    .values({
-      campaignId: id,
-      userId: r.userId,
-      phoneNumber,
-      contactName: "Test",
-      vars: testContactVars(),
-      status: "calling",
-      attempts: 1,
-    })
-    .returning({ id: campaignContacts.id });
+  const insert = (x: Pick<typeof db, "insert">) =>
+    x
+      .insert(campaignContacts)
+      .values({
+        campaignId: id,
+        userId: r.userId,
+        phoneNumber,
+        contactName: "Test",
+        vars: testContactVars(),
+        status: "calling",
+        attempts: 1,
+      })
+      .returning({ id: campaignContacts.id });
+  let contact: { id: string };
+  if (site === CALL_CENTRES_SITE) {
+    // Its agent is read in the insert's transaction (lib/call-centres-api/dial-check.ts).
+    const checked = await markIfAllowed(r.userId, id, insert);
+    if (!checked.ok) {
+      return checked.refusal === "unread"
+        ? safeErrorResponse({ code: "dial_failed", route: "campaigns/test-call", error: checked.error, userId: r.userId, status: 503 })
+        : NextResponse.json({ error: checked.refusal }, { status: 409 });
+    }
+    [contact] = checked.marked;
+  } else {
+    [contact] = await insert(db);
+  }
 
   try {
-    const { roomName } = await dialOneNow({
+    const placed = await dialOneNow({
       phoneNumber,
       fromNumber,
       campaignId: id,
       contactId: contact.id,
       userId: r.userId,
+      site,
     });
+    if (!placed) return NextResponse.json({ error: "account_gone" }, { status: 409 });
+    const { roomName } = placed;
     await logEvent({
       source: "web",
       event: "campaign_test_call",

@@ -26,6 +26,8 @@ export interface CampaignJob {
   contactName: string;
   vars: Record<string, string>;
   attempts: number;
+  /** The CAMPAIGN's owner's site (users.site), as stored. */
+  site: string;
   fromNumber: string;
   objective: string;
   goalPreset: string;
@@ -172,6 +174,7 @@ export async function claimStatementUnlocked(
     )
     SELECT u.id AS contact_id, u.campaign_id, u.user_id, u.phone_number,
            u.contact_name, u.vars, u.attempts,
+           (SELECT owner.site FROM users owner WHERE owner.id = c.user_id) AS site,
            c.user_id AS campaign_user_id, c.from_number, c.objective, c.goal_preset
     FROM updated u
     JOIN campaigns c ON c.id = u.campaign_id
@@ -189,6 +192,7 @@ export async function claimStatementUnlocked(
     contactName: String(r.contact_name ?? ""),
     vars: (r.vars as Record<string, string>) ?? {},
     attempts: Number(r.attempts ?? 1),
+    site: String(r.site ?? ""),
     fromNumber: String(r.from_number ?? ""),
     objective: String(r.objective ?? ""),
     goalPreset: String(r.goal_preset ?? "custom"),

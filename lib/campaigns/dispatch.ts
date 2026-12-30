@@ -6,7 +6,9 @@ import { and, eq, sql } from "drizzle-orm";
 
 import { db } from "@/lib/db";
 import { appSettings, campaignContacts } from "@/lib/db/schema";
-import { claimCampaignJobs, claimSkipped } from "@/lib/campaigns/claim";
+import { dialWhileAccountExists, markIfAllowed, pauseCampaign, type DialRefusal as AgentDialRefusal } from "@/lib/call-centres-api/dial-check";
+import { CALL_CENTRES_SITE } from "@/lib/call-centres-api/site";
+import { claimCampaignJobs, claimSkipped, type CampaignJob } from "@/lib/campaigns/claim";
 import { inCallHoursSql, unusableTimezoneSql } from "@/lib/campaigns/call-hours";
 import { dialContact } from "@/lib/campaigns/dial";
 import { isDialOutcomeUnknown } from "@/lib/campaigns/dial-outcome";
@@ -136,6 +138,17 @@ async function unclaim(contactId: string): Promise<void> {
     .where(and(eq(campaignContacts.id, contactId), eq(campaignContacts.status, "claimed")));
 }
 
+/**
+ * A call the call-centres app's check refused: the contact waits, its attempt
+ * given back. A campaign without a usable agent is paused, with the reason; a
+ * check that could not be read is made again on the next turn.
+ */
+async function holdBack(job: CampaignJob, refusal: AgentDialRefusal | "unread"): Promise<void> {
+  if (refusal === "no_app_agent" || refusal === "agent_not_up_to_date") await pauseCampaign(job.campaignUserId, job.campaignId, refusal);
+  await unclaim(job.contactId);
+  if (refusal === "unread") console.error(`[dispatch] call check failed, not dialled (contact ${job.contactId})`);
+}
+
 export async function dispatchDueJobs(
   limit: number,
   source: DispatchTick["source"] = "cron",
@@ -246,21 +259,37 @@ export async function dispatchDueJobs(
       // release of stuck calls ends it as 'failed' 90 minutes later. It is
       // never dialled twice. Not covered by a test: the mark has no seam to
       // make it throw after its commit.
-      const markedRows = await db
-        .update(campaignContacts)
-        .set({ status: "calling", callState: "dialing", callStateAt: sql`now()` })
-        .where(and(eq(campaignContacts.id, job.contactId), eq(campaignContacts.status, "claimed")))
-        .returning({ id: campaignContacts.id });
-      if (markedRows.length === 0) continue;
-      marked = true;
-      await d.dial({
-        phoneNumber: job.phoneNumber,
-        fromNumber: callerId,
-        roomName,
-        campaignId: job.campaignId,
-        contactId: job.contactId,
-        userId: job.userId,
-      });
+      const mark = (x: Pick<typeof db, "update">) =>
+        x
+          .update(campaignContacts)
+          .set({ status: "calling", callState: "dialing", callStateAt: sql`now()` })
+          .where(and(eq(campaignContacts.id, job.contactId), eq(campaignContacts.status, "claimed")))
+          .returning({ id: campaignContacts.id });
+      const dial = async () =>
+        await d.dial({
+          phoneNumber: job.phoneNumber,
+          fromNumber: callerId,
+          roomName,
+          campaignId: job.campaignId,
+          contactId: job.contactId,
+          userId: job.userId,
+        });
+      if (job.site === CALL_CENTRES_SITE) {
+        // Its agent is read in the mark's transaction (lib/call-centres-api/dial-check.ts).
+        const checked = await markIfAllowed(job.campaignUserId, job.campaignId, mark);
+        if (!checked.ok) {
+          await holdBack(job, checked.refusal);
+          continue;
+        }
+        if (checked.marked.length === 0) continue;
+        marked = true;
+        if ((await dialWhileAccountExists(job.campaignUserId, dial)) === null) continue;
+      } else {
+        const markedRows = await mark(db);
+        if (markedRows.length === 0) continue;
+        marked = true;
+        await dial();
+      }
     } catch (e) {
       failed++;
       bump(job.campaignId, "failed");
@@ -544,17 +573,21 @@ async function mergeStartTick(campaignId: string, fresh: DispatchTick): Promise<
 
 // Compose UN appel hors file (bouton "Appel test immédiat") : bypasse la
 // fenêtre horaire et le claim. Le contact doit déjà exister (status 'calling').
+// null = an account of the call-centres app deleted meanwhile: nothing dialled.
 export async function dialOneNow(opts: {
   phoneNumber: string;
   fromNumber?: string;
   campaignId: string;
   contactId: string;
   userId: string;
-}): Promise<{ roomName: string }> {
+  site: string;
+}): Promise<{ roomName: string } | null> {
   // MÊME format que dispatchDueJobs (campaign__<campaignId>__<contactId>__…)
   // pour que le worker reconnaisse l'appel test comme une campagne (sinon il
   // tombe sur un autre tenant). Le 4ᵉ segment marque le test.
   const roomName = `campaign__${opts.campaignId}__${opts.contactId}__test${Date.now()}`;
-  const res = await dialContact({ ...opts, roomName });
-  return { roomName: res.roomName };
+  const { site, ...call } = opts;
+  const dial = () => dialContact({ ...call, roomName });
+  const res = site === CALL_CENTRES_SITE ? await dialWhileAccountExists(opts.userId, dial) : await dial();
+  return res && { roomName: res.roomName };
 }

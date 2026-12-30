@@ -1,0 +1,402 @@
+// The check just before each call of a call-centres account, and the deletion
+// of an agent or of an account beside it, against a THROWAWAY Postgres,
+// through the REAL dispatcher and routes. The dial is a double: it records.
+//   1. who is dialled, what is refused, and what a refusal leaves;
+//   2. a test call: the same check;
+//   3. an agent's deletion: refused only while one of its calls is being
+//      dialled or in progress; any other agent: as before;
+//   4. an agent's deletion and a call, in both orders;
+//   5. an account's deletion: never refused, and a call, in both orders.
+// Provoked states (declared): rows seeded or aged by SQL.
+// Plain `npm test` skips it. Run it with:  bash scripts/call-centres-dial-check-db.sh
+// Mock data only (example.test, +1555 numbers).
+
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+import { full, sale } from "./lib/call-centres-agent-samples";
+
+const url = process.env.CALL_CENTRES_DIAL_CHECK_DB_URL;
+if (!url) {
+  console.log("skip: call-centres dial check DB part (no CALL_CENTRES_DIAL_CHECK_DB_URL — see scripts/call-centres-dial-check-db.sh)");
+  process.exit(0);
+}
+const host = new URL(url).hostname;
+if (host !== "127.0.0.1" && host !== "localhost") throw new Error(`refusing non-local database host ${host}`);
+if (Object.keys(process.env).some((k) => /HYP|^(LIVEKIT|TWILIO|RESEND|WHATSAPP|GOOGLE)|OPENAI|REALTIME_API_KEY|EMAIL_FROM|CAMPAIGN_/i.test(k))) {
+  throw new Error("refusing to run with provider env set");
+}
+if (!(globalThis as { __lockOrderHooks?: boolean }).__lockOrderHooks) throw new Error("module hooks missing: run through scripts/call-centres-dial-check-db.sh");
+process.env.DATABASE_URL = url;
+globalThis.fetch = (async () => {
+  throw new Error("network is disabled in this test");
+}) as typeof fetch;
+
+type Row = Record<string, unknown>;
+type Dial = { campaignId: string; contactId: string };
+const g = globalThis as {
+  __delacctSession?: { user: { id: string; email?: string } } | null;
+  __campgateDials?: Dial[];
+  __campgateDialHook?: (o: Dial) => Promise<void>;
+};
+const id = (n: number) => `00000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
+const mail = (uid: string) => `dialcheck-${uid.slice(-4)}@example.test`;
+
+async function main() {
+  const { sql } = await import("drizzle-orm");
+  const { NextRequest } = await import("next/server");
+  const { default: postgres } = await import("postgres");
+  const { db } = await import("../../lib/db");
+  const { saveAgent } = await import("../../lib/call-centres-api/agent");
+  const { checkAgentInput } = await import("../../lib/call-centres-api/agent-input");
+  const { claimCampaignJobs } = await import("../../lib/campaigns/claim");
+  const { STUCK_CALL_RELEASE_MINUTES } = await import("../../lib/campaigns/release");
+  const { dialOneNow, dispatchDueJobs } = await import("../../lib/campaigns/dispatch");
+  const { eventRowForBrowser } = await import("../../lib/event-display");
+  const { DEFAULT_VOICE, voiceSchema } = await import("../../lib/voice/contract");
+  const { trialHistoryDeps } = await import("../../lib/trial-history");
+  const agentRoute = await import("../../app/api/dashboard/outbound-agents/[id]/route");
+  const testCall = await import("../../app/api/dashboard/campaigns/[id]/test-call/route");
+  const deleteAccount = await import("../../app/api/dashboard/delete-account/route");
+  trialHistoryDeps.alert = (async () => true) as never;
+
+  const rows = async (q: ReturnType<typeof sql>) => (await db.execute(q)) as unknown as Row[];
+  const settle = async <T>(p: Promise<T>) => p.then((v) => ({ v, e: undefined }), (e: unknown) => ({ v: undefined, e }));
+  const until = async (what: string, ready: () => Promise<boolean>) => {
+    for (let i = 0; !(await ready()); i++) {
+      assert.ok(i < 400, `test: never ${what}`);
+      await new Promise((r) => setTimeout(r, 10));
+    }
+  };
+  const blocked = () => until("waiting for a lock", async () => (await rows(sql`SELECT 1 FROM pg_stat_activity WHERE wait_event_type = 'Lock'`)).length > 0);
+
+  // ── Seeds ─────────────────────────────────────────────────────────────
+  const ADMIN = id(0xad);
+  let k = 0x1000;
+  const account = async (site: string) => {
+    const uid = id(++k);
+    await db.execute(sql`INSERT INTO users (id, email, password_hash, subscription_plan, subscription_status, email_verified, locale, site)
+      VALUES (${uid}, ${mail(uid)}, 'x', 'premium', 'active', true, 'fr', ${site})`);
+    return uid;
+  };
+  const appAgent = async (uid: string, over: Parameters<typeof sale>[0] = {}) => {
+    const input = checkAgentInput(sale(over));
+    assert.ok(input.ok);
+    return (await saveAgent(uid, input.value))!.id;
+  };
+  const plainAgent = async (uid: string) => {
+    const a = id(++k);
+    await db.execute(sql`INSERT INTO outbound_agents (id, user_id, name) VALUES (${a}, ${uid}, 'Mock')`);
+    return a;
+  };
+  /** A running campaign open at any hour, with one waiting contact. */
+  const campaign = async (uid: string, agentId: string | null, contacts = 1) => {
+    const c = id(++k);
+    await db.execute(sql`INSERT INTO campaigns (id, user_id, name, status, agent_id, call_window)
+      VALUES (${c}, ${uid}, 'Mock', 'running', ${agentId}, '{"timezone":"UTC","days":[0,1,2,3,4,5,6],"startHour":0,"endHour":24,"respectDnc":true}'::jsonb)`);
+    const list: string[] = [];
+    for (let i = 0; i < contacts; i++) {
+      list.push(id(++k));
+      await db.execute(sql`INSERT INTO campaign_contacts (id, campaign_id, user_id, phone_number) VALUES (${list[i]}, ${c}, ${uid}, '+15550100001')`);
+    }
+    return { c, contact: list[0]! };
+  };
+  const contactRow = async (contact: string) => (await rows(sql`SELECT status, attempts, call_state FROM campaign_contacts WHERE id = ${contact}`))[0];
+  const statusOf = async (c: string) => (await rows(sql`SELECT status FROM campaigns WHERE id = ${c}`))[0]?.status;
+  const exists = async (table: "users" | "outbound_agents", x: string) => (await rows(sql`SELECT 1 FROM ${sql.raw(table)} WHERE id = ${x}`)).length === 1;
+  const WAITING = { status: "queued", attempts: 0, call_state: "" };
+  const CALLING = { status: "calling", attempts: 1, call_state: "dialing" };
+  const dispatch = async (c: string, claim = claimCampaignJobs) => {
+    g.__campgateDials = [];
+    const r = await dispatchDueJobs(10, "start", { env: { CAMPAIGN_DISPATCH: "on" }, claim }, { campaignId: c });
+    return { ...r, dials: g.__campgateDials.length };
+  };
+  const pauses = async (c: string) => rows(sql`SELECT * FROM events WHERE event = 'campaign_pause' AND metadata ->> 'campaignId' = ${c}`);
+  await db.execute(sql`INSERT INTO users (id, email, password_hash, role, email_verified) VALUES (${ADMIN}, 'admin@example.test', 'x', 'admin', true)`);
+
+  // ── 1. The launch loop ────────────────────────────────────────────────
+  {
+    const uid = await account("leads");
+    const other = await account("leads");
+    for (const over of [{}, { greeting: "Une minute ?" }, { language: "en", companyName: "Mock" }]) {
+      const ok = await campaign(uid, await appAgent(uid, over));
+      assert.deepEqual(await dispatch(ok.c), { claimed: 1, dialed: 1, failed: 0, dials: 1 });
+      assert.deepEqual(await contactRow(ok.contact), CALLING);
+      await db.execute(sql`DELETE FROM campaigns WHERE id = ${ok.c}`);
+    }
+    const mine = await appAgent(uid);
+    const row = async () => (await rows(sql`SELECT greeting, mission::text AS mission, language FROM outbound_agents WHERE id = ${mine}`))[0]!;
+    const held = await row();
+    const change = (set: ReturnType<typeof sql>) => db.execute(sql`UPDATE outbound_agents SET ${set} WHERE id = ${mine}`);
+    for (const [what, reason, agentId, set] of [
+      ["no agent", "no_app_agent", null, null],
+      ["an agent made elsewhere", "no_app_agent", await plainAgent(uid), null],
+      ["another account's agent", "no_app_agent", await appAgent(other), null],
+      ["its mark lost", "no_app_agent", mine, sql`mission = NULL`],
+      ["no greeting", "agent_not_up_to_date", mine, sql`greeting = ''`],
+      ["the sentence later on", "agent_not_up_to_date", mine, sql`greeting = 'Bonjour. ' || greeting`],
+      ["another company's sentence", "agent_not_up_to_date", mine, sql`mission = jsonb_set(mission, '{companyName}', '"Autre Exemple"')`],
+      ["another language's sentence", "agent_not_up_to_date", mine, sql`language = 'en'`],
+      ["a name that can't be said", "agent_not_up_to_date", mine, sql`mission = jsonb_set(mission, '{companyName}', '" "')`],
+    ] as const) {
+      if (set) await change(set);
+      const x = await campaign(uid, agentId, 2);
+      assert.deepEqual(await dispatch(x.c), { claimed: 2, dialed: 0, failed: 0, dials: 0 }, what);
+      assert.deepEqual(await contactRow(x.contact), WAITING, `${what}: the contact waits, its attempt given back`);
+      assert.equal(await statusOf(x.c), "paused", what);
+      const said = await pauses(x.c);
+      assert.equal(said.length, 1, `${what}: said once`);
+      const shown = eventRowForBrowser(said[0] as never) as unknown as { metadata: Row };
+      assert.deepEqual([said[0].user_id, shown.metadata.reason], [uid, reason], `${what}: the reason, as a screen reads it`);
+      assert.deepEqual(await dispatch(x.c), { claimed: 0, dialed: 0, failed: 0, dials: 0 }, `${what}: paused, no turn takes it`);
+      await change(sql`greeting = ${held.greeting}, mission = ${held.mission}::jsonb, language = ${held.language}`);
+    }
+    // A check that can't be read: no call, the contact waits, and the campaign goes on at the next turn.
+    const x = await campaign(uid, mine);
+    const quiet = console.error;
+    console.error = () => {};
+    await db.execute(sql`ALTER TABLE outbound_agents RENAME COLUMN greeting TO greeting_away`);
+    const unread = await dispatch(x.c);
+    await db.execute(sql`ALTER TABLE outbound_agents RENAME COLUMN greeting_away TO greeting`);
+    console.error = quiet;
+    assert.deepEqual(unread, { claimed: 1, dialed: 0, failed: 0, dials: 0 });
+    assert.deepEqual([await contactRow(x.contact), await statusOf(x.c)], [WAITING, "running"]);
+    assert.equal((await dispatch(x.c)).dials, 1, "read again: dialled");
+
+    // The other sites: never checked, dialled as before, with or without an agent.
+    for (const site of ["reception", "vox"]) {
+      const them = await account(site);
+      for (const agentId of [null, await plainAgent(them)]) {
+        const y = await campaign(them, agentId);
+        assert.equal((await dispatch(y.c)).dials, 1, site);
+        assert.equal(await statusOf(y.c), "running");
+      }
+    }
+    console.log("ok: 1. a call-centres account is dialled only with its own up-to-date agent; else the campaign is paused with the reason");
+  }
+
+  // ── 2. A test call ────────────────────────────────────────────────────
+  {
+    const place = async (uid: string, c: string) => {
+      g.__campgateDials = [];
+      g.__delacctSession = { user: { id: ADMIN } };
+      const res = await testCall.POST(
+        new NextRequest(`http://localhost/x?asUserId=${uid}`, { method: "POST", body: JSON.stringify({ phoneNumber: "+15550100009" }), headers: { "content-type": "application/json" } }),
+        { params: Promise.resolve({ id: c }) },
+      );
+      return [res.status, ((await res.json()) as Row).error, g.__campgateDials.length];
+    };
+    const number = (uid: string, e164: string) => db.execute(sql`INSERT INTO phone_numbers (user_id, phone_number) VALUES (${uid}, ${e164})`);
+    const uid = await account("leads");
+    await number(uid, "+15550100021");
+    for (const agentId of [null, await plainAgent(uid)]) {
+      const x = await campaign(uid, agentId, 0);
+      assert.deepEqual(await place(uid, x.c), [409, "no_app_agent", 0]);
+      assert.equal((await rows(sql`SELECT 1 FROM campaign_contacts WHERE campaign_id = ${x.c}`)).length, 0, "no test contact left");
+    }
+    const quiet = console.error;
+    console.error = () => {};
+    const x = await campaign(uid, await plainAgent(uid), 0);
+    await db.execute(sql`ALTER TABLE outbound_agents RENAME COLUMN greeting TO greeting_away`);
+    const unread = await place(uid, x.c);
+    await db.execute(sql`ALTER TABLE outbound_agents RENAME COLUMN greeting_away TO greeting`);
+    console.error = quiet;
+    assert.deepEqual(unread, [503, "dial_failed", 0]);
+    const them = await account("reception");
+    await number(them, "+15550100022");
+    assert.deepEqual(await place(them, (await campaign(them, null, 0)).c), [200, undefined, 1], "reception: as before");
+    // Its account deleted just before: nothing is dialled.
+    const call = { phoneNumber: "+15550100009", campaignId: x.c, contactId: id(1), userId: id(2) };
+    g.__campgateDials = [];
+    assert.equal(await dialOneNow({ ...call, site: "leads" }), null);
+    assert.equal(g.__campgateDials.length, 0);
+    console.log("ok: 2. a test call: the same check, nothing written nor dialled when refused");
+  }
+
+  // ── 3. Deleting an agent ──────────────────────────────────────────────
+  const remove = async (uid: string, agentId: string) => {
+    g.__delacctSession = { user: { id: ADMIN } };
+    const res = await agentRoute.DELETE(new NextRequest(`http://localhost/x?asUserId=${uid}`, { method: "DELETE" }), { params: Promise.resolve({ id: agentId }) });
+    return [res.status, ((await res.json()) as Row).error];
+  };
+  const REFUSED = [409, "agent_on_call"];
+  const DELETED = [200, undefined];
+  {
+    const uid = await account("leads");
+    const M = STUCK_CALL_RELEASE_MINUTES;
+    // The limit is past the longest call an agent can be set to.
+    const longest = [60, 61].map((maxDurationMin) => voiceSchema.safeParse({ ...DEFAULT_VOICE, advanced: { ...DEFAULT_VOICE.advanced, maxDurationMin } }).success);
+    assert.deepEqual([longest, M > 60], [[true, false], true]);
+    const ago = (minutes: number) => sql`now() - make_interval(secs => ${minutes * 60})`;
+    for (const [what, set, expected] of [
+      ["claimed", sql`status = 'claimed', claimed_at = now()`, REFUSED],
+      ["claimed, just before the claim ends", sql`status = 'claimed', claimed_at = ${ago(9.8)}`, REFUSED],
+      ["claimed, just after", sql`status = 'claimed', claimed_at = ${ago(10.1)}`, DELETED],
+      ["dialling", sql`status = 'calling', call_state = 'dialing', call_state_at = now()`, REFUSED],
+      ["in a call", sql`status = 'calling', call_state = 'in_call', call_state_at = ${ago(59)}`, REFUSED],
+      ["in a call, just before the limit", sql`status = 'calling', call_state = 'in_call', call_state_at = ${ago(M - 0.2)}`, REFUSED],
+      ["in a call, just after the limit", sql`status = 'calling', call_state = 'in_call', call_state_at = ${ago(M + 0.1)}`, DELETED],
+      ["a test call, no state yet", sql`status = 'calling'`, REFUSED],
+      ["a test call left there", sql`status = 'calling', created_at = ${ago(M + 0.1)}`, DELETED],
+      ["waiting", sql`status = 'queued'`, DELETED],
+      ["ended", sql`status = 'completed', call_state = 'ended', call_state_at = now()`, DELETED],
+    ] as const) {
+      const agent = await appAgent(uid, full());
+      const x = await campaign(uid, agent);
+      await db.execute(sql`UPDATE campaign_contacts SET ${set} WHERE id = ${x.contact}`);
+      // Another campaign on a call, with another agent: never counted.
+      const y = await campaign(uid, await plainAgent(uid));
+      await db.execute(sql`UPDATE campaign_contacts SET status = 'calling' WHERE id = ${y.contact}`);
+      await db.execute(sql`UPDATE campaigns SET status = 'paused' WHERE id = ${x.c}`);
+      assert.deepEqual(await remove(uid, agent), expected, what);
+      assert.equal(await exists("outbound_agents", agent), expected === REFUSED, what);
+      if (expected === REFUSED) {
+        await db.execute(sql`UPDATE campaign_contacts SET status = 'completed' WHERE id = ${x.contact}`);
+        assert.deepEqual(await remove(uid, agent), DELETED, `${what}: once ended`);
+      }
+    }
+    // Any other agent, of any site that has some: deleted during a call, as before.
+    for (const site of ["reception", "leads"]) {
+      const them = await account(site);
+      const agent = await plainAgent(them);
+      const x = await campaign(them, agent);
+      await db.execute(sql`UPDATE campaign_contacts SET status = 'calling', call_state = 'in_call', call_state_at = now() WHERE id = ${x.contact}`);
+      assert.deepEqual(await remove(them, agent), DELETED, site);
+      assert.deepEqual((await rows(sql`SELECT agent_id, status FROM campaigns WHERE id = ${x.c}`))[0], { agent_id: null, status: "running" });
+    }
+    // A vox account has no such agent: its own session is answered 404 by the routes that make and delete one.
+    const vox = await account("vox");
+    g.__delacctSession = { user: { id: vox, email: mail(vox) } };
+    const agents = await import("../../app/api/dashboard/outbound-agents/route");
+    assert.equal((await agents.POST(new NextRequest("http://localhost/x", { method: "POST", body: "{}" }))).status, 404);
+    assert.equal((await agentRoute.DELETE(new NextRequest("http://localhost/x", { method: "DELETE" }), { params: Promise.resolve({ id: id(1) }) })).status, 404);
+    // What the screen says.
+    const words = (l: string) => JSON.parse(readFileSync(`messages/${l}.json`, "utf8")).DashboardCampaigns.deleteAgentOnCall;
+    assert.equal(words("fr"), "Cet agent est en communication. Réessayez quand l'appel sera terminé.");
+    assert.equal(words("en"), "This agent is on a call. Try again when the call ends.");
+    assert.ok(words("he"));
+    console.log("ok: 3. an agent of the app is deleted at any time but during one of its calls; any other agent as before");
+  }
+
+  // ── 4. An agent's deletion and a call, in both orders ─────────────────
+  const conflicts = async () => {
+    await db.execute(sql`SELECT pg_stat_force_next_flush()`);
+    await new Promise((r) => setTimeout(r, 1200));
+    return Number((await rows(sql`SELECT deadlocks FROM pg_stat_database WHERE datname = current_database()`))[0]!.deadlocks);
+  };
+  const before = await conflicts();
+  const second = postgres(url!, { max: 1, prepare: false });
+  {
+    // The call first: the deletion waits for the mark, then sees it.
+    const uid = await account("leads");
+    const agent = await appAgent(uid);
+    const x = await campaign(uid, agent);
+    let call: ReturnType<typeof dispatch> | undefined;
+    await db.execute(sql.raw(`
+      CREATE FUNCTION mock_wait() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM pg_sleep(1.5); RETURN NEW; END $$;
+      CREATE TRIGGER mock_wait BEFORE UPDATE ON campaign_contacts FOR EACH ROW WHEN (NEW.status = 'calling') EXECUTE FUNCTION mock_wait()`));
+    // Claimed too long ago to count: only the mark refuses the deletion.
+    call = dispatch(x.c, async (...a) => {
+      const jobs = await claimCampaignJobs(...a);
+      await db.execute(sql`UPDATE campaign_contacts SET claimed_at = now() - interval '11 minutes' WHERE id = ${x.contact}`);
+      return jobs;
+    });
+    await until("marking", async () => (await rows(sql`SELECT 1 FROM pg_stat_activity WHERE wait_event = 'PgSleep'`)).length > 0);
+    const deletion = settle(remove(uid, agent));
+    assert.equal((await call).dials, 1);
+    assert.deepEqual((await deletion).v, REFUSED);
+    assert.equal(await exists("outbound_agents", agent), true);
+    await db.execute(sql.raw("DROP TRIGGER mock_wait ON campaign_contacts"));
+
+    // The deletion first: the check waits for it, then finds no agent.
+    const y = await campaign(uid, agent);
+    await db.execute(sql`UPDATE campaign_contacts SET status = 'completed' WHERE id = ${x.contact}`);
+    await second.begin(async (tx) => {
+      await tx`SELECT id FROM outbound_agents WHERE id = ${agent} FOR UPDATE`;
+      call = dispatch(y.c);
+      await blocked();
+      await tx`DELETE FROM outbound_agents WHERE id = ${agent}`;
+    });
+    assert.deepEqual(await call, { claimed: 1, dialed: 0, failed: 0, dials: 0 });
+    assert.deepEqual([await contactRow(y.contact), await statusOf(y.c)], [WAITING, "paused"]);
+    console.log("ok: 4. an agent's deletion and a call: whichever comes second sees the other");
+  }
+
+  // ── 5. An account's deletion ──────────────────────────────────────────
+  {
+    const del = async (uid: string) => {
+      g.__delacctSession = { user: { id: uid, email: mail(uid) } };
+      return (
+        await deleteAccount.POST(
+          new NextRequest("http://localhost/x", { method: "POST", body: JSON.stringify({ confirmEmail: mail(uid) }), headers: { "content-type": "application/json" } }),
+        )
+      ).status;
+    };
+    // During a call: never refused.
+    const busy = await account("leads");
+    const b = await campaign(busy, await appAgent(busy));
+    assert.equal((await dispatch(b.c)).dials, 1);
+    assert.equal(await del(busy), 200);
+    assert.equal(await exists("users", busy), false);
+
+    // The deletion first: it holds the account, the check waits, then there is nobody to call for.
+    const first = await account("leads");
+    const x = await campaign(first, await appAgent(first));
+    let call: ReturnType<typeof dispatch> | undefined;
+    await second.begin(async (tx) => {
+      await tx`SELECT id FROM users WHERE id = ${first} FOR UPDATE`;
+      call = dispatch(x.c);
+      await blocked();
+      await tx`DELETE FROM users WHERE id = ${first}`;
+    });
+    assert.deepEqual(await call, { claimed: 1, dialed: 0, failed: 0, dials: 0 });
+
+    // Between the mark and the dial: still nobody to call for.
+    const between = await account("leads");
+    const y = await campaign(between, await appAgent(between));
+    const { markIfAllowed, dialWhileAccountExists } = await import("../../lib/call-centres-api/dial-check");
+    assert.deepEqual(await markIfAllowed(between, y.c, async () => "marked"), { ok: true, marked: "marked" });
+    assert.equal(await del(between), 200);
+    assert.deepEqual(await markIfAllowed(between, y.c, async () => "marked"), { ok: false, refusal: "account_gone" });
+    let dialled = 0;
+    assert.equal(await dialWhileAccountExists(between, async () => ++dialled), null);
+    assert.equal(dialled, 0);
+
+    // The call first: the deletion waits until it is placed, then goes through.
+    const last = await account("leads");
+    const z = await campaign(last, await appAgent(last));
+    const order: string[] = [];
+    let deletion: Promise<unknown> | undefined;
+    g.__campgateDialHook = async () => {
+      deletion = del(last).then((s) => order.push(`deleted ${s}`));
+      await blocked();
+      order.push("placed");
+    };
+    assert.equal((await dispatch(z.c)).dials, 1);
+    delete g.__campgateDialHook;
+    await deletion;
+    assert.deepEqual(order, ["placed", "deleted 200"]);
+    assert.equal(await exists("users", last), false);
+
+    // The connection lost once the call is placed: placed all the same, never dialled again.
+    const cut = await account("leads");
+    const w = await campaign(cut, await appAgent(cut));
+    g.__campgateDialHook = async () => {
+      await db.execute(sql`SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE state = 'idle in transaction' AND pid <> pg_backend_pid()`);
+    };
+    assert.deepEqual(await dispatch(w.c), { claimed: 1, dialed: 1, failed: 0, dials: 1 });
+    delete g.__campgateDialHook;
+    assert.deepEqual(await contactRow(w.contact), CALLING);
+    console.log("ok: 5. an account is deleted at any time; no call starts after it");
+  }
+  await second.end();
+  assert.equal((await conflicts()) - before, 0, "no lock conflict");
+  console.log("ALL CALL-CENTRES DIAL CHECK DB TESTS PASSED");
+}
+
+main()
+  .then(() => process.exit(0))
+  .catch((e) => {
+    console.error(e);
+    process.exit(1);
+  });

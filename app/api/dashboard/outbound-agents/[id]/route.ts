@@ -6,6 +6,7 @@ import { currentOutboundPersona } from "@/lib/persona/store";
 import { and, eq, sql } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
 
+import { AGENT_ON_CALL, deleteAgent } from "@/lib/call-centres-api/dial-check";
 import { resolveTargetUserId } from "@/lib/campaigns/scope";
 import { outboundCampaignsGate } from "@/lib/campaigns/plan-gate";
 import { db } from "@/lib/db";
@@ -117,6 +118,7 @@ export async function PATCH(req: NextRequest, ctx: Ctx) {
 
 // DELETE — suppression d'un agent. Les campagnes liées voient leur `agentId`
 // passer à NULL (onDelete: set null) ; on les compte pour info dans la réponse.
+// An agent of the call-centres app is not deleted during one of its calls: 409.
 export async function DELETE(req: NextRequest, ctx: Ctx) {
   const r = await resolveTargetUserId(req);
   if ("unauthorized" in r)
@@ -138,7 +140,7 @@ export async function DELETE(req: NextRequest, ctx: Ctx) {
     return NextResponse.json({ error: "not_found" }, { status: 404 });
 
   const detached = await countCampaigns(agent.id);
-  await db.delete(outboundAgents).where(eq(outboundAgents.id, agent.id));
+  if (!(await deleteAgent(agent))) return NextResponse.json({ error: AGENT_ON_CALL }, { status: 409 });
 
   await logEvent({
     source: "web",
