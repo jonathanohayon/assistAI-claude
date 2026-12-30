@@ -31,6 +31,7 @@ import { publishedDemo } from "@/lib/demo-agent/published";
 import { firstConnectorId } from "@/lib/connectors/first-connector";
 import { logEvent } from "@/lib/logger";
 import { connectorEngineLanguageRefusal } from "@/lib/engine-language-save";
+import { engineLanguagesOn } from "@/lib/engine-languages-storage";
 import { checkAgentUrl, SAFE_URL_MESSAGE, type CheckOptions } from "@/lib/net/safe-url";
 import { activeTrialProducts } from "@/lib/product-trials";
 import { ownsConnect } from "@/lib/connect-ownership";
@@ -303,15 +304,16 @@ export async function connectorVoiceLiveRefusal(
   userId: string,
   chosen: VoiceStep["chosen"],
   engineOfAccount: RealtimeProvider,
+  tx: Tx,
 ): Promise<typeof VOICE_NOT_LIVE_REFUSAL | null> {
   if (!chosen) return null;
   // The account row the picker reads (lib/connectors/voice-choice.ts accountConfig).
-  const engine = await connectorCallEngine(await accountConfig(userId), chosen.candidate, chosen.storedV2, engineOfAccount);
+  const engine = await connectorCallEngine(await accountConfig(userId, tx), chosen.candidate, chosen.storedV2, engineOfAccount, tx);
   return voiceSpeakableLive(chosen.voiceId, engine) ? null : VOICE_NOT_LIVE_REFUSAL;
 }
 
-async function refuseVoiceNotLive(userId: string, chosen: VoiceStep["chosen"], engineOfAccount: RealtimeProvider): Promise<void> {
-  const refusal = await connectorVoiceLiveRefusal(userId, chosen, engineOfAccount);
+async function refuseVoiceNotLive(tx: Tx, userId: string, chosen: VoiceStep["chosen"], engineOfAccount: RealtimeProvider): Promise<void> {
+  const refusal = await connectorVoiceLiveRefusal(userId, chosen, engineOfAccount, tx);
   if (refusal) refuse(400, { ...refusal, fields: [...refusal.fields] });
 }
 
@@ -330,7 +332,8 @@ async function refusePinnedEngineLanguage(tx: Tx, userId: string, stored: unknow
     .where(eq(agentConfigs.userId, userId))
     .limit(1);
   const before = stored == null ? null : readStoredVoice(stored, "connector_write_language", voiceRow).v1;
-  const r = await connectorEngineLanguageRefusal(before, next, { primaryLanguage: cfg?.primaryLanguage, model: cfg?.model });
+  const account = { primaryLanguage: cfg?.primaryLanguage, model: cfg?.model };
+  const r = await connectorEngineLanguageRefusal(before, next, account, { languages: () => engineLanguagesOn(tx) });
   if (r) refuse(r.status, r.body);
 }
 
@@ -498,7 +501,7 @@ export async function createConnector(a: ConnectorActor, input: ConnectorCreate,
       // A create has no stored voice: never KEEP_STORED.
       const voice = !step || step.store === KEEP_STORED ? null : step.store;
       await refusePinnedEngineLanguage(tx, a.userId, null, voice);
-      await refuseVoiceNotLive(a.userId, step?.chosen ?? null, engineOfAccount);
+      await refuseVoiceNotLive(tx, a.userId, step?.chosen ?? null, engineOfAccount);
       const [ins] = await tx
         .insert(connectors)
         .values({
@@ -559,16 +562,23 @@ async function siteRefusal(userId: string, id: string | null): Promise<WriteOutc
 // ── PATCH /api/dashboard/connectors/[id] ────────────────────────────────
 
 /**
- * The one-request save (app/api/vox/connectors/[id]/save): a step run INSIDE
- * this PATCH's transaction, after the connector's own checks and write, with
- * the connector's id. "rollback" rolls the WHOLE transaction back (the
- * connector's write too) and the PATCH answers PATCH_ROLLED_BACK; the caller
- * answers its own refusal instead.
+ * The one-request save (app/api/vox/connectors/[id]/save): a step saved WITH
+ * this PATCH, in its transaction. In order:
+ *   1. the connector's own checks and write, then rolled back: a refusal
+ *      answers here and the step is never asked;
+ *   2. `prepare`, outside any transaction: the step's own checks;
+ *   3. the connector's checks and write again and, in the SAME transaction,
+ *      `write` with the connector's id.
+ * "rollback" from either keeps nothing (the connector's write neither) and the
+ * PATCH answers PATCH_ROLLED_BACK; the caller answers its own refusal instead.
  */
-export type PatchInTx = (tx: Tx, connectorId: string) => Promise<"commit" | "rollback">;
+export interface PatchStep {
+  prepare(): Promise<"commit" | "rollback">;
+  write(tx: Tx, connectorId: string): Promise<"commit" | "rollback">;
+}
 export const PATCH_ROLLED_BACK = { ok: false, status: 409, body: { error: "rolled_back" } } as const satisfies WriteOutcome;
 
-export async function patchConnector(a: ConnectorActor, id: string, patch: ConnectorPatch, check?: CheckOptions, inTx?: PatchInTx): Promise<WriteOutcome> {
+export async function patchConnector(a: ConnectorActor, id: string, patch: ConnectorPatch, check?: CheckOptions, step?: PatchStep): Promise<WriteOutcome> {
   if (id !== LEGACY_CONNECTOR_ID && !isConnectorUuid(id)) return { ok: false, status: 404, body: { error: "not_found" } };
   const legacyGone = await siteRefusal(a.userId, id);
   if (legacyGone) return legacyGone;
@@ -577,8 +587,10 @@ export async function patchConnector(a: ConnectorActor, id: string, patch: Conne
   const secret = patch.rotateSecret ? generateConnectorSecret() : null;
   let converted: { id: string; phoneNumberId: string | null } | null = null;
   let targetId = id;
-  const changed: string[] = [];
-  const out = await run(async () => {
+  let changed: string[] = [];
+  const save = (last?: PatchStep["write"]) => run(async () => {
+    converted = null;
+    changed = [];
     await db.transaction(async (tx) => {
       const account = await lockAccount(tx, a.userId);
       if (!account) refuse(404, { error: "not_found" });
@@ -616,31 +628,37 @@ export async function patchConnector(a: ConnectorActor, id: string, patch: Conne
         const engineOfAccount = await accountEngine(tx, a.userId);
         // #666: the voice by its slug, as createConnector.
         const wireVoice = withWireVoiceId(patch.voiceConfig);
-        const step = voiceStep(row!.voiceConfig, wireVoice, a.sessionIsAdmin, voiceRow, engineOfAccount);
-        const voice = step.store;
+        const chosenVoice = voiceStep(row!.voiceConfig, wireVoice, a.sessionIsAdmin, voiceRow, engineOfAccount);
+        const voice = chosenVoice.store;
         if (voice !== KEEP_STORED) {
           await refusePinnedEngineLanguage(tx, a.userId, row!.voiceConfig, voice, voiceRow);
           set.voiceConfig = voice;
         }
-        await refuseVoiceNotLive(a.userId, step.chosen, engineOfAccount);
+        await refuseVoiceNotLive(tx, a.userId, chosenVoice.chosen, engineOfAccount);
       }
       if (secret) set.secret = sealForStorage(secret);
-      changed.push(
+      changed = [
         ...Object.keys(set).filter((k) => k !== "secret" && k !== "lastTestAt" && k !== "lastTestOk"),
         ...(secret ? ["secretRotated"] : []),
         ...(testCleared ? ["testCleared"] : []),
-      );
+      ];
       if (Object.keys(set).length) await tx.update(connectors).set({ ...set, updatedAt: new Date() }).where(eq(connectors.id, row!.id));
-      if (inTx && (await inTx(tx, row!.id)) === "rollback") throw new Refusal(PATCH_ROLLED_BACK);
+      if (last && (await last(tx, row!.id)) === "rollback") throw new Refusal(PATCH_ROLLED_BACK);
     });
     return { ok: true, status: 200, body: {} };
   });
+  if (step) {
+    const checked = await save(async () => "rollback");
+    if (checked !== PATCH_ROLLED_BACK) return checked;
+    if ((await step.prepare()) === "rollback") return PATCH_ROLLED_BACK;
+  }
+  const out = await save(step && ((tx, connectorId) => step.write(tx, connectorId)));
   if (!out.ok) return out;
   const c = converted as { id: string; phoneNumberId: string | null } | null;
   if (c) await logConverted(a, c.id, c.phoneNumberId, "patch_legacy");
   // The one-request save with an untouched agent (a voice-only save) logs no
   // connector edit: today's voice PATCH logs none.
-  if (!(inTx && changed.length === 0)) await logEvent({
+  if (!(step && changed.length === 0)) await logEvent({
     source: source(a),
     event: "connector_updated",
     message: "Connecteur modifié",

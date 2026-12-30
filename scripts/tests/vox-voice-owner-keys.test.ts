@@ -368,7 +368,7 @@ async function main() {
       accountSite: async () => "vox",
       voice: deps,
       writeIn: async (_tx, u, c, expected, next) => deps.write(u, c, expected, next as never),
-      patch: async (_a, _id, _p, inTx) => ((await inTx!({} as never, CA)) === "commit" ? { ok: true, status: 200, body: { connector: null, page: null } } : PATCH_ROLLED_BACK),
+      patch: async (_a, _id, _p, step) => ((await step!.prepare()) === "commit" && (await step!.write({} as never, CA)) === "commit" ? { ok: true, status: 200, body: { connector: null, page: null } } : PATCH_ROLLED_BACK),
     };
     const send = (voice: unknown) =>
       voxAgentSave(new NextRequest(`http://localhost/api/vox/connectors/${CA}/save`, { method: "PATCH", body: JSON.stringify({ agent: {}, voice }), headers: { "content-type": "application/json" } }), CA, agentDeps);
