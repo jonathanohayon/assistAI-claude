@@ -81,6 +81,7 @@ assert.equal(
 // Plans is shared word for word with /dashboard/billing.
 const PUBLIC = [
   "CTA",
+  "CurrencySwitcher",
   "FAQ",
   "Features",
   "Footer",

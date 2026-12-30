@@ -68,6 +68,7 @@ async function main() {
     "lib/sample-agent-coffee.ts": "reads prices, writes none",
     "app/[locale]/dashboard/campaigns/upsell-modal.tsx": "the campaigns window",
     "lib/landing-currency.ts": "the currency menu's signs",
+    "components/marketing/CurrencyContext.tsx": "the currency menu's signs",
   };
   const files = ["app", "components", "lib"].flatMap((d) => (readdirSync(new URL(d, root), { recursive: true }) as string[]).filter((f) => /\.tsx?$/.test(f)).map((f) => `${d}/${f}`));
   assert.ok(files.length > 500);
