@@ -6,9 +6,9 @@ import { and, eq, sql } from "drizzle-orm";
 
 import { db } from "@/lib/db";
 import { appSettings, campaignContacts } from "@/lib/db/schema";
-import { markIfAllowed, pauseCampaign, setAside, type DialRefusal as AgentDialRefusal } from "@/lib/call-centres-api/dial-check";
+import { checkTurn } from "@/lib/call-centres-api/check-turn";
 import { CALL_CENTRES_SITE } from "@/lib/call-centres-api/site";
-import { claimCampaignJobs, claimSkipped, type CampaignJob } from "@/lib/campaigns/claim";
+import { claimCampaignJobs, claimSkipped, turnPlace, type CampaignJob } from "@/lib/campaigns/claim";
 import { inCallHoursSql, unusableTimezoneSql } from "@/lib/campaigns/call-hours";
 import { dialContact } from "@/lib/campaigns/dial";
 import { isDialOutcomeUnknown } from "@/lib/campaigns/dial-outcome";
@@ -129,41 +129,13 @@ async function requeue(contactId: string, marked: boolean): Promise<void> {
  * A dial refused by the sales trial cap: the claim is undone (queued again,
  * the attempt the claim counted given back), so the contact simply waits.
  * Only a row still 'claimed': one something else changed since the claim is
- * left as it is, its attempt not given back. `waitMinutes`: not before then.
+ * left as it is, its attempt not given back.
  */
-async function unclaim(contactId: string, waitMinutes = 0): Promise<void> {
+async function unclaim(contactId: string): Promise<void> {
   await db
     .update(campaignContacts)
-    .set({
-      status: "queued",
-      claimedAt: null,
-      attempts: sql`greatest(${campaignContacts.attempts} - 1, 0)`,
-      ...(waitMinutes ? { nextAttemptAt: sql`now() + make_interval(mins => ${waitMinutes}::int)` } : {}),
-    })
+    .set({ status: "queued", claimedAt: null, attempts: sql`greatest(${campaignContacts.attempts} - 1, 0)` })
     .where(and(eq(campaignContacts.id, contactId), eq(campaignContacts.status, "claimed")));
-}
-
-/**
- * A call the call-centres app's check refused. A campaign without a usable
- * agent is paused, with the reason, and the contact waits, its attempt given
- * back; so does the contact of a campaign paused meanwhile. A contact whose
- * own text is wrong is set aside. A check that could not be read is made again
- * a few minutes later. Never throws: a contact that stays 'claimed' is queued
- * again by the claim after 10 minutes, and the other accounts' calls of this
- * turn go on.
- */
-async function holdBack(job: CampaignJob, refusal: AgentDialRefusal | "unread"): Promise<void> {
-  let retry = refusal === "unread";
-  try {
-    if (refusal === "contact_text") return await setAside(job.campaignUserId, job.campaignId, job.contactId);
-    if (refusal === "no_app_agent" || refusal === "agent_not_up_to_date") await pauseCampaign(job.campaignUserId, job.campaignId, refusal);
-  } catch {
-    retry = true;
-  }
-  if (retry) console.error(`[call-check] failed, not dialled (contact ${job.contactId})`);
-  await unclaim(job.contactId, retry ? DIAL_FAILURE_BACKOFF_STEP_MINUTES : 0).catch((e) =>
-    console.error(`[call-check] contact ${job.contactId} left claimed:`, e instanceof Error ? e.name : "unknown"),
-  );
 }
 
 export async function dispatchDueJobs(
@@ -172,6 +144,22 @@ export async function dispatchDueJobs(
   deps: Partial<DispatchDeps> = {},
   /** A campaign start: only that campaign. Omitted (cron) = every running campaign. */
   scope: { campaignId?: string } = {},
+): Promise<DispatchResult | GatedDispatchResult> {
+  const checks = checkTurn();
+  try {
+    return await dispatchTurn(checks, limit, source, deps, scope);
+  } finally {
+    // A turn that throws gives back the contacts it checked too.
+    await checks.end();
+  }
+}
+
+async function dispatchTurn(
+  checks: ReturnType<typeof checkTurn>,
+  limit: number,
+  source: DispatchTick["source"],
+  deps: Partial<DispatchDeps>,
+  scope: { campaignId?: string },
 ): Promise<DispatchResult | GatedDispatchResult> {
   const d = { ...DEFAULT_DEPS, ...deps };
   // CAMPAIGN_DISPATCH (lib/campaigns/dispatch-mode.ts): in off and dry THIS
@@ -227,8 +215,22 @@ export async function dispatchDueJobs(
   const trialRefusals = new Map<string, DialRefusal | null>();
   const trialLogged = new Set<string>();
 
+  // The call-centres app's contacts are checked just before their call
+  // (lib/call-centres-api/check-turn.ts). The whole order of a turn:
+  //   1. the other sites' contacts, as claimed;
+  //   2. the app's that waited without having been tried, the longest first;
+  //   3. the app's never put behind;
+  //   4. the app's whose check failed; before them, in the same turn, the rest
+  //      of a campaign whose checks timed out.
+  // Those of 2 and 4 are also claimed after everyone else, which their
+  // next_attempt_at says without a column of its own: a date in 1970 is due at
+  // once, no other write gives one, and it tells 2 from 4 and who came first
+  // (lib/campaigns/claim.ts).
+  const isChecked = (job: CampaignJob) => job.site === CALL_CENTRES_SITE;
+  jobs.sort((a, b) => Number(isChecked(a)) - Number(isChecked(b)) || (isChecked(a) ? turnPlace(a) - turnPlace(b) || a.putBehind - b.putBehind : 0));
   for (const job of jobs) {
     bump(job.campaignId, "claimed");
+    if (isChecked(job) && checks.leaves(job)) continue;
     if (!trialRefusals.has(job.userId)) {
       trialRefusals.set(job.userId, (await d.expiredGate(job.userId)) ? SUBSCRIPTION_EXPIRED : await d.salesTrialGate(job.userId));
     }
@@ -282,31 +284,17 @@ export async function dispatchDueJobs(
           .set({ status: "calling", callState: "dialing", callStateAt: sql`now()` })
           .where(and(eq(campaignContacts.id, job.contactId), eq(campaignContacts.status, "claimed")))
           .returning({ contactName: campaignContacts.contactName, phoneNumber: campaignContacts.phoneNumber, vars: campaignContacts.vars });
-      const dial = async () =>
-        await d.dial({
-          phoneNumber: job.phoneNumber,
-          fromNumber: callerId,
-          roomName,
-          campaignId: job.campaignId,
-          contactId: job.contactId,
-          userId: job.userId,
-        });
-      if (job.site === CALL_CENTRES_SITE) {
-        // Its agent is read in the mark's transaction (lib/call-centres-api/dial-check.ts).
-        const checked = await markIfAllowed(job.campaignUserId, job.campaignId, mark, { running: true });
-        if (!checked.ok) {
-          await holdBack(job, checked.refusal);
-          continue;
-        }
-        if (checked.marked.length === 0) continue;
-        marked = true;
-      } else {
-        const markedRows = await mark(db);
-        if (markedRows.length === 0) continue;
-        marked = true;
-      }
+      if (isChecked(job) ? !(await checks.allows(job, mark)) : (await mark(db)).length === 0) continue;
+      marked = true;
       // The mark is saved before the request leaves.
-      await dial();
+      await d.dial({
+        phoneNumber: job.phoneNumber,
+        fromNumber: callerId,
+        roomName,
+        campaignId: job.campaignId,
+        contactId: job.contactId,
+        userId: job.userId,
+      });
     } catch (e) {
       failed++;
       bump(job.campaignId, "failed");

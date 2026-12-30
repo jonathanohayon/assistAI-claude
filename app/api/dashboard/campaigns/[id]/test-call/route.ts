@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { db } from "@/lib/db";
 import { campaignContacts, campaigns } from "@/lib/db/schema";
-import { markIfAllowed } from "@/lib/call-centres-api/dial-check";
+import { markIfAllowed, noteCheck } from "@/lib/call-centres-api/dial-check";
 import { CALL_CENTRES_SITE } from "@/lib/call-centres-api/site";
 import { oldestTenantNumber } from "@/lib/phone/oldest-number";
 import { dialOneNow } from "@/lib/campaigns/dispatch";
@@ -118,6 +118,8 @@ export async function POST(req: NextRequest, ctx: Ctx) {
   if (site === CALL_CENTRES_SITE) {
     // Its agent is read in the insert's transaction (lib/call-centres-api/dial-check.ts).
     const checked = await markIfAllowed(r.userId, id, insert);
+    if (checked.ok || checked.refusal !== "unread") await noteCheck("read");
+    else if (checked.why !== "busy") await noteCheck("unread");
     if (!checked.ok) {
       return checked.refusal === "unread"
         ? safeErrorResponse({ code: "dial_failed", route: "campaigns/test-call", error: checked.error, userId: r.userId, status: 503 })

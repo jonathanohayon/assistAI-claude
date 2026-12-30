@@ -378,8 +378,8 @@ export async function setSummaryPromptByPlan(
 
 export type CampaignGoalFramings = Record<GoalPreset, string>;
 
-export async function getCampaignGoalFramings(): Promise<CampaignGoalFramings> {
-  const raw = await getSetting(SETTING_KEYS.CAMPAIGN_GOAL_FRAMINGS);
+export async function getCampaignGoalFramings(on: SettingsReader = db): Promise<CampaignGoalFramings> {
+  const raw = await getSetting(SETTING_KEYS.CAMPAIGN_GOAL_FRAMINGS, on);
   // Défaut = valeurs hardcodées (pas "" : on veut servir le framing par défaut
   // si l'admin n'a rien personnalisé).
   const out = { ...DEFAULT_GOAL_FRAMINGS } as CampaignGoalFramings;

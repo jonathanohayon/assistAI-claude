@@ -46,6 +46,8 @@ const g = globalThis as {
   __campgateDials?: Dial[];
   __campgateDialHook?: (o: Dial) => Promise<void>;
 };
+/** Kept: a test that fails while the errors are not shown is still told. */
+const say = console.error;
 const id = (n: number) => `00000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
 const mail = (uid: string) => `dialcheck-${uid.slice(-4)}@example.test`;
 
@@ -170,10 +172,8 @@ async function main() {
     console.error = quiet;
     assert.deepEqual(unread, { claimed: 1, dialed: 0, failed: 0, dials: 0 });
     assert.deepEqual([await contactRow(x.contact), await statusOf(x.c)], [WAITING, "running"]);
-    const [{ wait }] = await rows(sql`SELECT round(extract(epoch FROM next_attempt_at - now()) / 60)::int AS wait FROM campaign_contacts WHERE id = ${x.contact}`);
-    assert.equal(wait, 5);
-    assert.deepEqual(await dispatch(x.c), { claimed: 0, dialed: 0, failed: 0, dials: 0 }, "not taken by a turn that follows at once");
-    await db.execute(sql`UPDATE campaign_contacts SET next_attempt_at = now() WHERE id = ${x.contact}`);
+    const [{ last }] = await rows(sql`SELECT next_attempt_at < '2000-01-01' AS last FROM campaign_contacts WHERE id = ${x.contact}`);
+    assert.equal(last, true, "behind the others");
     assert.equal((await dispatch(x.c)).dials, 1, "read again: dialled");
 
     // The other sites: never checked, dialled as before, with or without an agent.
@@ -250,8 +250,10 @@ async function main() {
     await fail();
     assert.equal(await told(), 0, "not at night");
     at("12");
-    await fail();
-    await fail();
+    for (let i = 0; i < 30; i++) {
+      alertClock.now = () => Date.parse("2026-12-29T12:00:00Z") + i * 60_000;
+      await fail();
+    }
     assert.equal(await told(), 1, "told once, not at every turn");
     await age(300, 21);
     await fail();
@@ -272,7 +274,7 @@ async function main() {
     assert.deepEqual([await contactRow(z.contact), await statusOf(z.c)], [WAITING, "running"]);
     await db.execute(sql`UPDATE campaigns SET status = 'paused' WHERE status = 'running'`);
     console.error = quiet;
-    console.log("ok: 1b. a check that keeps failing: tried again minutes later, never lost, an admin told once");
+    console.log("ok: 1b. a check that keeps failing: tried again behind the others, never lost, an admin told once");
   }
 
   // ── 1c. The texts as the contact's call gets them ─────────────────────
@@ -334,9 +336,8 @@ async function main() {
     await db.execute(sql.raw("DROP TRIGGER mock_refuse ON campaign_contacts"));
     console.error = quiet;
     assert.deepEqual([await contactRow(z.contact), await contactRow(other!), await statusOf(z.c)], [WAITING, CALLING, "running"]);
-    assert.equal((await dispatch(z.c)).claimed, 0, "not taken by a turn that follows at once");
     for (const turn of [1, 2]) {
-      // Due again, then queued again by a relaunch.
+      // Taken by the next turn, then queued again by a relaunch.
       await db.execute(sql`UPDATE campaign_contacts SET status = 'queued', next_attempt_at = NULL WHERE id = ${z.contact}`);
       assert.deepEqual(await dispatch(z.c), { claimed: 1, dialed: 0, failed: 0, dials: 0 });
       assert.deepEqual([await contactRow(z.contact), await statusOf(z.c)], [SET_ASIDE, "running"]);
@@ -419,7 +420,7 @@ async function main() {
     }
     assert.deepEqual([await states(y.ids), await statusOf(y.c)], [["failed 0", "failed 0", "completed 1", "failed 0", "failed 0"], "running"]);
     // Nobody marked is no accepted text.
-    assert.deepEqual(await markIfAllowed(uid, y.c, async () => []), { ok: true, marked: [] });
+    assert.deepEqual(await markIfAllowed(uid, y.c, async () => []), { ok: true, marked: [], slowBefore: false });
     assert.equal(((await run(y.c)).ids as string[]).length, 2);
 
     // Two turns at once: both count.
@@ -430,7 +431,8 @@ async function main() {
     await other.begin(async (tx) => {
       await tx`SELECT id FROM campaigns WHERE id = ${z.c} FOR NO KEY UPDATE`;
       both = Promise.all(z.ids.slice(0, 2).map((contact) => setAside(uid, z.c, contact)));
-      await until("two waiting", async () => (await rows(sql`SELECT 1 FROM pg_stat_activity WHERE wait_event_type = 'Lock'`)).length === 2);
+      // One at a time: the second waits behind the first.
+      await blocked();
     });
     await both;
     await other.end();
@@ -464,6 +466,17 @@ async function main() {
     await state(call.ids[0]!, sql`status = 'calling', attempts = 1`);
     await setAside(uid, call.c, call.ids[0]!);
     assert.deepEqual([await states(call.ids), (await run(call.c)).ids], [["calling 1"], null], "only a contact still claimed");
+    await state(call.ids[0]!, sql`status = 'queued'`);
+    await setAside(uid, call.c, call.ids[0]!);
+    assert.deepEqual([await states(call.ids), (await run(call.c)).ids], [["queued 1"], null], "nor one that waits again");
+    await claimCampaignJobs(1, { campaignId: call.c });
+    await setAside(await account("leads"), call.c, call.ids[0]!);
+    assert.deepEqual([await states(call.ids), (await run(call.c)).ids], [["claimed 2"], null], "nor one of another account");
+    // Ended before for another reason: the pause does not bring it back.
+    const four = await made("gwww", 1);
+    await state(four.ids[0]!, sql`status = 'failed', attempts = 3`);
+    for (let i = 0; i < 3; i++) await dispatch(four.c);
+    assert.deepEqual([await states(four.ids), await statusOf(four.c)], [["failed 3", "queued 0", "queued 0", "queued 0"], "paused"]);
     const third = async (before: ReturnType<typeof sql>, campaignSet: ReturnType<typeof sql>) => {
       const m = await made("www", 3);
       await claimCampaignJobs(3, { campaignId: m.c });
@@ -481,7 +494,7 @@ async function main() {
     await setAside(uid, t.c, t.ids[0]!);
     await setAside(uid, t.c, t.ids[1]!);
     const tried = [{ contactName: "Test", phoneNumber: "+15550100009", vars: { __test: "true" } }];
-    assert.deepEqual(await markIfAllowed(uid, t.c, async () => tried), { ok: true, marked: tried });
+    assert.deepEqual(await markIfAllowed(uid, t.c, async () => tried), { ok: true, marked: tried, slowBefore: false });
     await state(t.ids[2]!, sql`vars = vars || '{"__test":"true"}'`);
     await setAside(uid, t.c, t.ids[2]!);
     assert.deepEqual([(await run(t.c)).ids, await states(t.ids), await statusOf(t.c)], [t.ids.slice(0, 2), ["failed 0", "failed 0", "failed 0", "claimed 1"], "running"]);
@@ -623,17 +636,17 @@ async function main() {
   }
 
   // ── 2. A test call ────────────────────────────────────────────────────
+  const place = async (uid: string, c: string) => {
+    g.__campgateDials = [];
+    g.__delacctSession = { user: { id: ADMIN } };
+    const res = await testCall.POST(
+      new NextRequest(`http://localhost/x?asUserId=${uid}`, { method: "POST", body: JSON.stringify({ phoneNumber: "+15550100009" }), headers: { "content-type": "application/json" } }),
+      { params: Promise.resolve({ id: c }) },
+    );
+    return [res.status, ((await res.json()) as Row).error, g.__campgateDials.length];
+  };
+  const number = (uid: string, e164: string) => db.execute(sql`INSERT INTO phone_numbers (user_id, phone_number) VALUES (${uid}, ${e164})`);
   {
-    const place = async (uid: string, c: string) => {
-      g.__campgateDials = [];
-      g.__delacctSession = { user: { id: ADMIN } };
-      const res = await testCall.POST(
-        new NextRequest(`http://localhost/x?asUserId=${uid}`, { method: "POST", body: JSON.stringify({ phoneNumber: "+15550100009" }), headers: { "content-type": "application/json" } }),
-        { params: Promise.resolve({ id: c }) },
-      );
-      return [res.status, ((await res.json()) as Row).error, g.__campgateDials.length];
-    };
-    const number = (uid: string, e164: string) => db.execute(sql`INSERT INTO phone_numbers (user_id, phone_number) VALUES (${uid}, ${e164})`);
     const uid = await account("leads");
     await number(uid, "+15550100021");
     for (const agentId of [null, await plainAgent(uid)]) {
@@ -895,15 +908,27 @@ async function main() {
       }
     }
     await db.execute(sql.raw("DROP TRIGGER mock_slow ON events"));
-    // No transaction is open while a request is out.
+    // No transaction is open while a request is out, a turn's or a test call's.
     const y = await campaign(uid, agent);
     let open = -1;
     g.__campgateDialHook = async () => {
       open = (await second`SELECT 1 FROM pg_stat_activity WHERE state LIKE 'idle in transaction%'`).length;
     };
     assert.equal((await dispatch(y.c)).dials, 1);
-    delete g.__campgateDialHook;
     assert.equal(open, 0);
+    // The route refuses a campaign that has an agent of the app: this one is given it as the call is checked.
+    await number(uid, "+15550100023");
+    const z = await campaign(uid, await plainAgent(uid), 0);
+    let test: ReturnType<typeof place> | undefined;
+    await second.begin(async (tx) => {
+      await tx`SELECT id FROM users WHERE id = ${uid} FOR UPDATE`;
+      test = place(uid, z.c);
+      await blocked();
+      await tx`UPDATE campaigns SET agent_id = ${agent} WHERE id = ${z.c}`;
+    });
+    open = -1;
+    assert.deepEqual([await test, open], [[200, undefined, 1], 0]);
+    delete g.__campgateDialHook;
     console.error = quiet;
     console.log("ok: 7. connections lost before, during and after the request: one call, unless it was clearly not placed");
   }
@@ -914,6 +939,6 @@ async function main() {
 main()
   .then(() => process.exit(0))
   .catch((e) => {
-    console.error(e);
+    say(e);
     process.exit(1);
   });
