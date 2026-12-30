@@ -200,7 +200,7 @@ async function main() {
     as(R1);
     const ordersBefore = (await orders(R1)).length;
     const hypBefore = mock.hypRequests.length;
-    const r = await post({ plan: "global", period: "monthly", locale: "fr" });
+    const r = await post({ plan: "global", period: "monthly", locale: "fr", expected: { amount: 89, currency: "EUR" } });
     assert.equal(r.status, 503, "no base → 503");
     assert.deepEqual(r.body, { error: "payment_base_unavailable" });
     assert.equal((await orders(R1)).length, ordersBefore, "no base → no order row");
@@ -392,12 +392,14 @@ async function main() {
     as(uid);
     process.env.PLAN_CHECKOUT = "on";
     const tooMany = (limit: "hour" | "day") => ({ status: 429, body: { error: "too_many_payment_attempts", limit } });
-    const plan = { plan: "global", period: "monthly", locale: "fr" };
+    const plan = { plan: "global", period: "monthly", locale: "fr", expected: { amount: 89, currency: "EUR" } };
     // Both kinds count together, and twelve at the same moment open ten.
     const together = await Promise.all(Array.from({ length: 12 }, (_, i) => post(i % 2 ? productBody : plan)));
     assert.deepEqual([together.filter((r) => r.status === 200).length, together.filter((r) => r.status === 429).length], [10, 2]);
     const asked = mock.hypRequests.length;
     for (const b of [plan, productBody]) assert.deepEqual(await post(b), tooMany("hour"));
+    // Another amount than the one shown is answered first, and opens nothing.
+    assert.deepEqual(await post({ ...plan, expected: { amount: 88, currency: "EUR" } }), { status: 409, body: { error: "amount_changed", amount: 89, currency: "EUR" } });
     assert.equal(mock.hypRequests.length, asked, "the provider is not called");
     assert.equal((await orders(uid)).length, 10);
     assert.equal((await post({ ...productBody, preview: true })).status, 200, "a preview opens nothing");
@@ -734,7 +736,7 @@ async function main() {
     process.env.PLAN_CHECKOUT = "on";
     for (const [kind, uid, payload] of [
       ["products", id(0xda), { products: { base: "reception", addons: [] }, period: "monthly", locale: "fr" }],
-      ["plan", id(0xdb), { plan: "global", period: "monthly", locale: "fr" }],
+      ["plan", id(0xdb), { plan: "global", period: "monthly", locale: "fr", expected: { amount: 89, currency: "EUR" } }],
     ] as const) {
       await db.execute(sql`INSERT INTO users (id, email, password_hash, display_name, locale, subscription_status, subscription_plan, trial_ends_at, products, email_verified)
         VALUES (${uid}, ${`${uid.slice(-4)}@example.test`}, 'x', 'Exemple Test', 'fr', 'trialing', 'essential', now() + interval '1 day', '{"base":"reception","addons":[]}'::jsonb, true)`);
