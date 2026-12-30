@@ -1,8 +1,8 @@
-// B1: ordering Connect on the vox billing page. Pure and client-safe (type
-// imports only): the return from the payment page, the order's quote as the
+// B1: ordering Connect on the vox billing page. Pure and client-safe: the return from the payment page, the order's quote as the
 // route sends it, and each refusal's sentence. No amount is computed here:
 // every one comes from the order route.
 import { paymentHold, type PaymentHold } from "@/lib/payment-return-state";
+import { paymentStartError } from "@/lib/payment-start-error";
 
 import type { VoxPayment, VoxPlanState } from "./billing";
 
@@ -73,7 +73,7 @@ export function voxOrderQuote(body: unknown): VoxOrderQuote | null {
 }
 
 export type VoxOrderError =
-  | { kind: "free_unlimited" | "closed" | "pending" | "signed_out" | "general" }
+  | { kind: "free_unlimited" | "closed" | "pending" | "signed_out" | "too_many" | "too_many_today" | "general" }
   | { kind: "overage_currency"; amount: number; currency: string };
 
 /** The route's refusal « what you agreed to has changed »: its body carries the new quote. */
@@ -82,6 +82,8 @@ export const voxOrderChanged = (status: number, body: unknown): boolean => statu
 /** A refusal → its sentence (account.billing.order.error.<kind>). */
 export function voxOrderError(status: number, body: unknown): VoxOrderError {
   if (status === 401) return { kind: "signed_out" };
+  const start = paymentStartError(status, body);
+  if (start !== "failed") return { kind: start };
   const b = isRecord(body) ? body : {};
   if (b.error === "free_unlimited") return { kind: "free_unlimited" };
   if (b.error === "order_pending") return { kind: "pending" };

@@ -9,9 +9,10 @@ import type { DashboardGateKind } from "@/lib/dashboard-gate";
 import { currencyForLocale } from "@/lib/hyp";
 import { currencySymbol, resolvePrice, type PlanPricingMap } from "@/lib/plan-pricing";
 import { paymentHold, showsRecentOrder } from "@/lib/payment-return-state";
+import { paymentStartError, type PaymentStartError } from "@/lib/payment-start-error";
 import { type Plan, type PlanKey } from "@/lib/plans";
 
-import { PaymentHoldNotice, PaymentResultLine, RecentOrderNotice } from "./payment-notices";
+import { PaymentHoldNotice, PaymentResultLine, PaymentStartErrorLine, RecentOrderNotice } from "./payment-notices";
 
 type Period = "monthly" | "annual";
 
@@ -150,7 +151,7 @@ export function TrialExpiredGate({
   const [period, setPeriod] = useState<Period>("monthly");
   const [payUrl, setPayUrl] = useState<string | null>(null);
   const [loadingPlan, setLoadingPlan] = useState<PlanKey | null>(null);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<PaymentStartError | null>(null);
 
   const planName = (p: Plan) => {
     try {
@@ -163,7 +164,7 @@ export function TrialExpiredGate({
   const startPayment = async (plan: PlanKey) => {
     if (!planCheckoutOpen || loadingPlan) return;
     setLoadingPlan(plan);
-    setError(false);
+    setError(null);
     setPayUrl(null);
     try {
       const res = await fetch("/api/dashboard/hyp/create-payment", {
@@ -173,9 +174,9 @@ export function TrialExpiredGate({
       });
       const data = (await res.json()) as { url?: string };
       if (data.url) setPayUrl(data.url);
-      else setError(true);
+      else setError(paymentStartError(res.status, data));
     } catch {
-      setError(true);
+      setError("failed");
     } finally {
       setLoadingPlan(null);
     }
@@ -345,11 +346,7 @@ export function TrialExpiredGate({
               </div>
             )}
 
-            {error && (
-              <p className="mt-3 text-center text-xs text-red-600">
-                {t("paymentFailed")}
-              </p>
-            )}
+            {error && <PaymentStartErrorLine error={error} supportUrl={supportUrl} className="mt-3 text-center text-xs" />}
 
             <form action={logoutAction} className="mt-5 text-center">
               <button
