@@ -23,7 +23,8 @@ import { useReducedMotionAfterMount } from "@/lib/use-reduced-motion-after-mount
 
 import { Link } from "@/i18n/navigation";
 import { fillPlanFeatures, OVERAGE_RATE_ILS_PER_MIN, type Plan } from "@/lib/plans";
-import { CURRENCY_META, type Currency } from "@/lib/landing-currency";
+import type { Currency } from "@/lib/landing-currency";
+import { formatMoney } from "@/lib/money";
 import { resolvePrice, type PlanPricingMap } from "@/lib/plan-pricing";
 
 // The currency table and the locale default (ILS for Hebrew AND French
@@ -112,28 +113,11 @@ export function formatPlanMoney(
   ils: number,
   currency: Currency,
   rates: Record<Currency, number>,
-  displayLocale: string | undefined,
+  locale: string,
   charged: boolean,
 ): string {
   const raw = currency === "EUR" ? eur : currency === "ILS" ? ils : eur * rates.USD;
-  const amount = charged && currency !== "USD" ? raw : Math.round(raw);
-  const digits = Number.isInteger(amount) ? 0 : 2;
-  return new Intl.NumberFormat(numberLocale(currency, displayLocale), {
-    style: "currency",
-    currency,
-    minimumFractionDigits: digits,
-    maximumFractionDigits: digits,
-  }).format(amount);
-}
-
-/**
- * Number format of the PAGE language (fr-FR: "349 ₪", "0,90 ₪"), not of the
- * currency's country: ILS is now the default for French visitors too, and
- * the he-IL format put RTL marks and a decimal point into French prices.
- */
-const PAGE_NUMBER_LOCALE: Record<string, string> = { fr: "fr-FR", he: "he-IL", en: "en-US" };
-function numberLocale(currency: Currency, displayLocale?: string): string {
-  return (displayLocale && PAGE_NUMBER_LOCALE[displayLocale]) || CURRENCY_META[currency].locale;
+  return formatMoney(charged && currency !== "USD" ? raw : Math.round(raw), currency, locale);
 }
 
 /**
@@ -145,16 +129,11 @@ function formatPricePerMinute(
   amountIls: number,
   currency: Currency,
   rates: Record<Currency, number>,
-  displayLocale?: string,
+  locale: string,
 ): string {
   const amountEur = amountIls / rates.ILS;
   const converted = amountEur * rates[currency];
-  return new Intl.NumberFormat(numberLocale(currency, displayLocale), {
-    style: "currency",
-    currency,
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(converted);
+  return formatMoney(converted, currency, locale, true);
 }
 
 // Helpers locaux : pioche les variantes localisées (Plans namespace) avec

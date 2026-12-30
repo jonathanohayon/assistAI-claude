@@ -148,7 +148,7 @@ async function main() {
   assert.deepEqual(w.sent.map((s) => s.input.threshold), [80, 100, 80], "new period: 80 again");
   assert.equal(w.claims.size, 3);
   assert.equal(w.sent[0].to, A.email, "the account's own address");
-  assert.deepEqual(w.sent[1].input, { locale: "fr", entry: "reception", threshold: 100, usedMinutes: 200, includedMinutes: 200, overageRate: "0.39 €", site: "reception" });
+  assert.deepEqual(w.sent[1].input, { locale: "fr", entry: "reception", threshold: 100, usedMinutes: 200, includedMinutes: 200, overageRate: "0,39\u00a0€", site: "reception" });
 }
 // 150% on the first tick: both claimed, ONE email (for 100).
 {

@@ -21,6 +21,7 @@
 // lib/connectors/entitlement.ts applies to an account in trial).
 import { defaultConnectorLimits, type ConnectorLimits } from "@/lib/connectors/limits";
 import { defaultConnectorExtraMonthly, type ConnectorExtraMonthly } from "@/lib/connectors/price";
+import { formatMoney } from "@/lib/money";
 import type { ProductCatalogue } from "@/lib/product-catalogue";
 import { TRIAL_COPY_VALUES } from "@/lib/trial-copy";
 
@@ -92,13 +93,7 @@ const NUMBER_LOCALE: Record<VoxLocale, string> = { fr: "fr-FR", en: "en-IE" };
 
 /** A price in EUR: whole amounts without decimals, others with two. */
 export function formatVoxMoney(amount: number, locale: VoxLocale): string {
-  const whole = Number.isInteger(amount);
-  return new Intl.NumberFormat(NUMBER_LOCALE[locale], {
-    style: "currency",
-    currency: VOX_CURRENCY,
-    minimumFractionDigits: whole ? 0 : 2,
-    maximumFractionDigits: whole ? 0 : 2,
-  }).format(amount);
+  return formatMoney(amount, VOX_CURRENCY, locale);
 }
 
 /** A plain amount (no currency sign), for the ladder's arithmetic column. */

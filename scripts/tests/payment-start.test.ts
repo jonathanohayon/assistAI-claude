@@ -6,7 +6,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { createPaymentStart, NO_PAYMENT, type PaymentStart } from "../../app/[locale]/dashboard/billing/payment-start";
-import { DEFAULT_PLAN_PRICING, exactAmount, normalizePlanPricing, resolvePrice, withPrice } from "../../lib/plan-pricing";
+import { formatMoney } from "../../lib/money";
+import { DEFAULT_PLAN_PRICING, normalizePlanPricing, resolvePrice, withPrice } from "../../lib/plan-pricing";
 import { PLANS } from "../../lib/plans";
 
 const read = (p: string) => readFileSync(join(new URL("../../", import.meta.url).pathname, p), "utf8");
@@ -79,7 +80,7 @@ async function main() {
 
   // 6. The amount written is the amount charged (lib/hyp.ts sends `toFixed(2)`), cents included.
   const charged = (n: number) => Number(n).toFixed(2);
-  const written = (s: string) => Number(s.replace(/[\s\u00a0\u202f]/g, "").replace(",", ".")).toFixed(2);
+  const written = (s: string) => Number(s.replace(/[^\d,]/g, "").replace(",", ".")).toFixed(2);
   const cents = normalizePlanPricing({ global: { eurMonthly: 89.9, eurAnnual: 1899.5, ilsMonthly: 349.05, ilsAnnual: 3490.99 } });
   let checked = 0;
   for (const pricing of [DEFAULT_PLAN_PRICING, cents])
@@ -87,16 +88,14 @@ async function main() {
       for (const period of ["monthly", "annual"] as const)
         for (const currency of ["EUR", "ILS"] as const) {
           const n = resolvePrice(pricing, key, period, currency);
-          assert.equal(written(exactAmount(n)), charged(n), `${key} ${period} ${currency}`);
+          assert.equal(written(formatMoney(n, currency, "fr")), charged(n), `${key} ${period} ${currency}`);
           checked++;
         }
   assert.equal(checked, 2 * PLANS.length * 4);
-  assert.equal(exactAmount(89), "89");
-  assert.equal(exactAmount(89.9), "89,90");
 
   // 7. The window uses them: the button writes that amount, and the page has no other request to that route.
   const src = read("app/[locale]/dashboard/billing/client.tsx");
-  assert.match(src, /amount=\{`\$\{exactAmount\(resolvePrice\(pricing, payPlan, payPeriod, currency\)\)\} \$\{currencySymbol\(currency\)\}`\}/);
+  assert.match(src, /amount=\{formatMoney\(resolvePrice\(pricing, payPlan, payPeriod, currency\), currency, locale\)\}/);
   assert.match(src, /onPay=\{\(\) => void payFlow\.pay\(\{ plan: payPlan, period: payPeriod, locale, expected: \{ amount: resolvePrice\(pricing, payPlan, payPeriod, currency\), currency \} \}\)\}/);
   assert.equal(src.match(/payFlow\.pay\(/g)?.length, 1, "« Pay » only");
   assert.doesNotMatch(src, /create-payment/);

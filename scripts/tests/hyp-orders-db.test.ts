@@ -445,7 +445,7 @@ async function main() {
   const mail = sent().slice(mailsBefore);
   assert.equal(mail.length, 1);
   assert.deepEqual(mail[0].to, [`${R1.slice(-4)}@example.test`]);
-  assert.ok(mail[0].text.includes("Réceptionniste — 89 €"), mail[0].text);
+  assert.ok(mail[0].text.includes("Réceptionniste — 89\u00a0€"), mail[0].text);
   // Replay: nothing new.
   const replay = await pay(o1.id, "89.00", "3");
   assert.ok(replay.body.includes("paid=1"));
@@ -508,7 +508,7 @@ async function main() {
   assert.ok(raceMails.some((m) => m.to.includes("alerts@example.test") && /overage already billed/i.test(m.subject)), "no admin alert for the refund");
   const customer = raceMails.filter((m) => m.to.includes(`${RACE.slice(-4)}@example.test`));
   assert.equal(customer.length, 1);
-  assert.ok(customer[0].text.includes("Dépassement Réception — 50 min — 19,50 €"), customer[0].text);
+  assert.ok(customer[0].text.includes("Dépassement Réception — 50 min — 19,50\u00a0€"), customer[0].text);
   // The next checkout recomputes: that overage is no longer carried.
   const c3 = await post(body);
   assert.deepEqual(c3.body.lines, [baseLine]);
@@ -612,7 +612,7 @@ async function main() {
     );
     assert.equal(res.accounts, 1);
     assert.deepEqual(claims, [{ entry: "reception", threshold: 80 }]);
-    assert.deepEqual(warned, [{ included: 200, threshold: 80, rate: "0.39 €" }]);
+    assert.deepEqual(warned, [{ included: 200, threshold: 80, rate: "0,39\u00a0€" }]);
 
     // The next checkout: the edited catalogue applies, and `changes` says what moved.
     const t2 = await post(body);

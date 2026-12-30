@@ -1874,7 +1874,7 @@
     "usageTitle": "Minutes this month",
     "minutesUsedLabel": "minutes used",
     "minutesIncludedLabel": "included",
-    "overageWarning": "Overage: {rate} ₪/min",
+    "overageWarning": "Overage: {rate}/min",
     "callsPerDayTitle": "Calls per day",
     "inboundLabel": "Inbound",
     "outboundLabel": "Outbound",
