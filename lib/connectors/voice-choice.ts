@@ -21,6 +21,7 @@ import { effectiveRealtimeProvider, type RealtimeProvider } from "@/lib/realtime
 import type { TenantVoiceChoice } from "@/lib/voice/choice";
 import { voiceEngineOf } from "@/lib/voice/choice";
 import { accountVoiceChoiceWithoutRate, callVoiceForChoice, voiceChoiceOn } from "@/lib/voice/choice-load";
+import type { DbTx } from "@/lib/tile-toggles";
 import type { ChoiceAccountRow } from "@/lib/voice/choice-load";
 import type { Voice } from "@/lib/voice/contract";
 import { inboundCallLanguage } from "@/lib/voice/inbound-call-voice";
@@ -28,9 +29,9 @@ import { readStoredVoice, storedVoiceRow, type VoiceV2 } from "@/lib/voice/read"
 
 import { connectorVoiceForCall } from "./voice-engine";
 
-/** The account's agent config row, null = none. */
-export async function accountConfig(userId: string) {
-  const [cfg] = await db.select().from(agentConfigs).where(eq(agentConfigs.userId, userId)).limit(1);
+/** The account's agent config row, null = none. `on`: the pool, or the transaction that then saves with it. */
+export async function accountConfig(userId: string, on: Pick<typeof db, "select"> = db) {
+  const [cfg] = await on.select().from(agentConfigs).where(eq(agentConfigs.userId, userId)).limit(1);
   return cfg ?? null;
 }
 
@@ -75,8 +76,8 @@ export async function connectorServedVoice(cfg: ChoiceAccountRow, connectorId: s
 }
 
 /** A connector's own voice as its calls are served (`agentV2` = the same voice read as v2, its language the call's). */
-async function servedOwnVoice(cfg: ChoiceAccountRow, own: Voice, agentV2: VoiceV2 | null): Promise<Voice> {
-  return (await callVoiceForChoice(cfg, own, agentV2)) ?? connectorVoiceForCall(own, effectiveRealtimeProvider(cfg.realtimeProvider));
+async function servedOwnVoice(cfg: ChoiceAccountRow, own: Voice, agentV2: VoiceV2 | null, tx?: DbTx): Promise<Voice> {
+  return (await callVoiceForChoice(cfg, own, agentV2, undefined, tx)) ?? connectorVoiceForCall(own, effectiveRealtimeProvider(cfg.realtimeProvider));
 }
 
 /**
@@ -86,15 +87,17 @@ async function servedOwnVoice(cfg: ChoiceAccountRow, own: Voice, agentV2: VoiceV
  * the picker read), applied to that voice. `storedV2` = the row's stored
  * voice read as v2 (its preferred language stays the call's: a v1 write
  * never changes it); null on a create. `cfg` null (no agent config) → the
- * read-time mapping on `accountEngine` (what such a call is served).
+ * read-time mapping on `accountEngine` (what such a call is served). `tx` =
+ * the transaction that stores the voice: the decision's settings are read there.
  */
 export async function connectorCallEngine(
   cfg: ChoiceAccountRow | null,
   voice: Voice,
   storedV2: VoiceV2 | null,
   accountEngine: RealtimeProvider,
+  tx?: DbTx,
 ): Promise<RealtimeProvider> {
-  return voiceEngineOf(await connectorCallVoice(cfg, voice, storedV2, accountEngine));
+  return voiceEngineOf(await connectorCallVoice(cfg, voice, storedV2, accountEngine, tx));
 }
 
 /**
@@ -108,8 +111,9 @@ export async function connectorCallVoice(
   voice: Voice,
   storedV2: VoiceV2 | null,
   accountEngine: RealtimeProvider,
+  tx?: DbTx,
 ): Promise<Voice> {
-  return cfg ? await servedOwnVoice(cfg, voice, storedV2) : connectorVoiceForCall(voice, accountEngine);
+  return cfg ? await servedOwnVoice(cfg, voice, storedV2, tx) : connectorVoiceForCall(voice, accountEngine);
 }
 
 /** One connector's choice. `connectorId` must be a LIVE row of this account (the caller checked it), or "legacy". */

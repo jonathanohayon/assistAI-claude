@@ -166,8 +166,8 @@ async function main() {
   assert.deepEqual(Object.keys(ACCOUNT_PRODUCTS_PICK).sort(), ["products", "subscriptionPlan", "subscriptionStatus"]);
   const prod = code("lib/products.ts");
   // + users.site, read for the trial's `startable` only (one product family per site).
-  assert.match(prod, /db\.select\(\{ \.\.\.ACCOUNT_PRODUCTS_PICK, site: users\.site \}\)\.from\(users\)\.where\(eq\(users\.id, userId\)\)/);
-  assert.doesNotMatch(prod, /db\.select\(\)/, "never a whole users row");
+  assert.match(prod, /on\.select\(\{ \.\.\.ACCOUNT_PRODUCTS_PICK, site: users\.site \}\)\.from\(users\)\.where\(eq\(users\.id, userId\)\)/);
+  assert.doesNotMatch(prod, /\b(?:db|on)\.select\(\)/, "never a whole users row");
 
   // ── Static guards on the routes ─────────────────────────────────────────
   const admin = code("app/api/admin/product-catalogue/route.ts");

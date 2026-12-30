@@ -22,7 +22,7 @@ interface Ctx {
 const deps: AgentSaveDeps = {
   gate: (req) => connectorsWriteGate(req),
   siteRefusal: (userId) => siteOnlyRefusal(userId, ["vox"]),
-  patch: (a, id, patch, inTx) => patchConnector(a, id, patch, undefined, inTx),
+  patch: (a, id, patch, step) => patchConnector(a, id, patch, undefined, step),
   accountSite: voiceAccountSite,
   voice: connectorVoiceDbDeps,
   writeIn: (tx, userId, connectorId, expected, next) => connectorVoiceWriteIn(tx, userId, connectorId, expected, next),
