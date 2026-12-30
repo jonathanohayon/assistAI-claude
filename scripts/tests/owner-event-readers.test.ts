@@ -75,7 +75,6 @@ const READERS: Reader[] = [
   { file: "lib/health-checks.ts", kind: "admin", returns: "cron: platform health alerts to the admins" },
   { file: "lib/monitoring.ts", kind: "admin", returns: "cron: the founder's daily digest / monitor" },
   // ── internal ──
-  { file: "lib/calls/save-once.ts", kind: "internal", returns: "POST /api/calls/end: did this call's recap leave already, one boolean (scripts/tests/call-end-once-db.test.ts, 4)" },
   { file: "lib/client-confirm/deps.ts", kind: "internal", returns: "the caller's confirmation (WhatsApp): appointment join keys, nothing from metadata in the text" },
   { file: "lib/connectors/number-claims.ts", kind: "internal", returns: "number-claim bookkeeping" },
   { file: "lib/events/orphan-scrub-run.ts", kind: "internal", returns: "the orphan-events scrub" },

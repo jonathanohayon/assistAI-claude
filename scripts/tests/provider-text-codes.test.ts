@@ -322,7 +322,7 @@ async function main() {
     const end = stripComments(read("app/api/calls/end/route.ts"));
     assert.ok(!/whatsappError:\s*waError\s*\?\s*`summary:/.test(end) && !/`summary: \$\{msg\}/.test(end), "calls/end: the summary text is not in whatsapp_error");
     assert.ok(/whatsappError:\s*summaryFailedWhatsappError\(e, waError\)/.test(end), "calls/end: whatsapp_error built from the codes");
-    assert.ok(/return answer\(\{\s*ok:\s*false,\s*error:\s*summaryError\s*\}, 500\)/.test(end), "calls/end: the worker's answer carries the codes");
+    assert.ok(/NextResponse\.json\(\{\s*ok:\s*false,\s*error:\s*summaryError\s*\}/.test(end), "calls/end: the worker's answer carries the codes");
     assert.ok(/waError\s*=\s*`client: \$\{confirm\.error\}`/.test(end), "calls/end: client part = sendClientConfirm's closed code");
     // The console lines.
     const CONSOLE_RAW = /console\.(log|info|warn|error|debug)\(([^;]*)\);/g;

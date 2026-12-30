@@ -127,11 +127,9 @@ async function main() {
     // The owner email and the alert are fire-and-forget: let them run.
     for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 10));
   };
-  const { forgetEnds } = await import("../../lib/calls/save-once");
   type Outcome = { status: number; json: Record<string, unknown>; row: Record<string, unknown>; sent: string[]; emails: string[]; alerts: string[] };
   /** One call end, from a clean slate (no dedup across runs). The row: every column but id / created_at. */
   const end = async (over: Record<string, unknown> = {}, opts: { bypassed?: boolean } = {}): Promise<Outcome> => {
-    forgetEnds(); // a clean slate: the site remembers no earlier call end
     await exec(sql`DELETE FROM events`);
     await exec(sql`DELETE FROM calls WHERE user_id = ${ACC}`);
     sent.length = 0;

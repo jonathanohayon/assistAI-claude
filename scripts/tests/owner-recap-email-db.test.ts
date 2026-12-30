@@ -195,13 +195,12 @@ async function main() {
     { role: "user", text: "I'd like a haircut on Tuesday." },
     { role: "assistant", text: "Booked for Tuesday 10:00." },
   ];
-  let callNo = 0; // each one is a call of its own
   const post = async (route: typeof mine, userId: string, t = transcript) => {
     const res = await route.POST(
       new NextRequest("http://localhost/api/calls/end", {
         method: "POST",
         headers: { "content-type": "application/json", "x-internal-secret": "mock-internal-secret" },
-        body: JSON.stringify({ userId, fromNumber: "+15550100001", toNumber: "", transcript: t, durationSeconds: 60, callId: `call-mock-${++callNo}` }),
+        body: JSON.stringify({ userId, fromNumber: "+15550100001", toNumber: "", transcript: t, durationSeconds: 60, callId: "call-mock-1" }),
       }),
     );
     const text = await res.text();
