@@ -2,6 +2,8 @@
 // of an agent or of an account beside it, against a THROWAWAY Postgres,
 // through the REAL dispatcher and routes. The dial is a double: it records.
 //   1. who is dialled, what is refused, and what a refusal leaves;
+//  1c. the texts checked are those the call's own route serves, filled in with
+//      the contact;
 //   2. a test call: the same check;
 //   3. an agent's deletion: refused only while one of its calls is being
 //      dialled or in progress; any other agent: as before;
@@ -125,7 +127,7 @@ async function main() {
       await db.execute(sql`DELETE FROM campaigns WHERE id = ${ok.c}`);
     }
     const mine = await appAgent(uid);
-    const row = async () => (await rows(sql`SELECT greeting, mission::text AS mission, language FROM outbound_agents WHERE id = ${mine}`))[0]!;
+    const row = async () => (await rows(sql`SELECT greeting, instructions, mission::text AS mission, language FROM outbound_agents WHERE id = ${mine}`))[0]!;
     const held = await row();
     const change = (set: ReturnType<typeof sql>) => db.execute(sql`UPDATE outbound_agents SET ${set} WHERE id = ${mine}`);
     for (const [what, reason, agentId, set] of [
@@ -137,6 +139,8 @@ async function main() {
       ["the sentence later on", "agent_not_up_to_date", mine, sql`greeting = 'Bonjour. ' || greeting`],
       ["another company's sentence", "agent_not_up_to_date", mine, sql`mission = jsonb_set(mission, '{companyName}', '"Autre Exemple"')`],
       ["another language's sentence", "agent_not_up_to_date", mine, sql`language = 'en'`],
+      ["no rules", "agent_not_up_to_date", mine, sql`instructions = 'Reste bref.'`],
+      ["another sentence's rules", "agent_not_up_to_date", mine, sql`instructions = replace(instructions, 'Exemple Jardins', 'Autre Exemple')`],
       ["a name that can't be said", "agent_not_up_to_date", mine, sql`mission = jsonb_set(mission, '{companyName}', '" "')`],
     ] as const) {
       if (set) await change(set);
@@ -149,7 +153,7 @@ async function main() {
       const shown = eventRowForBrowser(said[0] as never) as unknown as { metadata: Row };
       assert.deepEqual([said[0].user_id, shown.metadata.reason], [uid, reason], `${what}: the reason, as a screen reads it`);
       assert.deepEqual(await dispatch(x.c), { claimed: 0, dialed: 0, failed: 0, dials: 0 }, `${what}: paused, no turn takes it`);
-      await change(sql`greeting = ${held.greeting}, mission = ${held.mission}::jsonb, language = ${held.language}`);
+      await change(sql`greeting = ${held.greeting}, instructions = ${held.instructions}, mission = ${held.mission}::jsonb, language = ${held.language}`);
     }
     // A check that can't be read: no call, the contact waits, and the campaign goes on at the next turn.
     const x = await campaign(uid, mine);
@@ -264,6 +268,79 @@ async function main() {
     await db.execute(sql`UPDATE campaigns SET status = 'paused' WHERE status = 'running'`);
     console.error = quiet;
     console.log("ok: 1b. a check that keeps failing: tried again minutes later, never lost, an admin told once");
+  }
+
+  // ── 1c. The texts as the contact's call gets them ─────────────────────
+  {
+    const { openingRules, openingSentence } = await import("../../lib/call-centres-api/opening");
+    const { handleCampaignConfig } = await import("../../lib/agent/session-config/campaign");
+    process.env.INTERNAL_SECRET = "mock-secret";
+    const uid = await account("leads");
+    const fill = (contact: string, name: string, vars: Record<string, string>) =>
+      db.execute(sql`UPDATE campaign_contacts SET contact_name = ${name}, vars = ${JSON.stringify(vars)}::jsonb WHERE id = ${contact}`);
+    /** What the call itself is served. */
+    const served = async (c: string, contact: string) => {
+      const res = await handleCampaignConfig(new NextRequest(`http://localhost/x?campaignId=${c}&contactId=${contact}`, { headers: { "x-internal-secret": "mock-secret" } }));
+      assert.equal(res.status, 200);
+      return (await res.json()) as { greetingInstructions: string; instructions: string };
+    };
+    const sentence = openingSentence("fr", "Exemple Jardins")!;
+    const agent = await appAgent(uid, full({ greeting: "Une minute, {{name}} ? Vous êtes à {{ville}} ?" }));
+    for (const [what, name, vars, rest] of [
+      ["an ordinary contact", "Ana", { ville: "Lyon" }, " Une minute, Ana ? Vous êtes à Lyon ?"],
+      ["empty data", "", { ville: "" }, " Une minute,  ? Vous êtes à  ?"],
+      ["no data", "", {}, " Une minute,  ? Vous êtes à {{ville}} ?"],
+      ["data that looks like a variable", "{{ville}}", { ville: "{{name}}", "": "x", "a|b": "$&" }, " Une minute, {{ville}} ? Vous êtes à {{name}} ?"],
+    ] as const) {
+      const x = await campaign(uid, agent);
+      await fill(x.contact, name, vars);
+      assert.equal((await dispatch(x.c)).dials, 1, what);
+      const call = await served(x.c, x.contact);
+      assert.equal(call.greetingInstructions, sentence + rest, what);
+      assert.ok(call.instructions.includes(openingRules(sentence)), what);
+    }
+    // The shared code's own addition is on: the greeting says it already, so nothing goes before the sentence.
+    await db.execute(sql`UPDATE outbound_agents SET persona_config = jsonb_set(persona_config, '{aiDisclosure}', '{"enabled":true,"text":""}') WHERE id = ${agent}`);
+    const added = await campaign(uid, agent);
+    assert.equal((await dispatch(added.c)).dials, 1);
+    assert.ok((await served(added.c, added.contact)).greetingInstructions.startsWith(sentence));
+
+    // A greeting right for one contact only: the agent's fault, not the contact's.
+    await db.execute(sql`UPDATE outbound_agents SET greeting = ${sentence.replace("Exemple Jardins", "{{societe}}")} WHERE id = ${agent}`);
+    const y = await campaign(uid, agent);
+    await fill(y.contact, "", { societe: "Exemple Jardins" });
+    assert.equal((await dispatch(y.c)).dials, 0);
+    assert.deepEqual([await contactRow(y.contact), await statusOf(y.c)], [WAITING, "paused"]);
+
+    // A column whose name is a stretch of the instructions, up to the name's braces: this contact alone is set aside.
+    const odd = openingSentence("fr", "Exemple }}")!;
+    const braces = await appAgent(uid, full({ companyName: "Exemple }}", advanced: { ...(full().advanced as object), instructions: "{{" }, neverSay: null }));
+    const z = await campaign(uid, braces, 2);
+    await db.execute(sql`UPDATE campaigns SET concurrency = 5 WHERE id = ${z.c}`);
+    const [other] = (await rows(sql`SELECT id FROM campaign_contacts WHERE campaign_id = ${z.c} AND id <> ${z.contact}`)).map((c) => c.id as string);
+    await fill(z.contact, "Ana", { [openingRules(odd).split("}}")[0]!]: "autre" });
+    assert.ok(!(await served(z.c, z.contact)).instructions.includes(openingRules(odd)), "test: the data changes the rules");
+    const aside = async () => [...(await rows(sql`SELECT user_id, metadata ->> 'reason' AS reason FROM events WHERE event = 'campaign_dial_skipped' AND metadata ->> 'contactId' = ${z.contact}`))];
+    const SET_ASIDE = { status: "skipped", attempts: 0, call_state: "" };
+    // Its write fails: no call, and it waits.
+    const quiet = console.error;
+    console.error = () => {};
+    await db.execute(sql.raw(`CREATE TRIGGER mock_refuse BEFORE UPDATE ON campaign_contacts FOR EACH ROW WHEN (NEW.status = 'skipped') EXECUTE FUNCTION mock_refuse()`));
+    assert.deepEqual(await dispatch(z.c), { claimed: 2, dialed: 1, failed: 0, dials: 1 });
+    await db.execute(sql.raw("DROP TRIGGER mock_refuse ON campaign_contacts"));
+    console.error = quiet;
+    assert.deepEqual([await contactRow(z.contact), await contactRow(other!), await statusOf(z.c)], [WAITING, CALLING, "running"]);
+    assert.equal((await dispatch(z.c)).claimed, 0, "not taken by a turn that follows at once");
+    for (const turn of [1, 2]) {
+      // Due again, then queued again by a relaunch.
+      await db.execute(sql`UPDATE campaign_contacts SET status = 'queued', next_attempt_at = NULL WHERE id = ${z.contact}`);
+      assert.deepEqual(await dispatch(z.c), { claimed: 1, dialed: 0, failed: 0, dials: 0 });
+      assert.deepEqual([await contactRow(z.contact), await statusOf(z.c)], [SET_ASIDE, "running"]);
+      assert.deepEqual(await aside(), Array(turn).fill({ user_id: uid, reason: "contact_text" }));
+      assert.equal((await rows(sql`SELECT 1 FROM app_settings WHERE key = 'call_check_unread'`)).length, 0, "a refusal is a check that was read");
+      assert.equal((await dispatch(z.c)).claimed, 0, "no turn takes it again");
+    }
+    console.log("ok: 1c. checked as the call gets them: the agent's fault pauses the campaign, a contact's sets that contact aside");
   }
 
   // ── 2. A test call ────────────────────────────────────────────────────
@@ -446,9 +523,9 @@ async function main() {
     const between = await account("leads");
     const y = await campaign(between, await appAgent(between));
     const { markIfAllowed, dialWhileAccountExists } = await import("../../lib/call-centres-api/dial-check");
-    assert.deepEqual(await markIfAllowed(between, y.c, async () => "marked"), { ok: true, marked: "marked" });
+    assert.deepEqual(await markIfAllowed(between, y.c, async () => []), { ok: true, marked: [] });
     assert.equal(await del(between), 200);
-    assert.deepEqual(await markIfAllowed(between, y.c, async () => "marked"), { ok: false, refusal: "account_gone" });
+    assert.deepEqual(await markIfAllowed(between, y.c, async () => []), { ok: false, refusal: "account_gone" });
     let dialled = 0;
     assert.equal(await dialWhileAccountExists(between, async () => ++dialled), null);
     assert.equal(dialled, 0);

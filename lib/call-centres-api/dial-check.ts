@@ -10,63 +10,92 @@
 
 import { and, eq, sql } from "drizzle-orm";
 
+import { campaignCall, type CallContact } from "@/lib/agent/session-config/campaign-call";
+import { outboundSessionInstructions } from "@/lib/agent/session-instructions";
 import { alertAdmins } from "@/lib/alerts";
 import { userIdOnSite } from "@/lib/auth/account-lookup";
 import { stuckContactSql } from "@/lib/campaigns/release";
 import { db } from "@/lib/db";
-import { appSettings, campaignContacts, campaigns, outboundAgents, users } from "@/lib/db/schema";
+import { appSettings, campaignContacts, campaigns, outboundAgents, users, type OutboundAgent } from "@/lib/db/schema";
+import { accountSheetForOutbound } from "@/lib/knowledge/outbound-sheet-load";
 import { logEvent } from "@/lib/logger";
 import { isCallCentresAppAgent } from "@/lib/mission/store";
+import { getCampaignGoalFramings } from "@/lib/settings";
 
 import type { AppMission } from "./agent-row";
-import { openingSentence } from "./opening";
+import { openingRules, openingSentence } from "./opening";
 import { CALL_CENTRES_SITE } from "./site";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
-/** Why a campaign places no call: it has no agent of the app, or its agent's stored greeting is not today's. */
+/** Why a campaign places no call: it has no agent of the app, or its agent's calls don't open with today's sentence and rules. */
 export type AgentRefusal = "no_app_agent" | "agent_not_up_to_date";
-export type DialRefusal = AgentRefusal | "account_gone";
+/** "contact_text": the agent is right, but not once filled in with this contact. */
+export type DialRefusal = AgentRefusal | "account_gone" | "contact_text";
 
-/** null = the call may be placed, as long as the caller's transaction holds these locks. */
-async function dialRefusal(tx: Tx, accountId: string, campaignId: string): Promise<DialRefusal | null> {
+class Refused extends Error {
+  constructor(readonly refusal: DialRefusal) {
+    super(refusal);
+  }
+}
+
+const NOBODY: CallContact = { contactName: "", phoneNumber: "", vars: {} };
+
+/** The texts as the call gets them, but for the block of its engine's languages, which comes after them. */
+function opensRight(call: Parameters<typeof campaignCall>[0] & { agent: OutboundAgent }): boolean {
+  const sentence = openingSentence(call.agent.language, (call.agent.mission as AppMission).companyName);
+  if (sentence === null) return false;
+  const { greetingInstructions, instructionsInput } = campaignCall(call);
+  return greetingInstructions.startsWith(sentence) && outboundSessionInstructions(instructionsInput).includes(openingRules(sentence));
+}
+
+/** Throws Refused, which undoes the mark; else the call may be placed, as long as `tx` holds these locks. */
+async function checkAndMark<T extends CallContact>(
+  tx: Tx,
+  accountId: string,
+  campaignId: string,
+  shared: Pick<Parameters<typeof campaignCall>[0], "accountSheet" | "framings">,
+  mark: (tx: Tx) => Promise<T[]>,
+): Promise<T[]> {
   const [account] = await tx.select({ id: users.id }).from(users).where(userIdOnSite(CALL_CENTRES_SITE, accountId)).for("key share");
-  if (!account) return "account_gone";
+  if (!account) throw new Refused("account_gone");
   const [campaign] = await tx
-    .select({ agentId: campaigns.agentId })
+    .select()
     .from(campaigns)
     .where(and(eq(campaigns.id, campaignId), eq(campaigns.userId, account.id)))
     .for("key share");
-  if (!campaign?.agentId) return "no_app_agent";
+  if (!campaign?.agentId) throw new Refused("no_app_agent");
   const [agent] = await tx
-    .select({ mission: outboundAgents.mission, language: outboundAgents.language, greeting: outboundAgents.greeting })
+    .select()
     .from(outboundAgents)
     .where(and(eq(outboundAgents.id, campaign.agentId), eq(outboundAgents.userId, account.id)))
     .for("key share");
-  if (!agent || !isCallCentresAppAgent(agent.mission)) return "no_app_agent";
-  const sentence = openingSentence(agent.language, (agent.mission as AppMission).companyName);
-  return sentence !== null && agent.greeting.startsWith(sentence) ? null : "agent_not_up_to_date";
+  if (!agent || !isCallCentresAppAgent(agent.mission)) throw new Refused("no_app_agent");
+  // Wrong with nobody's data: the agent's own fault, whoever is called.
+  if (!opensRight({ campaign, agent, contact: NOBODY, ...shared })) throw new Refused("agent_not_up_to_date");
+  const marked = await mark(tx);
+  if (!marked.every((contact) => opensRight({ campaign, agent, contact, ...shared }))) throw new Refused("contact_text");
+  return marked;
 }
 
 /**
  * Runs `mark`, the write that says a call is being dialled, in the check's
- * own transaction. "unread" = the check itself failed: no call either.
+ * own transaction, and checks the texts of the contact it returns. "unread" =
+ * the check itself failed: no call either.
  */
-export async function markIfAllowed<T>(
+export async function markIfAllowed<T extends CallContact>(
   accountId: string,
   campaignId: string,
-  mark: (tx: Tx) => Promise<T>,
-): Promise<{ ok: true; marked: T } | { ok: false; refusal: DialRefusal | "unread"; error?: unknown }> {
+  mark: (tx: Tx) => Promise<T[]>,
+): Promise<{ ok: true; marked: T[] } | { ok: false; refusal: DialRefusal | "unread"; error?: unknown }> {
   try {
-    const read = await db.transaction(async (tx) => {
-      const refusal = await dialRefusal(tx, accountId, campaignId);
-      return refusal ? { ok: false as const, refusal } : { ok: true as const, marked: await mark(tx) };
-    });
+    const shared = { accountSheet: await accountSheetForOutbound(accountId), framings: await getCampaignGoalFramings() };
+    const marked = await db.transaction((tx) => checkAndMark(tx, accountId, campaignId, shared, mark));
     await noteCheck("read");
-    return read;
+    return { ok: true, marked };
   } catch (error) {
-    await noteCheck("unread");
-    return { ok: false, refusal: "unread", error };
+    await noteCheck(error instanceof Refused ? "read" : "unread");
+    return error instanceof Refused ? { ok: false, refusal: error.refusal } : { ok: false, refusal: "unread", error };
   }
 }
 

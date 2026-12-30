@@ -113,7 +113,7 @@ export async function POST(req: NextRequest, ctx: Ctx) {
         status: "calling",
         attempts: 1,
       })
-      .returning({ id: campaignContacts.id });
+      .returning();
   let contact: { id: string };
   if (site === CALL_CENTRES_SITE) {
     // Its agent is read in the insert's transaction (lib/call-centres-api/dial-check.ts).

@@ -144,15 +144,38 @@ async function unclaim(contactId: string, waitMinutes = 0): Promise<void> {
 }
 
 /**
- * A call the call-centres app's check refused: the contact waits, its attempt
- * given back. A campaign without a usable agent is paused, with the reason; a
- * check that could not be read is made again a few minutes later. Never
- * throws: a contact that stays 'claimed' is queued again by the claim after 10
- * minutes, and the other accounts' calls of this turn go on.
+ * A contact the campaign can't call as its data stands: 'skipped', no attempt
+ * counted. A final status, so no turn takes it again; the campaign goes on and
+ * can end. A relaunch queues it again, and it is checked again.
+ */
+async function setAside(job: CampaignJob, reason: string): Promise<void> {
+  const aside = await db
+    .update(campaignContacts)
+    .set({ status: "skipped", claimedAt: null, nextAttemptAt: null, attempts: sql`greatest(${campaignContacts.attempts} - 1, 0)` })
+    .where(and(eq(campaignContacts.id, job.contactId), eq(campaignContacts.status, "claimed")))
+    .returning({ id: campaignContacts.id });
+  if (aside.length === 0) return;
+  await logEvent({
+    source: "web",
+    event: "campaign_dial_skipped",
+    message: `Not dialled: ${reason}`,
+    userId: job.campaignUserId,
+    metadata: { campaignId: job.campaignId, contactId: job.contactId, reason },
+  });
+}
+
+/**
+ * A call the call-centres app's check refused. A campaign without a usable
+ * agent is paused, with the reason, and the contact waits, its attempt given
+ * back; a contact whose own text is wrong is set aside; a check that could not
+ * be read is made again a few minutes later. Never throws: a contact that
+ * stays 'claimed' is queued again by the claim after 10 minutes, and the other
+ * accounts' calls of this turn go on.
  */
 async function holdBack(job: CampaignJob, refusal: AgentDialRefusal | "unread"): Promise<void> {
   let retry = refusal === "unread";
   try {
+    if (refusal === "contact_text") return await setAside(job, refusal);
     if (refusal === "no_app_agent" || refusal === "agent_not_up_to_date") await pauseCampaign(job.campaignUserId, job.campaignId, refusal);
   } catch {
     retry = true;
@@ -278,7 +301,7 @@ export async function dispatchDueJobs(
           .update(campaignContacts)
           .set({ status: "calling", callState: "dialing", callStateAt: sql`now()` })
           .where(and(eq(campaignContacts.id, job.contactId), eq(campaignContacts.status, "claimed")))
-          .returning({ id: campaignContacts.id });
+          .returning({ contactName: campaignContacts.contactName, phoneNumber: campaignContacts.phoneNumber, vars: campaignContacts.vars });
       const dial = async () =>
         await d.dial({
           phoneNumber: job.phoneNumber,
