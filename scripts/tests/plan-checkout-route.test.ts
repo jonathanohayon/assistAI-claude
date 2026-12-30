@@ -7,6 +7,8 @@
 //     admin passes; on → a tenant passes; signed out → 401;
 //   - when refused: no DB read (no select either), no payment_orders insert,
 //     no pricing read, no event, createPaymentUrl never called;
+//   - `expected` (the amount shown) is required and compared when open, and
+//     never read when closed;
 //   - the products body is untouched: PRODUCT_ORDERS off → 400
 //     product_orders_disabled, on → createProductsOrder, whatever PLAN_CHECKOUT.
 // Run with:  npx tsx scripts/tests/plan-checkout-route.test.ts
@@ -56,7 +58,7 @@ async function main() {
   s.users[TENANT] = { role: "user", locale: "fr", email: "tenant@example.test", displayName: "Salon Exemple", subscriptionPlan: "essential" };
   s.users[ADMIN] = { role: "admin", locale: "fr", email: "admin@example.test", displayName: "Admin Exemple", subscriptionPlan: "essential" };
 
-  const legacyBody = { plan: "global", period: "monthly", locale: "fr" };
+  const legacyBody = { plan: "global", period: "monthly", locale: "fr", expected: { amount: 89, currency: "EUR" } };
   const productsBody = { products: { base: "reception", addons: [] }, period: "monthly", locale: "fr" };
   const call = async (uid: string | null, body: unknown, env: { PLAN_CHECKOUT?: string; PRODUCT_ORDERS?: string } = {}) => {
     s.session = uid ? { user: { id: uid } } : null;
@@ -96,7 +98,8 @@ async function main() {
   ];
   for (const [mode, uid] of cases) {
     const who = uid === ADMIN ? "admin" : "tenant";
-    for (const body of [legacyBody, { plan: "nope", period: "weekly" }, {}]) {
+    // Without `expected` too: closed, the answer is the same.
+    for (const body of [legacyBody, { plan: "global", period: "monthly", locale: "fr" }, { plan: "nope", period: "weekly" }, {}]) {
       const r = await call(uid, body, { PLAN_CHECKOUT: mode });
       const label = `PLAN_CHECKOUT=${mode} ${who} ${JSON.stringify(body)}`;
       assert.deepEqual({ status: r.status, body: r.body }, { status: 403, body: { error: "plan_checkout_off" } }, label);
@@ -128,6 +131,37 @@ async function main() {
     const bad = await call(uid, { plan: "nope", period: "monthly" }, { PLAN_CHECKOUT: mode });
     assert.deepEqual({ status: bad.status, body: bad.body }, { status: 400, body: { error: "invalid plan" } }, `${label} invalid plan`);
     assert.ok(!has(bad.calls, "hyp.createPaymentUrl") && !has(bad.calls, "db.insert"), `${label} invalid plan wrote or called HYP`);
+  }
+
+  // 2b. `expected` is compared, in whole cents and with its currency, before anything is written or sent.
+  // The refusal is the same whichever way the amount moved, and says the route's own amount.
+  const quiet = (r: { calls: string[] }, label: string) => {
+    for (const what of ["db.insert", "db.update", "logEvent", "hyp.createPaymentUrl"]) assert.ok(!has(r.calls, what), `${label}: ${what} in ${JSON.stringify(r.calls)}`);
+  };
+  const on = { PLAN_CHECKOUT: "on" };
+  const euro = (amount: unknown, currency: unknown = "EUR") => ({ ...legacyBody, expected: { amount, currency } });
+  for (const [body, amount, currency] of [
+    [euro(88), 89, "EUR"],
+    [euro(90), 89, "EUR"],
+    [euro(88.99), 89, "EUR"],
+    [euro(0), 89, "EUR"],
+    [euro(89, "ILS"), 89, "EUR"],
+    [{ ...euro(89), period: "annual" }, 890, "EUR"],
+    [{ ...euro(89), locale: "he" }, 349, "ILS"],
+  ] as const) {
+    const r = await call(TENANT, body, on);
+    assert.deepEqual({ status: r.status, body: r.body }, { status: 409, body: { error: "amount_changed", amount, currency } }, JSON.stringify(body));
+    quiet(r, JSON.stringify(body));
+    // The answer's amount, sent back with the next click, is taken.
+    const next = await call(TENANT, { ...body, expected: { amount: r.body.amount, currency: r.body.currency } }, on);
+    assert.equal(next.status, 200, JSON.stringify(body));
+  }
+  assert.equal((await call(TENANT, euro(89.0000001), on)).status, 200, "the same cents");
+  assert.equal((await call(TENANT, { ...legacyBody, expected: { amount: 89, currency: "EUR", minutes: 1 } }, on)).status, 200, "the amount and its currency only");
+  for (const expected of [undefined, null, 89, "89", [], {}, { amount: 89 }, { currency: "EUR" }, { amount: "89", currency: "EUR" }, { amount: -1, currency: "EUR" }, { amount: null, currency: "EUR" }, { amount: 89, currency: "USD" }]) {
+    const r = await call(TENANT, { ...legacyBody, expected }, on);
+    assert.deepEqual({ status: r.status, body: r.body }, { status: 400, body: { error: "expected_required" } }, JSON.stringify(expected));
+    quiet(r, JSON.stringify(expected));
   }
 
   // 3. Signed out: 401, whatever the mode, nothing downstream.

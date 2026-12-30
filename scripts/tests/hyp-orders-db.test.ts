@@ -200,7 +200,7 @@ async function main() {
     as(R1);
     const ordersBefore = (await orders(R1)).length;
     const hypBefore = mock.hypRequests.length;
-    const r = await post({ plan: "global", period: "monthly", locale: "fr" });
+    const r = await post({ plan: "global", period: "monthly", locale: "fr", expected: { amount: 89, currency: "EUR" } });
     assert.equal(r.status, 503, "no base → 503");
     assert.deepEqual(r.body, { error: "payment_base_unavailable" });
     assert.equal((await orders(R1)).length, ordersBefore, "no base → no order row");
@@ -384,6 +384,45 @@ async function main() {
   assert.equal(o2.expected_amount, 11970);
   console.log("  ✓ products body: server-computed lines + sum, client amount ignored, SIGN Amount/Coin/Info/PageLang, add-ons behind flags");
 
+  // ── 2b. The number of unpaid orders ─────────────────────────────────
+  {
+    const uid = id(0xdf);
+    await db.execute(sql`INSERT INTO users (id, email, password_hash, display_name, locale, subscription_status, subscription_plan, trial_ends_at, products, email_verified)
+      VALUES (${uid}, 'df@example.test', 'x', 'Exemple Test', 'fr', 'trialing', 'essential', now() + interval '1 day', '{"base":"reception","addons":[]}'::jsonb, true)`);
+    as(uid);
+    process.env.PLAN_CHECKOUT = "on";
+    const tooMany = (limit: "hour" | "day") => ({ status: 429, body: { error: "too_many_payment_attempts", limit } });
+    const plan = { plan: "global", period: "monthly", locale: "fr", expected: { amount: 89, currency: "EUR" } };
+    // Both kinds count together, and twelve at the same moment open ten.
+    const together = await Promise.all(Array.from({ length: 12 }, (_, i) => post(i % 2 ? productBody : plan)));
+    assert.deepEqual([together.filter((r) => r.status === 200).length, together.filter((r) => r.status === 429).length], [10, 2]);
+    const asked = mock.hypRequests.length;
+    for (const b of [plan, productBody]) assert.deepEqual(await post(b), tooMany("hour"));
+    // Another amount than the one shown is answered first, and opens nothing.
+    assert.deepEqual(await post({ ...plan, expected: { amount: 88, currency: "EUR" } }), { status: 409, body: { error: "amount_changed", amount: 89, currency: "EUR" } });
+    assert.equal(mock.hypRequests.length, asked, "the provider is not called");
+    assert.equal((await orders(uid)).length, 10);
+    assert.equal((await post({ ...productBody, preview: true })).status, 200, "a preview opens nothing");
+    // Paid orders are not counted.
+    await db.execute(sql`UPDATE payment_orders SET status = 'paid' WHERE id IN (SELECT id FROM payment_orders WHERE user_id = ${uid} LIMIT 1)`);
+    assert.equal((await post(plan)).status, 200);
+    assert.deepEqual(await post(plan), tooMany("hour"));
+    // An hour later: open again, up to 30 in a day.
+    for (const [want, limit] of [[10, "hour"], [10, "day"], [0, "day"]] as const) {
+      await db.execute(sql`UPDATE payment_orders SET created_at = created_at - interval '61 minutes' WHERE user_id = ${uid}`);
+      let opened = 0;
+      let last = await post(plan);
+      for (; last.status === 200; last = await post(plan)) opened++;
+      assert.deepEqual([opened, last], [want, tooMany(limit)]);
+      assert.deepEqual(await post(productBody), tooMany(limit));
+    }
+    await db.execute(sql`UPDATE payment_orders SET created_at = created_at - interval '1 day' WHERE user_id = ${uid}`);
+    assert.equal((await post(plan)).status, 200, "a day later");
+    delete process.env.PLAN_CHECKOUT;
+    as(R1);
+    console.log("  ✓ unpaid orders: 10 an hour and 30 a day per account, both kinds together, at the same moment too; paid ones and previews not counted");
+  }
+
   // ── 3. Callback ─────────────────────────────────────────────────────
   const before = await userRow(R1);
   const bad = await pay(o2.id, "89.00", "1", "he");
@@ -408,7 +447,7 @@ async function main() {
   const mail = sent().slice(mailsBefore);
   assert.equal(mail.length, 1);
   assert.deepEqual(mail[0].to, [`${R1.slice(-4)}@example.test`]);
-  assert.ok(mail[0].text.includes("Réceptionniste — 89 €"), mail[0].text);
+  assert.ok(mail[0].text.includes("Réceptionniste — 89\u00a0€"), mail[0].text);
   // Replay: nothing new.
   const replay = await pay(o1.id, "89.00", "3");
   assert.ok(replay.body.includes("paid=1"));
@@ -471,7 +510,7 @@ async function main() {
   assert.ok(raceMails.some((m) => m.to.includes("alerts@example.test") && /overage already billed/i.test(m.subject)), "no admin alert for the refund");
   const customer = raceMails.filter((m) => m.to.includes(`${RACE.slice(-4)}@example.test`));
   assert.equal(customer.length, 1);
-  assert.ok(customer[0].text.includes("Dépassement Réception — 50 min — 19,50 €"), customer[0].text);
+  assert.ok(customer[0].text.includes("Dépassement Réception — 50 min — 19,50\u00a0€"), customer[0].text);
   // The next checkout recomputes: that overage is no longer carried.
   const c3 = await post(body);
   assert.deepEqual(c3.body.lines, [baseLine]);
@@ -575,7 +614,7 @@ async function main() {
     );
     assert.equal(res.accounts, 1);
     assert.deepEqual(claims, [{ entry: "reception", threshold: 80 }]);
-    assert.deepEqual(warned, [{ included: 200, threshold: 80, rate: "0.39 €" }]);
+    assert.deepEqual(warned, [{ included: 200, threshold: 80, rate: "0,39\u00a0€" }]);
 
     // The next checkout: the edited catalogue applies, and `changes` says what moved.
     const t2 = await post(body);
@@ -697,7 +736,7 @@ async function main() {
     process.env.PLAN_CHECKOUT = "on";
     for (const [kind, uid, payload] of [
       ["products", id(0xda), { products: { base: "reception", addons: [] }, period: "monthly", locale: "fr" }],
-      ["plan", id(0xdb), { plan: "global", period: "monthly", locale: "fr" }],
+      ["plan", id(0xdb), { plan: "global", period: "monthly", locale: "fr", expected: { amount: 89, currency: "EUR" } }],
     ] as const) {
       await db.execute(sql`INSERT INTO users (id, email, password_hash, display_name, locale, subscription_status, subscription_plan, trial_ends_at, products, email_verified)
         VALUES (${uid}, ${`${uid.slice(-4)}@example.test`}, 'x', 'Exemple Test', 'fr', 'trialing', 'essential', now() + interval '1 day', '{"base":"reception","addons":[]}'::jsonb, true)`);

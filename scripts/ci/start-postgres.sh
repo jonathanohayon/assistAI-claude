@@ -6,8 +6,9 @@
 #
 #   bash scripts/ci/start-postgres.sh
 #
-# Version: the runner's own (16 on ubuntu-24.04), printed below; it is the one
-# every DB suite already runs on. The server lives until the job ends.
+# Version: the runner's own (16 on ubuntu-24.04), printed below. The DB suites
+# run on 18 instead (PG_EXPECT_MAJOR in ci.yml's db job). The server lives until
+# the job ends.
 set -euo pipefail
 PORT="${PGPORT:-5432}"
 # Newest installed version; a dev machine has them on PATH instead.

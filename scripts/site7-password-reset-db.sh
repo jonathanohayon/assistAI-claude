@@ -51,7 +51,9 @@ q -c "INSERT INTO users (id, email, password_hash, role, site) VALUES
 LEDGER_BEFORE="$(q -c 'SELECT count(*) FROM drizzle.__drizzle_migrations')"
 schema() { q -c "SELECT table_name || '.' || column_name || ' ' || data_type || ' ' || is_nullable || ' ' || coalesce(column_default, '') FROM information_schema.columns WHERE table_schema = 'public' ORDER BY 1"; }
 indexes() { q -c "SELECT indexname || ' ' || indexdef FROM pg_indexes WHERE schemaname = 'public' ORDER BY 1"; }
-constraints() { q -c "SELECT conrelid::regclass || '.' || conname || ' ' || pg_get_constraintdef(oid) FROM pg_constraint WHERE connamespace = 'public'::regnamespace ORDER BY 1"; }
+# PostgreSQL 18 also lists each NOT NULL column here (contype 'n'), 16 and 17
+# don't: left out, schema() reads the same fact on every version (is_nullable).
+constraints() { q -c "SELECT conrelid::regclass || '.' || conname || ' ' || pg_get_constraintdef(oid) FROM pg_constraint WHERE connamespace = 'public'::regnamespace AND contype <> 'n' ORDER BY 1"; }
 schema > "$TMP/work/schema-before"
 indexes > "$TMP/work/indexes-before"
 constraints > "$TMP/work/constraints-before"

@@ -4,6 +4,7 @@ import { motion } from "motion/react";
 import { useLocale, useTranslations } from "next-intl";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 
 import {
   type Billing,
@@ -12,18 +13,18 @@ import {
 } from "@/components/plans/PlanCard";
 import { currencyForLocale } from "@/lib/hyp";
 import {
-  currencySymbol,
   resolvePrice,
+  withPrice,
   type PlanPricingMap,
 } from "@/lib/plan-pricing";
-import { type Plan, type PlanKey, formatEuro } from "@/lib/plans";
+import { type Plan, type PlanKey } from "@/lib/plans";
 import { useModalDialog } from "@/lib/use-modal-dialog";
 import { classifyChange } from "@/lib/subscription";
 
 import { paymentHold, showsRecentOrder } from "@/lib/payment-return-state";
-import { paymentStartError, type PaymentStartError } from "@/lib/payment-start-error";
 
 import { PaymentHoldNotice, PaymentResultLine, PaymentStartErrorLine, RecentOrderNotice } from "./payment-notices";
+import { createPaymentStart, NO_PAYMENT, type PaymentStart } from "./payment-start";
 import { closedCheckoutView, renewTarget, renewalView, type RenewalView } from "./renewal-view";
 
 import { DeleteAccountSection } from "../settings/delete-account-section";
@@ -32,6 +33,7 @@ import CallsPerDayChart from "./charts/CallsPerDayChart";
 import { MinutesGauge } from "./charts/MinutesGauge";
 import OutcomeDonut from "./charts/OutcomeDonut";
 import SpendChart from "./charts/SpendChart";
+import { formatMoney } from "@/lib/money";
 
 // The status → catalogue key map is shared with the settings page (./status-label.ts).
 
@@ -125,7 +127,7 @@ function BillingToggle({
 
 export function BillingClient({
   plans,
-  pricing,
+  pricing: loadedPricing,
   currentPlanKey,
   hintedPlanKey,
   initialBilling,
@@ -175,9 +177,11 @@ export function BillingClient({
   // Payment modal (HYP iframe) — initial subscription + upgrades.
   const [payPlan, setPayPlan] = useState<PlanKey | null>(null);
   const [payPeriod, setPayPeriod] = useState<Billing>(billing);
-  const [payUrl, setPayUrl] = useState<string | null>(null);
-  const [payLoading, setPayLoading] = useState(false);
-  const [payError, setPayError] = useState<PaymentStartError | null>(null);
+  // The window opens on the price; the order is created by its « Pay » button only.
+  const [payStart, setPayStart] = useState<PaymentStart>(NO_PAYMENT);
+  // The prices as loaded, then with any newer amount the route answers.
+  const [pricing, setPricing] = useState(loadedPricing);
+  const [payFlow] = useState(() => createPaymentStart({ fetchImpl: (...a) => fetch(...a), onChange: setPayStart, onAmount: (o, amount) => setPricing((p) => withPrice(p, o.plan, o.period, o.expected.currency, amount)) }));
 
   const loadStats = useCallback(async () => {
     try {
@@ -228,45 +232,19 @@ export function BillingClient({
   function openPayment(planKey: PlanKey, period: Billing = billing) {
     if (!planCheckoutOpen) return;
     if (hold) return;
-    setPayError(null);
-    setPayUrl(null);
+    payFlow.reset();
     setPayPeriod(period);
     setPayPlan(planKey);
   }
   function closePayment() {
     setPayPlan(null);
-    setPayUrl(null);
-    setPayError(null);
-    setPayLoading(false);
+    payFlow.reset();
   }
-
-  useEffect(() => {
-    if (!payPlan) return;
-    let cancelled = false;
-    (async () => {
-      setPayLoading(true);
-      setPayUrl(null);
-      setPayError(null);
-      try {
-        const res = await fetch("/api/dashboard/hyp/create-payment", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ plan: payPlan, period: payPeriod, locale }),
-        });
-        const data = await res.json();
-        if (cancelled) return;
-        if (data.url) setPayUrl(data.url);
-        else setPayError(paymentStartError(res.status, data));
-      } catch {
-        if (!cancelled) setPayError("failed");
-      } finally {
-        if (!cancelled) setPayLoading(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [payPlan, payPeriod, locale]);
+  function changePayPeriod(period: Billing) {
+    if (period === payPeriod) return;
+    payFlow.reset();
+    setPayPeriod(period);
+  }
 
   // ─ Subscription actions ─
   const post = useCallback(
@@ -344,7 +322,7 @@ export function BillingClient({
           busy={busy}
           onResume={resumeSub}
           onRenew={renew}
-          renewPending={payPlan === currentPlanKey}
+          renewPending={payStart.loading && payPlan === currentPlanKey}
           onClearSchedule={clearSchedule}
           t={t}
         />
@@ -362,7 +340,7 @@ export function BillingClient({
               usedLabel={t("minutesUsedLabel")}
               includedLabel={t("minutesIncludedLabel")}
               overageLabel={t("overageWarning", {
-                rate: stats.usage.overageRateIls,
+                rate: formatMoney(stats.usage.overageRateIls, "ILS", locale, true),
               })}
             />
             <div className="lg:col-span-2">
@@ -403,7 +381,7 @@ export function BillingClient({
               .filter((p) => p.paidAt)
               .map((p) => ({ date: p.paidAt as string, amount: p.amount }))
               .reverse()}
-            currencySymbol={currencySymbol(currency)}
+            currency={currency}
             title={t("spendTitle")}
             emptyLabel={t("chartEmpty")}
           />
@@ -474,7 +452,7 @@ export function BillingClient({
               : hintedPlanKey === plan.key
                 ? "hinted"
                 : null;
-            const pending = payPlan === plan.key;
+            const pending = payStart.loading && payPlan === plan.key;
             const isScheduled = stats?.scheduledPlan === plan.key;
             return (
               <div
@@ -566,15 +544,10 @@ export function BillingClient({
         <PaymentModal
           planName={planName(payPlanObj.key)}
           period={payPeriod}
-          onPeriodChange={setPayPeriod}
-          priceLabel={`${formatEuro(
-            payPeriod === "annual"
-              ? resolvePrice(pricing, payPlan, "annual", currency)
-              : resolvePrice(pricing, payPlan, "monthly", currency),
-          )} ${currencySymbol(currency)}${payPeriod === "annual" ? t("perYearSuffix") : t("perMonthSuffix")}`}
-          url={payUrl}
-          loading={payLoading}
-          error={payError}
+          onPeriodChange={changePayPeriod}
+          amount={formatMoney(resolvePrice(pricing, payPlan, payPeriod, currency), currency, locale)}
+          start={payStart}
+          onPay={() => void payFlow.pay({ plan: payPlan, period: payPeriod, locale, expected: { amount: resolvePrice(pricing, payPlan, payPeriod, currency), currency } })}
           supportUrl={supportUrl}
           onClose={closePayment}
         />
@@ -801,6 +774,7 @@ function InvoicesTable({
   fmtDate: (iso: string | null) => string;
   t: ReturnType<typeof useTranslations<"DashboardBilling">>;
 }) {
+  const locale = useLocale();
   if (payments.length === 0) {
     return (
       <div className="rounded-2xl border border-[var(--color-border)] bg-white p-6 text-center text-xs text-[var(--color-muted-foreground)]">
@@ -815,7 +789,7 @@ function InvoicesTable({
           <tr>
             <th className="px-4 py-2.5 font-semibold">{t("invoiceDate")}</th>
             <th className="px-4 py-2.5 font-semibold">{t("invoicePlan")}</th>
-            <th className="px-4 py-2.5 font-semibold">{t("invoicePeriod")}</th>
+            <th className="hidden px-4 py-2.5 font-semibold sm:table-cell">{t("invoicePeriod")}</th>
             <th className="px-4 py-2.5 text-right font-semibold">
               {t("invoiceAmount")}
             </th>
@@ -829,12 +803,14 @@ function InvoicesTable({
               </td>
               <td className="px-4 py-2.5 text-[var(--color-foreground)]">
                 {planName(p.planKey)}
+                {/* Narrow screens: the period goes under the plan, so the amount stays in sight. */}
+                <span className="block text-[var(--color-muted-foreground)] sm:hidden">{p.period === "annual" ? t("annual") : t("monthly")}</span>
               </td>
-              <td className="px-4 py-2.5 text-[var(--color-muted-foreground)]">
+              <td className="hidden px-4 py-2.5 text-[var(--color-muted-foreground)] sm:table-cell">
                 {p.period === "annual" ? t("annual") : t("monthly")}
               </td>
-              <td className="px-4 py-2.5 text-right font-medium text-[var(--color-foreground)]">
-                {Math.round(p.amount)} {p.currency === "ILS" ? "₪" : "€"}
+              <td className="whitespace-nowrap px-4 py-2.5 text-right font-medium text-[var(--color-foreground)]">
+                {formatMoney(p.amount, p.currency === "ILS" ? "ILS" : "EUR", locale)}
               </td>
             </tr>
           ))}
@@ -860,20 +836,19 @@ function PaymentModal({
   planName,
   period,
   onPeriodChange,
-  priceLabel,
-  url,
-  loading,
-  error,
+  amount,
+  start: { url, loading, error },
+  onPay,
   supportUrl,
   onClose,
 }: {
   planName: string;
   period: Billing;
   onPeriodChange: (p: Billing) => void;
-  priceLabel: string;
-  url: string | null;
-  loading: boolean;
-  error: PaymentStartError | null;
+  /** Exactly what the route charges for this plan, period and currency. */
+  amount: string;
+  start: PaymentStart;
+  onPay: () => void;
   supportUrl: string | null;
   onClose: () => void;
 }) {
@@ -886,6 +861,11 @@ function PaymentModal({
   const closeRef = useRef<HTMLButtonElement | null>(null);
   const titleId = useId();
   useModalDialog(true, dialogRef, onClose, closeRef);
+  // The form takes the place of the button that had the focus: the focus goes on to it.
+  const formRef = useRef<HTMLIFrameElement | null>(null);
+  useEffect(() => {
+    if (url) formRef.current?.focus();
+  }, [url]);
 
   useEffect(() => {
     const prev = document.body.style.overflow;
@@ -895,7 +875,8 @@ function PaymentModal({
     };
   }, []);
 
-  return (
+  // On <body>: inside the layout's `relative z-10` content the window's z-50 stayed under the site header.
+  return createPortal(
     <div
       ref={dialogRef}
       role="dialog"
@@ -905,7 +886,7 @@ function PaymentModal({
       onClick={onClose}
     >
       <div
-        className="flex h-[88vh] max-h-[780px] w-full max-w-md flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"
+        className={`flex max-h-[780px] w-full max-w-md flex-col overflow-hidden rounded-2xl bg-white shadow-2xl ${url ? "h-[88vh]" : ""}`}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3 border-b border-[var(--color-border)] px-5 py-4">
@@ -914,7 +895,8 @@ function PaymentModal({
               {planName}
             </h3>
             <p className="mt-0.5 text-sm font-semibold text-[var(--color-primary)]">
-              {priceLabel}
+              {amount}
+              {t(period === "annual" ? "perYearSuffix" : "perMonthSuffix")}
             </p>
           </div>
           <button
@@ -951,8 +933,9 @@ function PaymentModal({
         </div>
 
         <div className="relative flex-1">
-          {url && !loading ? (
+          {url ? (
             <iframe
+              ref={formRef}
               key={url}
               src={url}
               title="Paiement HYP"
@@ -960,18 +943,24 @@ function PaymentModal({
               className="h-full w-full border-0"
             />
           ) : (
-            <div className="flex h-full w-full items-center justify-center px-6 text-center">
-              {error ? (
-                <PaymentStartErrorLine error={error} supportUrl={supportUrl} className="text-sm" />
-              ) : (
-                <p className="animate-pulse text-xs uppercase tracking-widest text-[var(--color-muted-foreground)]">
-                  {t("processing")}
-                </p>
-              )}
+            <div className="flex flex-col items-center gap-3 px-6 py-8 text-center">
+              {/* aria-disabled, not disabled: the focus stays on it. */}
+              <button
+                type="button"
+                onClick={onPay}
+                aria-disabled={loading || undefined}
+                aria-busy={loading || undefined}
+                data-testid="pay-button"
+                className="inline-flex min-h-11 w-full items-center justify-center rounded-full bg-gradient-to-br from-[var(--color-primary)] to-[#be185d] px-5 py-2 text-sm font-semibold text-white shadow-md transition-opacity aria-disabled:opacity-60"
+              >
+                {loading ? t("processing") : t("payAmount", { amount })}
+              </button>
+              {error && <PaymentStartErrorLine error={error} supportUrl={supportUrl} className="text-sm" />}
             </div>
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
