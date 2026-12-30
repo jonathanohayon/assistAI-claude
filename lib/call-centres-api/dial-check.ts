@@ -10,10 +10,11 @@
 
 import { and, eq, sql } from "drizzle-orm";
 
+import { alertAdmins } from "@/lib/alerts";
 import { userIdOnSite } from "@/lib/auth/account-lookup";
 import { stuckContactSql } from "@/lib/campaigns/release";
 import { db } from "@/lib/db";
-import { campaignContacts, campaigns, outboundAgents, users } from "@/lib/db/schema";
+import { appSettings, campaignContacts, campaigns, outboundAgents, users } from "@/lib/db/schema";
 import { logEvent } from "@/lib/logger";
 import { isCallCentresAppAgent } from "@/lib/mission/store";
 
@@ -57,12 +58,52 @@ export async function markIfAllowed<T>(
   mark: (tx: Tx) => Promise<T>,
 ): Promise<{ ok: true; marked: T } | { ok: false; refusal: DialRefusal | "unread"; error?: unknown }> {
   try {
-    return await db.transaction(async (tx) => {
+    const read = await db.transaction(async (tx) => {
       const refusal = await dialRefusal(tx, accountId, campaignId);
       return refusal ? { ok: false as const, refusal } : { ok: true as const, marked: await mark(tx) };
     });
+    await noteCheck("read");
+    return read;
   } catch (error) {
+    await noteCheck("unread");
     return { ok: false, refusal: "unread", error };
+  }
+}
+
+/** The app_settings row of a run of failed checks: its value is when the run began (ms), its updated_at the last failure. */
+export const UNREAD_SETTING = "call_check_unread";
+/** An admin is told once the checks have failed in a row for this long. */
+const UNREAD_ALERT_MINUTES = 15;
+/** With no check at all for this long, the next failure begins another run. */
+const UNREAD_GAP_MINUTES = 20;
+const DAY_MS = 24 * 3600_000;
+
+/** Never throws: a fault here changes nothing for the call. */
+async function noteCheck(result: "read" | "unread"): Promise<void> {
+  try {
+    if (result === "read") {
+      await db.delete(appSettings).where(eq(appSettings.key, UNREAD_SETTING));
+      return;
+    }
+    const [run] = (await db.execute(sql`
+      INSERT INTO app_settings AS s (key, value, updated_at)
+      VALUES (${UNREAD_SETTING}, (extract(epoch FROM now()) * 1000)::bigint::text, now())
+      ON CONFLICT (key) DO UPDATE SET
+        value = CASE WHEN s.updated_at < now() - make_interval(mins => ${UNREAD_GAP_MINUTES}::int) THEN EXCLUDED.value ELSE s.value END,
+        updated_at = now()
+      RETURNING s.value AS since, (extract(epoch FROM now()) * 1000 - s.value::bigint)::bigint::text AS lasted
+    `)) as unknown as { since: string; lasted: string }[];
+    if (!run || Number(run.lasted) < UNREAD_ALERT_MINUTES * 60_000) return;
+    // One alert a run: the key holds its beginning. In quiet hours nothing is recorded, a later failure tells.
+    await alertAdmins({
+      key: `${UNREAD_SETTING}:${run.since}`,
+      subject: "Call centres: the check before a call keeps failing",
+      body: `No call of these accounts has been placed since ${new Date(Number(run.since)).toISOString().slice(0, 16).replace("T", " ")} UTC: the check made before each one can't be read. Their contacts wait and are tried again every few minutes.\nCheck the server logs for "[call-check] failed".`,
+      dedupMs: 7 * DAY_MS,
+      severity: "warning",
+    });
+  } catch (e) {
+    console.error("[call-check] result not recorded:", e instanceof Error ? e.name : "unknown");
   }
 }
 

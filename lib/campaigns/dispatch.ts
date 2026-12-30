@@ -129,24 +129,38 @@ async function requeue(contactId: string, marked: boolean): Promise<void> {
  * A dial refused by the sales trial cap: the claim is undone (queued again,
  * the attempt the claim counted given back), so the contact simply waits.
  * Only a row still 'claimed': one something else changed since the claim is
- * left as it is, its attempt not given back.
+ * left as it is, its attempt not given back. `waitMinutes`: not before then.
  */
-async function unclaim(contactId: string): Promise<void> {
+async function unclaim(contactId: string, waitMinutes = 0): Promise<void> {
   await db
     .update(campaignContacts)
-    .set({ status: "queued", claimedAt: null, attempts: sql`greatest(${campaignContacts.attempts} - 1, 0)` })
+    .set({
+      status: "queued",
+      claimedAt: null,
+      attempts: sql`greatest(${campaignContacts.attempts} - 1, 0)`,
+      ...(waitMinutes ? { nextAttemptAt: sql`now() + make_interval(mins => ${waitMinutes}::int)` } : {}),
+    })
     .where(and(eq(campaignContacts.id, contactId), eq(campaignContacts.status, "claimed")));
 }
 
 /**
  * A call the call-centres app's check refused: the contact waits, its attempt
  * given back. A campaign without a usable agent is paused, with the reason; a
- * check that could not be read is made again on the next turn.
+ * check that could not be read is made again a few minutes later. Never
+ * throws: a contact that stays 'claimed' is queued again by the claim after 10
+ * minutes, and the other accounts' calls of this turn go on.
  */
 async function holdBack(job: CampaignJob, refusal: AgentDialRefusal | "unread"): Promise<void> {
-  if (refusal === "no_app_agent" || refusal === "agent_not_up_to_date") await pauseCampaign(job.campaignUserId, job.campaignId, refusal);
-  await unclaim(job.contactId);
-  if (refusal === "unread") console.error(`[dispatch] call check failed, not dialled (contact ${job.contactId})`);
+  let retry = refusal === "unread";
+  try {
+    if (refusal === "no_app_agent" || refusal === "agent_not_up_to_date") await pauseCampaign(job.campaignUserId, job.campaignId, refusal);
+  } catch {
+    retry = true;
+  }
+  if (retry) console.error(`[call-check] failed, not dialled (contact ${job.contactId})`);
+  await unclaim(job.contactId, retry ? DIAL_FAILURE_BACKOFF_STEP_MINUTES : 0).catch((e) =>
+    console.error(`[call-check] contact ${job.contactId} left claimed:`, e instanceof Error ? e.name : "unknown"),
+  );
 }
 
 export async function dispatchDueJobs(

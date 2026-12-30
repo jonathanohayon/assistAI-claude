@@ -161,6 +161,10 @@ async function main() {
     console.error = quiet;
     assert.deepEqual(unread, { claimed: 1, dialed: 0, failed: 0, dials: 0 });
     assert.deepEqual([await contactRow(x.contact), await statusOf(x.c)], [WAITING, "running"]);
+    const [{ wait }] = await rows(sql`SELECT round(extract(epoch FROM next_attempt_at - now()) / 60)::int AS wait FROM campaign_contacts WHERE id = ${x.contact}`);
+    assert.equal(wait, 5);
+    assert.deepEqual(await dispatch(x.c), { claimed: 0, dialed: 0, failed: 0, dials: 0 }, "not taken by a turn that follows at once");
+    await db.execute(sql`UPDATE campaign_contacts SET next_attempt_at = now() WHERE id = ${x.contact}`);
     assert.equal((await dispatch(x.c)).dials, 1, "read again: dialled");
 
     // The other sites: never checked, dialled as before, with or without an agent.
@@ -173,6 +177,93 @@ async function main() {
       }
     }
     console.log("ok: 1. a call-centres account is dialled only with its own up-to-date agent; else the campaign is paused with the reason");
+  }
+
+  // ── 1b. A check that keeps failing ────────────────────────────────────
+  {
+    const quiet = console.error;
+    console.error = () => {};
+    const uid = await account("leads");
+    const agent = await appAgent(uid);
+    const x = await campaign(uid, agent);
+    const broken = async <T>(run: () => Promise<T>) => {
+      await db.execute(sql`ALTER TABLE outbound_agents RENAME COLUMN greeting TO greeting_away`);
+      try {
+        return await run();
+      } finally {
+        await db.execute(sql`ALTER TABLE outbound_agents RENAME COLUMN greeting_away TO greeting`);
+      }
+    };
+    const due = () => db.execute(sql`UPDATE campaign_contacts SET status = 'queued', next_attempt_at = NULL WHERE id = ${x.contact}`);
+
+    // The contact can't be written back either: another account's call of the same turn is still placed.
+    await db.execute(sql.raw(`
+      CREATE FUNCTION mock_refuse() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'mock'; END $$;
+      CREATE TRIGGER mock_refuse BEFORE UPDATE ON campaign_contacts FOR EACH ROW WHEN (OLD.status = 'claimed' AND NEW.status = 'queued') EXECUTE FUNCTION mock_refuse()`));
+    const y = await campaign(await account("reception"), null);
+    g.__campgateDials = [];
+    await broken(() => dispatchDueJobs(10, "cron", { env: { CAMPAIGN_DISPATCH: "on" } }));
+    await db.execute(sql.raw("DROP TRIGGER mock_refuse ON campaign_contacts"));
+    assert.deepEqual(g.__campgateDials.map((o) => o.contactId), [y.contact]);
+    assert.equal((await contactRow(x.contact))!.status, "claimed");
+    // Left claimed: the claim's own return after 10 minutes is enough.
+    assert.equal((await dispatch(x.c)).claimed, 0);
+    await db.execute(sql`UPDATE campaign_contacts SET claimed_at = now() - interval '11 minutes' WHERE id = ${x.contact}`);
+    assert.equal((await dispatch(x.c)).claimed, 0, "the turn that returns it");
+    assert.equal((await contactRow(x.contact))!.status, "queued");
+    assert.equal((await dispatch(x.c)).dials, 1, "the next one dials");
+
+    // An admin is told once, when the checks have failed in a row for 15 minutes.
+    const { alertClock } = await import("../../lib/alerts");
+    const { UNREAD_SETTING } = await import("../../lib/call-centres-api/dial-check");
+    const real = alertClock.now;
+    const at = (hour: string) => (alertClock.now = () => Date.parse(`2026-12-29T${hour}:00:00Z`));
+    const told = async () => (await rows(sql`SELECT 1 FROM events WHERE event = 'admin_alert_sent' AND metadata ->> 'key' LIKE ${`${UNREAD_SETTING}:%`}`)).length;
+    const run = async () => (await rows(sql`SELECT value FROM app_settings WHERE key = ${UNREAD_SETTING}`))[0]?.value;
+    const age = (began: number, last: number) =>
+      db.execute(sql`UPDATE app_settings SET value = ((extract(epoch FROM now()) - ${began * 60}::numeric) * 1000)::bigint::text, updated_at = now() - make_interval(secs => ${last * 60}) WHERE key = ${UNREAD_SETTING}`);
+    const fail = async () => {
+      await due();
+      assert.equal((await broken(() => dispatch(x.c))).dials, 0);
+    };
+    at("12");
+    assert.equal(await run(), undefined, "a check that reads ends the run");
+    await fail();
+    const began = await run();
+    assert.ok(began);
+    await fail();
+    assert.equal(await run(), began, "the same run");
+    await age(14.8, 5);
+    await fail();
+    assert.equal(await told(), 0, "just before 15 minutes");
+    await age(15.1, 5);
+    at("01"); // quiet hours
+    await fail();
+    assert.equal(await told(), 0, "not at night");
+    at("12");
+    await fail();
+    await fail();
+    assert.equal(await told(), 1, "told once, not at every turn");
+    await age(300, 21);
+    await fail();
+    assert.equal(await told(), 1, "no check for a while: another run begins");
+    await age(16, 5);
+    await fail();
+    assert.equal(await told(), 2, "one alert a run");
+    await due();
+    assert.equal((await dispatch(x.c)).dials, 1);
+    assert.equal(await run(), undefined);
+    alertClock.now = real;
+
+    // The pause itself fails: still no call, and the contact waits.
+    const z = await campaign(uid, null);
+    await db.execute(sql.raw(`CREATE TRIGGER mock_refuse BEFORE UPDATE ON campaigns FOR EACH ROW EXECUTE FUNCTION mock_refuse()`));
+    assert.deepEqual(await dispatch(z.c), { claimed: 1, dialed: 0, failed: 0, dials: 0 });
+    await db.execute(sql.raw("DROP TRIGGER mock_refuse ON campaigns"));
+    assert.deepEqual([await contactRow(z.contact), await statusOf(z.c)], [WAITING, "running"]);
+    await db.execute(sql`UPDATE campaigns SET status = 'paused' WHERE status = 'running'`);
+    console.error = quiet;
+    console.log("ok: 1b. a check that keeps failing: tried again minutes later, never lost, an admin told once");
   }
 
   // ── 2. A test call ────────────────────────────────────────────────────
