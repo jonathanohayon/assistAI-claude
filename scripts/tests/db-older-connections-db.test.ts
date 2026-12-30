@@ -36,7 +36,8 @@ let opened = 0;
 let unanswered = 0;
 let mostUnanswered = 0;
 const links = new Set<{ quiet: boolean }>();
-const questions = new Set<Socket>(); // asked while the door was shut
+const questions = new Set<Socket>(); // asked while the door was shut, or did not answer
+let deaf = false; // opens normally, then never answers the question
 const pass = (site: Socket) => {
   site.on("error", () => undefined);
   opened++;
@@ -53,7 +54,14 @@ const pass = (site: Socket) => {
   links.add(link);
   const base = connect(Number(port), "127.0.0.1");
   base.on("error", () => undefined);
-  site.on("data", (x) => link.quiet || base.write(x));
+  site.on("data", (x) => {
+    if (deaf && x.includes("pg_postmaster_start_time")) {
+      link.quiet = true;
+      questions.add(site);
+      site.on("close", () => questions.delete(site));
+    }
+    if (!link.quiet) base.write(x);
+  });
   base.on("data", (x) => link.quiet || site.write(x));
   base.on("close", () => link.quiet || site.destroy());
   site.on("end", () => link.quiet || site.end()); // quiet: not even the goodbye is answered
@@ -172,13 +180,23 @@ async function main() {
     assert.deepEqual([...(await pids())].sort(), [...same].sort(), `${how}: the same five connections`);
     await wait(2_000);
   }
-  await wait(1_500);
-  assert.ok(questions.size > 0);
-  for (let knock = 0; knock < 2; knock++) {
-    for (const q of questions) q.write("?"); // a closed connection refuses the second, one left open takes both
-    await wait(300);
+  const closed = async (how: string) => {
+    await wait(watchTimes.answerMs + watchTimes.tickMs + 1_000); // the last question's end
+    assert.ok(questions.size > 1, `${how}: several questions`);
+    for (let knock = 0; knock < 2; knock++) {
+      for (const q of questions) q.write("?"); // a closed connection refuses the second, one left open takes both
+      await wait(300);
+    }
+    assert.equal(questions.size, 0, `${how}: each question's connection is closed`);
+  };
+  await closed("no answer");
+  if (mode === "disable") {
+    // Encrypted, the door can't tell the question from the rest.
+    deaf = true;
+    await db.execute(sql`SELECT pg_sleep(9)`);
+    await closed("open, then no answer");
+    deaf = false;
   }
-  assert.equal(questions.size, 0, "each question's connection is closed");
   await second.end();
   assert.equal(mostUnanswered, 1, "one question at a time");
   assert.deepEqual(lines, []);

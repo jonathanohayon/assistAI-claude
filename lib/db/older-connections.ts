@@ -91,7 +91,16 @@ export function connectionWatch(ask: () => Promise<Answer>) {
 /** How long the database has been running, asked on a connection of its own, closed after. */
 export function askRunning(driver: typeof postgres, url: string): () => Promise<Answer> {
   return async () => {
-    const one = driver(url, { max: 1, prepare: false, fetch_types: false, connect_timeout: Math.ceil(watchTimes.answerMs / 1000), onnotice: () => undefined });
+    const sockets: Socket[] = [];
+    const options = {
+      max: 1,
+      prepare: false,
+      fetch_types: false,
+      connect_timeout: Math.ceil(watchTimes.answerMs / 1000),
+      onnotice: () => undefined,
+      watch: (socket: Socket) => void sockets.push(socket),
+    };
+    const one = driver(url, options);
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       const answer = one<Answer[]>`SELECT extract(epoch FROM pg_postmaster_start_time())::text AS id,
@@ -101,6 +110,8 @@ export function askRunning(driver: typeof postgres, url: string): () => Promise<
     } finally {
       clearTimeout(timer);
       void one.end({ timeout: 0 }).catch(() => undefined);
+      // Its goodbye has a moment to leave; then it is closed, answered or not.
+      setTimeout(() => sockets.forEach((s) => s.destroy()), watchTimes.tickMs).unref();
     }
   };
 }
