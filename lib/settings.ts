@@ -125,11 +125,8 @@ export const SETTING_KEYS = {
 
 export type GlobalInstructionsByPlan = Record<PlanKey, string>;
 
-/** What reads a setting: the pool, or the transaction that then writes with it. */
-export type SettingsReader = Pick<typeof db, "select">;
-
-export async function getSetting(key: string, on: SettingsReader = db): Promise<string | null> {
-  const [row] = await on
+export async function getSetting(key: string): Promise<string | null> {
+  const [row] = await db
     .select()
     .from(appSettings)
     .where(eq(appSettings.key, key))
@@ -254,8 +251,8 @@ export type OnboardingTemplateByPlan = Record<PlanKey, string>;
 // reçoit la config d'un autre plan". Quand un plan n'a pas de texte
 // dédié, on renvoie "" — le signup tombe alors sur la persona neutre
 // (lib/neutral-seed.ts).
-export async function getOnboardingTemplateByPlan(on: SettingsReader = db): Promise<OnboardingTemplateByPlan> {
-  const raw = await getSetting(SETTING_KEYS.ONBOARDING_TEMPLATE_BY_PLAN, on);
+export async function getOnboardingTemplateByPlan(): Promise<OnboardingTemplateByPlan> {
+  const raw = await getSetting(SETTING_KEYS.ONBOARDING_TEMPLATE_BY_PLAN);
   const out = Object.fromEntries(
     PLANS.map((p) => [p.key, ""]),
   ) as OnboardingTemplateByPlan;
@@ -298,8 +295,8 @@ export type OnboardingGreetingByPlan = Record<PlanKey, string>;
  * Ne touche QUE les nouveaux comptes — les tenants existants gardent leur
  * phrase d'accueil (éditable dans leur dashboard).
  */
-export async function getOnboardingGreetingByPlan(on: SettingsReader = db): Promise<OnboardingGreetingByPlan> {
-  const raw = await getSetting(SETTING_KEYS.ONBOARDING_GREETING_BY_PLAN, on);
+export async function getOnboardingGreetingByPlan(): Promise<OnboardingGreetingByPlan> {
+  const raw = await getSetting(SETTING_KEYS.ONBOARDING_GREETING_BY_PLAN);
   const out = Object.fromEntries(
     PLANS.map((p) => [p.key, ""]),
   ) as OnboardingGreetingByPlan;

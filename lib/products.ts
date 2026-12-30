@@ -127,11 +127,6 @@ export async function getEngineOverrides(deps: CatalogueDeps = defaultCatalogueD
   return (await getCatalogueRow(deps)).engineOverrides;
 }
 
-/** The same overrides, read by the transaction that then saves with them. */
-export function engineOverridesOn(on: Pick<typeof db, "select">): Promise<EngineOverrides> {
-  return getEngineOverrides({ ...defaultCatalogueDeps, read: (key) => getSetting(key, on) });
-}
-
 /**
  * Writes a catalogue that already passed the strict parse, with its engine
  * overrides. `overrides` omitted = the STORED overrides are kept (a price-only
@@ -235,21 +230,19 @@ function withStartable(rows: ProductTrialRow[], account: TrialStartAccount | nul
  * is entitled to nothing (base null), every trial "available" and not
  * startable, no notify request. `opts.env` defaults to process.env, as the
  * trial POST reads it; the caps are always TRIAL_CAPS_ENFORCED, as in the POST.
- * `opts.on`: the pool (default), or the transaction that then saves with them.
  */
 export async function accountProducts(
   userId: string,
   now: Date = new Date(),
-  opts: { env?: Env; on?: Pick<typeof db, "select"> } = {},
+  opts: { env?: Env } = {},
 ): Promise<AccountProducts> {
   const env = opts.env ?? process.env;
-  const on = opts.on ?? db;
-  const [row] = await on.select({ ...ACCOUNT_PRODUCTS_PICK, site: users.site }).from(users).where(eq(users.id, userId)).limit(1);
+  const [row] = await db.select({ ...ACCOUNT_PRODUCTS_PICK, site: users.site }).from(users).where(eq(users.id, userId)).limit(1);
   if (!row) return { base: null, addons: [], entries: [], source: "grandfathered", trials: withStartable([], null, now, env), notifyRequested: [] };
   // The site only decides `startable` (one product family per site, the
   // trial POST's wrong_site); the entitlement reads the three columns only.
   const { site, ...u } = row;
-  const [rows, notifyRequested] = await Promise.all([loadProductTrials(userId, on), loadNotifyRequested(userId, on)]);
+  const [rows, notifyRequested] = await Promise.all([loadProductTrials(userId), loadNotifyRequested(userId)]);
   return {
     ...entitlementOf(u, rows, now),
     trials: withStartable(rows, { ...u, site, trialledProducts: rows.map((r) => r.product) }, now, env),

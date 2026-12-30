@@ -18,14 +18,13 @@
 // (lib/voice/choice-engine-alert.ts: started / daily reminder / recovered).
 
 import { fireSafely } from "@/lib/agent/fire-safely";
-import { decideInboundEngine, inboundReadsOn, LIVE_ENGINE_ALERT, NO_ENGINE_ALERT, type EngineAlert } from "@/lib/engine-override-load";
+import { decideInboundEngine, LIVE_ENGINE_ALERT, NO_ENGINE_ALERT, type EngineAlert } from "@/lib/engine-override-load";
 import type { EngineForCall } from "@/lib/engine-override";
 import type { EngineLanguages } from "@/lib/engine-languages";
-import { engineLanguagesOn, getEngineLanguages } from "@/lib/engine-languages-storage";
+import { getEngineLanguages } from "@/lib/engine-languages-storage";
 import { effectiveRealtimeProvider, type RealtimeProvider } from "@/lib/realtime-provider";
 import { gptLiveServeDecision } from "@/lib/gpt-live";
 import { gptLiveServed } from "@/lib/gpt-live-switch";
-import type { DbTx } from "@/lib/tile-toggles";
 import { speedKindOf, type SpeedKind } from "@/lib/voice/speed-kind";
 import { tenantVoiceChoice, voiceEngineOf, type ListenRate, type TenantVoiceChoice } from "@/lib/voice/choice";
 import type { Voice } from "@/lib/voice/contract";
@@ -56,17 +55,16 @@ export type ChoiceAccountRow = InboundCallConfig & { userId: string; voiceConfig
 
 /** The I/O of the picker's engine decision; tests replace members (restore them after). */
 export const choiceEngineDeps: {
-  /** `on` = the transaction that then saves with the answer; absent = the pool. */
-  decide: (userId: string, config: ChoiceAccountRow, on?: DbTx) => Promise<{ decision: EngineForCall }>;
-  languages: (on?: DbTx) => Promise<EngineLanguages>;
+  decide: (userId: string, config: ChoiceAccountRow) => Promise<{ decision: EngineForCall }>;
+  languages: () => Promise<EngineLanguages>;
   alert: EngineAlert;
   /** The announced-failure state (lib/voice/choice-engine-alert.ts). */
   state: VoiceChoiceStateStore;
   now: () => number;
 } = {
   // The picker is not a call: an ignored override is alerted by the calls, never here.
-  decide: (userId, config, on) => decideInboundEngine(userId, config, NO_ENGINE_ALERT, on && inboundReadsOn(on)),
-  languages: (on) => (on ? engineLanguagesOn(on) : getEngineLanguages()),
+  decide: (userId, config) => decideInboundEngine(userId, config, NO_ENGINE_ALERT),
+  languages: () => getEngineLanguages(),
   alert: LIVE_ENGINE_ALERT,
   state: dbVoiceChoiceStateStore,
   now: () => Date.now(),
@@ -80,24 +78,17 @@ export const choiceEngineDeps: {
  * today's choice). The admin alert is STATE-BASED per account, whichever
  * reader threw (lib/voice/choice-engine-alert.ts: ONE « failed », ONE daily
  * reminder while it lasts, ONE « OK again » on the next success). `reader`
- * only words the log + alerts (default: the picker's). `tx` = the transaction
- * that then saves with the answer: the settings are read there, in a step of
- * their own, so that a read that fails still answers null and leaves the
- * transaction as it was.
+ * only words the log + alerts (default: the picker's).
  */
 export async function callVoiceForChoice(
   row: ChoiceAccountRow,
   connectorVoice: Voice | null,
   connectorVoiceV2: VoiceV2 | null = null,
   reader: ServedVoiceReader = "voice picker",
-  tx?: DbTx,
 ): Promise<Voice | null> {
   try {
-    const read = async (on?: DbTx) => {
-      const { decision } = await choiceEngineDeps.decide(row.userId, row, on);
-      return { decision, languages: await choiceEngineDeps.languages(on) };
-    };
-    const { decision, languages } = await (tx ? tx.transaction(read) : read());
+    const { decision } = await choiceEngineDeps.decide(row.userId, row);
+    const languages = await choiceEngineDeps.languages();
     const voice = inboundCallVoice({ config: row, connectorVoice, connectorVoiceV2, decision, languages }).voice;
     // FIRE-AND-FORGET (call path: optional features fail open): the recovery
     // check reads app_settings; a slow / hanging / throwing read never delays

@@ -11,13 +11,13 @@
 //   2. the envelope { agent, voice? }, then `agent` by today's
 //      parseConnectorPatch (400 as today);
 //   3. `voice` ABSENT → exactly today's connector PATCH (patchConnector);
-//   4. `voice` present → patchConnector with a step (PatchStep): the
-//      connector's checks run first (its refusals answer as today), then the
-//      voice save's checks (prepareConnectorVoiceSave: its rate limit consumed
-//      there, once, as today), then ONE transaction writes the connector and
-//      the voice's compare-and-set (on the voice those checks read). ANY voice
-//      refusal, a stale compare-and-set included, keeps nothing: nothing
-//      half-written.
+//   4. `voice` present → patchConnector with an in-transaction step: the
+//      connector's checks and write run first (its refusals answer as today),
+//      then, INSIDE the same transaction, the voice save's checks
+//      (prepareConnectorVoiceSave: its rate limit consumed there, once, as
+//      today) and its compare-and-set on the transaction. ANY voice refusal,
+//      a stale compare-and-set included, rolls the whole transaction back:
+//      nothing half-written.
 // Rate limits: the connector PATCH has none today; the voice save's
 // SAVE_LIMIT is consumed once, after the agent part passed its checks.
 
@@ -27,7 +27,7 @@ import { prepareConnectorVoiceSave, type ConnectorVoiceDeps, type ConnectorVoice
 
 import { AGENT_SAVE_STALE_SENTENCE_KEY } from "./agent-save-contract";
 import { parseConnectorPatch, type ConnectorPatch } from "./validate";
-import { PATCH_ROLLED_BACK, type ConnectorActor, type PatchStep, type Tx, type WriteOutcome } from "./write";
+import { PATCH_ROLLED_BACK, type ConnectorActor, type PatchInTx, type Tx, type WriteOutcome } from "./write";
 
 export interface AgentSaveDeps {
   /** connectorsWriteGate (lib/connectors/route-gate.ts). */
@@ -35,7 +35,7 @@ export interface AgentSaveDeps {
   /** siteOnlyRefusal(userId, ["vox"]) (lib/api/site-guard.ts). */
   siteRefusal(userId: string): Promise<Response | null>;
   /** patchConnector (lib/connectors/write.ts). */
-  patch(a: ConnectorActor, id: string, patch: ConnectorPatch, step?: PatchStep): Promise<WriteOutcome>;
+  patch(a: ConnectorActor, id: string, patch: ConnectorPatch, inTx?: PatchInTx): Promise<WriteOutcome>;
   /** users.site of the account (voiceAccountSite). */
   accountSite(userId: string): Promise<string | null>;
   /** The voice save's I/O (connectorVoiceDbDeps); its `write` is NOT used: writeIn below. */
@@ -87,53 +87,43 @@ export async function voxAgentSave(req: NextRequest, id: string, deps: AgentSave
 
   let voiceRefusal: Response | null = null;
   let plan: ConnectorVoiceSavePlan | null = null;
-  /** What the voice's write met inside the transaction, answered after its rollback. */
-  let missed: { stale: true } | { error: unknown } | null = null;
-  const refuse = (r: Response) => {
-    voiceRefusal = r;
-    return "rollback" as const;
-  };
-  const failed = async (e: unknown) => {
-    await deps.voice.logError(actor.userId, e).catch(() => {});
-    return json({ error: "unavailable" }, 503);
-  };
-  const step: PatchStep = {
-    prepare: async () => {
-      let site: string | null;
-      try {
-        site = await deps.accountSite(actor.userId);
-      } catch (e) {
-        return refuse(await failed(e));
-      }
-      // Today's vox voice route: a vox account only (an admin twin reads the site for M3 only).
-      if (viewer === "tenant" && site !== "vox") return refuse(notFound());
-      const prepared = await prepareConnectorVoiceSave(voiceReq, { userId: actor.userId, connectorId, viewer, site }, deps.voice);
-      if (!prepared.ok) return refuse(await withStaleSentence(prepared.response));
-      plan = prepared.plan;
-      return "commit";
-    },
-    write: async (tx) => {
-      try {
-        if (await deps.writeIn(tx, actor.userId, connectorId, plan!.stored, plan!.next)) return "commit";
-        missed = { stale: true };
-      } catch (e) {
-        missed = { error: e };
-      }
+  const inTx: PatchInTx = async (tx) => {
+    let site: string | null;
+    try {
+      site = await deps.accountSite(actor.userId);
+    } catch (e) {
+      await deps.voice.logError(actor.userId, e).catch(() => {});
+      voiceRefusal = json({ error: "unavailable" }, 503);
       return "rollback";
-    },
+    }
+    // Today's vox voice route: a vox account only (an admin twin reads the site for M3 only).
+    if (viewer === "tenant" && site !== "vox") {
+      voiceRefusal = notFound();
+      return "rollback";
+    }
+    const prepared = await prepareConnectorVoiceSave(voiceReq, { userId: actor.userId, connectorId, viewer, site }, deps.voice);
+    if (!prepared.ok) {
+      voiceRefusal = await withStaleSentence(prepared.response);
+      return "rollback";
+    }
+    try {
+      if (!(await deps.writeIn(tx, actor.userId, connectorId, prepared.plan.stored, prepared.plan.next))) {
+        voiceRefusal = await withStaleSentence(await prepared.plan.stale());
+        return "rollback";
+      }
+    } catch (e) {
+      await deps.voice.logError(actor.userId, e).catch(() => {});
+      voiceRefusal = json({ error: "unavailable" }, 503);
+      return "rollback";
+    }
+    plan = prepared.plan;
+    return "commit";
   };
 
-  const out = await deps.patch(actor, id, parsed.value, step);
+  const out = await deps.patch(actor, id, parsed.value, inTx);
   if (!out.ok) {
-    if (out.body.error !== PATCH_ROLLED_BACK.body.error) return respond(out);
-    const miss = missed as { stale: true } | { error: unknown } | null;
-    if (!miss) return (voiceRefusal as Response | null) ?? respond(out);
-    if ("error" in miss) return failed(miss.error);
-    try {
-      return await withStaleSentence(await (plan as ConnectorVoiceSavePlan | null)!.stale());
-    } catch (e) {
-      return failed(e);
-    }
+    const refused = voiceRefusal as Response | null;
+    return refused && out.body.error === PATCH_ROLLED_BACK.body.error ? refused : respond(out);
   }
   const committed = plan as ConnectorVoiceSavePlan | null;
   if (!committed) return respond(out); // unreachable: a committed voice step always set the plan
@@ -143,7 +133,8 @@ export async function voxAgentSave(req: NextRequest, id: string, deps: AgentSave
   try {
     after = await committed.after();
   } catch (e) {
-    after = await failed(e);
+    await deps.voice.logError(actor.userId, e).catch(() => {});
+    after = json({ error: "unavailable" }, 503);
   }
   if (after.status !== 200) return after;
   return Response.json({ ...out.body, view: await after.json() }, { status: out.status, headers: NO_STORE });

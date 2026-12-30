@@ -9,7 +9,7 @@ import {
   type EngineLanguageChange,
   type EngineLanguages,
 } from "@/lib/engine-languages";
-import { SETTING_KEYS, getSetting, setSetting, type SettingsReader } from "@/lib/settings";
+import { SETTING_KEYS, getSetting, setSetting } from "@/lib/settings";
 
 export type EngineLanguagesDeps = {
   read: (key: string) => Promise<string | null>;
@@ -36,11 +36,6 @@ export async function getEngineLanguages(deps: EngineLanguagesDeps = defaultDeps
   const r = engineLanguagesFromStored(await deps.read(SETTING_KEYS.ENGINE_LANGUAGES));
   if (r.source === "invalid") deps.onInvalid();
   return r.languages;
-}
-
-/** The same table, read by the transaction that then saves with it. */
-export function engineLanguagesOn(on: SettingsReader): Promise<EngineLanguages> {
-  return getEngineLanguages({ ...defaultDeps, read: (key) => getSetting(key, on) });
 }
 
 /** Writes a table that already passed the strict parse. */

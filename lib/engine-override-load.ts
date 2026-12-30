@@ -28,9 +28,9 @@ import {
 } from "@/lib/engine-override";
 import type { ClientEngineColumns, EngineChoice } from "@/lib/engine-resolve";
 import type { EngineLanguages } from "@/lib/engine-languages";
-import { engineLanguagesOn, getEngineLanguages } from "@/lib/engine-languages-storage";
+import { getEngineLanguages } from "@/lib/engine-languages-storage";
 import type { Product } from "@/lib/product-values";
-import { accountProducts, engineOverridesOn, getEngineOverrides } from "@/lib/products";
+import { accountProducts, getEngineOverrides } from "@/lib/products";
 import { effectiveRealtimeProvider } from "@/lib/realtime-provider";
 import { LEGACY_DEFAULT_OPENAI_MODEL } from "@/lib/openai-latest-model";
 
@@ -109,17 +109,10 @@ export async function getClientSalesOverride(userId: string): Promise<EngineOver
   return row?.salesEngineOverride == null ? null : parseEngineOverride(row.salesEngineOverride);
 }
 
-const entitledOf = async (userId: string, on: Pick<typeof db, "select"> = db): Promise<Product[]> => {
-  const p = await accountProducts(userId, undefined, { on });
+const entitledOf = async (userId: string): Promise<Product[]> => {
+  const p = await accountProducts(userId);
   return p.base ? [p.base, ...p.addons] : [...p.addons];
 };
-
-/** The INBOUND decision's reads on the transaction that then saves with it (a connector's create / PATCH). */
-export const inboundReadsOn = (on: Pick<typeof db, "select">): Omit<DecideDeps, "clientSalesOverride"> => ({
-  overrides: () => engineOverridesOn(on),
-  entitled: (userId) => entitledOf(userId, on),
-  languages: () => engineLanguagesOn(on),
-});
 
 async function decide(
   path: CallPath,
@@ -140,7 +133,7 @@ async function decide(
     const product = path === "inbound" ? null : "sales";
     return { product, decision: engineForCall({ ...none, product: null, languages: { openai: {}, gemini: {}, xai: {} } }) };
   }
-  const product = productForPath(path, path === "inbound" ? await (deps.entitled ?? ((id: string) => entitledOf(id)))(userId) : []);
+  const product = productForPath(path, path === "inbound" ? await (deps.entitled ?? entitledOf)(userId) : []);
   const languages = await (deps.languages ?? (() => getEngineLanguages()))();
   const decision = engineForCall({ ...none, product, languages });
   if (product) await alertIgnored(alert, userId, product, language, decision);

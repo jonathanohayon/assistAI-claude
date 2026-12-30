@@ -43,8 +43,8 @@ export async function recordNotifyRequest(
 }
 
 /** The entries the account asked to be notified about, in PRODUCT_ENTRIES order. */
-export async function loadNotifyRequested(userId: string, r: Pick<typeof db, "select"> = db): Promise<ProductEntry[]> {
-  const rows = await r
+export async function loadNotifyRequested(userId: string): Promise<ProductEntry[]> {
+  const rows = await db
     .select({ product: productNotifyRequests.product })
     .from(productNotifyRequests)
     .where(eq(productNotifyRequests.userId, userId));

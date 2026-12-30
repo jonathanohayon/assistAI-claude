@@ -271,7 +271,7 @@ const ALLOWED: Array<{ file: string; payload: string; reason: string }> = [
   },
   {
     file: "lib/auth/signup-setup.ts",
-    payload: "{ userId: row.id, ...(await agentConfigSeed(site, TRIAL_PLAN_KEY, locale, tx)) }",
+    payload: "{ userId: row.id, ...(await agentConfigSeed(site, TRIAL_PLAN_KEY, locale)) }",
     reason: "insert: agentConfigSeed writes no voiceConfig / personaConfig (checked below): contracts NULL = derived",
   },
   {
