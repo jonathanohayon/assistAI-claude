@@ -3,16 +3,16 @@
 import { motion } from "motion/react";
 import { useLocale, useTranslations } from "next-intl";
 import { useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import type { DashboardGateKind } from "@/lib/dashboard-gate";
 import { currencyForLocale } from "@/lib/hyp";
 import { currencySymbol, exactAmount, resolvePrice, type PlanPricingMap } from "@/lib/plan-pricing";
 import { paymentHold, showsRecentOrder } from "@/lib/payment-return-state";
-import { paymentStartError, type PaymentStartError } from "@/lib/payment-start-error";
 import { type Plan, type PlanKey } from "@/lib/plans";
 
 import { PaymentHoldNotice, PaymentResultLine, PaymentStartErrorLine, RecentOrderNotice } from "./payment-notices";
+import { createPaymentStart, NO_PAYMENT, type PaymentStart } from "./payment-start";
 
 type Period = "monthly" | "annual";
 
@@ -165,9 +165,21 @@ export function TrialExpiredGate({
   const currency = currencyForLocale(locale);
 
   const [period, setPeriod] = useState<Period>("monthly");
-  const [payUrl, setPayUrl] = useState<string | null>(null);
-  const [loadingPlan, setLoadingPlan] = useState<PlanKey | null>(null);
-  const [error, setError] = useState<PaymentStartError | null>(null);
+  // The same code as the billing page's window (./payment-start.ts): one request at a time.
+  const [chosen, setChosen] = useState<PlanKey | null>(null);
+  const [{ url: payUrl, loading, error }, setPayStart] = useState<PaymentStart>(NO_PAYMENT);
+  const [payFlow] = useState(() => createPaymentStart({ fetchImpl: (...a) => fetch(...a), onChange: setPayStart }));
+  const loadingPlan = loading ? chosen : null;
+
+  // The focus goes on to the form that takes the buttons' place, and back to the chosen plan's button after it.
+  const formRef = useRef<HTMLIFrameElement | null>(null);
+  const chosenRef = useRef<HTMLButtonElement | null>(null);
+  const hadForm = useRef(false);
+  useEffect(() => {
+    if (payUrl) formRef.current?.focus();
+    else if (hadForm.current) chosenRef.current?.focus();
+    hadForm.current = payUrl !== null;
+  }, [payUrl]);
 
   const planName = (p: Plan) => {
     try {
@@ -177,25 +189,16 @@ export function TrialExpiredGate({
     }
   };
 
-  const startPayment = async (plan: PlanKey) => {
+  // Another period: back to the buttons.
+  const changePeriod = (next: Period) => {
+    if (next === period) return;
+    setPeriod(next);
+    payFlow.reset();
+  };
+
+  const startPayment = (plan: PlanKey) => {
     if (!planCheckoutOpen || loadingPlan) return;
-    setLoadingPlan(plan);
-    setError(null);
-    setPayUrl(null);
-    try {
-      const res = await fetch("/api/dashboard/hyp/create-payment", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ plan, period, locale }),
-      });
-      const data = (await res.json()) as { url?: string };
-      if (data.url) setPayUrl(data.url);
-      else setError(paymentStartError(res.status, data));
-    } catch {
-      setError("failed");
-    } finally {
-      setLoadingPlan(null);
-    }
+    if (payFlow.pay({ plan, period, locale }).taken) setChosen(plan);
   };
 
   // The gate covers the billing page the payment returns to: it says the same thing there, and offers no payment
@@ -246,12 +249,13 @@ export function TrialExpiredGate({
           <div className="space-y-4">
             <button
               type="button"
-              onClick={() => setPayUrl(null)}
+              onClick={() => payFlow.reset()}
               className="text-xs font-medium text-[var(--color-muted-foreground)] hover:text-[var(--color-foreground)]"
             >
               ← {t("gateBack")}
             </button>
             <iframe
+              ref={formRef}
               key={payUrl}
               src={payUrl}
               title="Paiement HYP"
@@ -293,7 +297,7 @@ export function TrialExpiredGate({
                   <button
                     key={opt}
                     type="button"
-                    onClick={() => setPeriod(opt)}
+                    onClick={() => changePeriod(opt)}
                     className={`rounded-full px-4 py-1.5 text-xs font-medium transition-colors ${
                       period === opt
                         ? "bg-white text-[var(--color-foreground)] shadow-sm"
@@ -319,11 +323,14 @@ export function TrialExpiredGate({
                     </p>
                     <GatePrice price={price} symbol={sym} period={period} />
                     {planCheckoutOpen && (
+                      // aria-disabled, not disabled: the focus stays on it while it loads.
                       <button
                         type="button"
+                        ref={p.key === chosen ? chosenRef : undefined}
                         onClick={() => startPayment(p.key)}
-                        disabled={loadingPlan != null}
-                        className="mt-4 inline-flex items-center justify-center rounded-full bg-gradient-to-br from-[var(--color-primary)] to-[#be185d] px-4 py-2 text-sm font-medium text-white shadow-md transition-transform hover:scale-[1.02] disabled:opacity-60"
+                        aria-disabled={loading || undefined}
+                        aria-busy={loadingPlan === p.key || undefined}
+                        className="mt-4 inline-flex items-center justify-center rounded-full bg-gradient-to-br from-[var(--color-primary)] to-[#be185d] px-4 py-2 text-sm font-medium text-white shadow-md transition-transform hover:scale-[1.02] aria-disabled:opacity-60"
                       >
                         {loadingPlan === p.key ? t("processing") : t("gateSelect")}
                       </button>
