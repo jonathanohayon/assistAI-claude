@@ -209,8 +209,8 @@ async function main() {
     const deps = {
       gate: connectorsWriteGate,
       siteRefusal: (u: string) => siteOnlyRefusal(u, ["vox"]),
-      patch: (a: Parameters<typeof patchConnector>[0], cid: string, p: Parameters<typeof patchConnector>[2], inTx?: Parameters<typeof patchConnector>[4]) =>
-        patchConnector(a, cid, p, undefined, inTx),
+      patch: (a: Parameters<typeof patchConnector>[0], cid: string, p: Parameters<typeof patchConnector>[2], step?: Parameters<typeof patchConnector>[4]) =>
+        patchConnector(a, cid, p, undefined, step),
       accountSite: voiceAccountSite,
       voice: connectorVoiceDbDeps,
       // An injected miss: the real statement on the real transaction, expecting another tab's voice.

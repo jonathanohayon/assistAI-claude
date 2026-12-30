@@ -12,6 +12,7 @@ import { RoleRow, SubscriptionLine } from "./account-lines";
 import { AgentUrlCard } from "./agent-url-section";
 import { ApiKeyCard } from "./api-key-section";
 import { DeleteAccountSection } from "./delete-account-section";
+import { paidUntilDay } from "./paid-until-day";
 import { PasswordSection } from "./password-section";
 import { DeveloperModeSwitch } from "@/components/bricks/DeveloperModeSwitch";
 
@@ -186,7 +187,7 @@ export default async function SettingsPage(props: {
               {t("adminCannotDelete")}
             </p>
           ) : (
-            <DeleteAccountSection email={me.email} />
+            <DeleteAccountSection email={me.email} paidUntilDay={paidUntilDay(me, locale, new Date())} />
           )}
         </div>
       </section>

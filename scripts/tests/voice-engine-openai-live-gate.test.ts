@@ -233,8 +233,8 @@ async function main() {
       const deps: AgentSaveDeps = {
         gate: async () => ({ ok: true, actor }),
         siteRefusal: async () => null,
-        patch: async (a, id, p, inTx) => {
-          if (inTx && (await inTx({} as never, id)) === "rollback") return PATCH_ROLLED_BACK;
+        patch: async (a, id, p, step) => {
+          if (step && ((await step.prepare()) === "rollback" || (await step.write({} as never, id)) === "rollback")) return PATCH_ROLLED_BACK;
           return { ok: true, status: 200, body: { connector: { id, name: s.rows.get(id)!.name }, page: { connectors: [] } } };
         },
         accountSite: async () => "vox",

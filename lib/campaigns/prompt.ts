@@ -30,17 +30,29 @@ export const DEFAULT_GOAL_FRAMINGS: Record<GoalPreset, string> = {
   follow_up: "Tu passes un appel SORTANT de suivi auprès d'une personne qui connaît déjà l'entreprise. Rappelle en une phrase le dernier échange ou le service utilisé, sans réciter son dossier. Demande où elle en est, écoute, puis propose UNE suite concrète : un rendez-vous ou un échange avec un conseiller. Tu ne présentes pas l'entreprise comme à un inconnu et tu n'insistes pas après un refus clair.",
 };
 
-export function substituteVars(
-  text: string,
-  contact: { contactName?: string; phoneNumber?: string; vars?: Record<string, string> },
-): string {
-  let out = text
-    .replace(/\{\{\s*name\s*\}\}/gi, contact.contactName || "")
-    .replace(/\{\{\s*phone\s*\}\}/gi, contact.phoneNumber || "");
-  for (const [k, v] of Object.entries(contact.vars ?? {})) {
-    out = out.replace(new RegExp(`\\{\\{\\s*${k}\\s*\\}\\}`, "gi"), String(v ?? ""));
+type VarsContact = { contactName?: string; phoneNumber?: string; vars?: Record<string, string> };
+
+/** How two names of a variable are compared: case and outer spaces don't count. */
+const varKey = (name: string) => name.trim().toLowerCase();
+
+/**
+ * Fills the {{variables}} of a text from the contact, in ONE pass: a column's
+ * name is plain text (one that holds braces is never found), and what is put
+ * in is put in as it is, never read again.
+ * {{name}} and {{phone}} are always the contact's own; of two columns whose
+ * names differ only by case, the first wins; an unknown variable stays as
+ * written.
+ */
+export function substituteVars(text: string, contact: VarsContact): string {
+  const values = new Map<string, string>([
+    ["name", contact.contactName || ""],
+    ["phone", contact.phoneNumber || ""],
+  ]);
+  for (const [name, value] of Object.entries(contact.vars ?? {})) {
+    const key = varKey(name);
+    if (!values.has(key)) values.set(key, String(value ?? ""));
   }
-  return out;
+  return text.replace(/\{\{([^{}]*)\}\}/g, (written, name: string) => values.get(varKey(name)) ?? written);
 }
 
 export function buildCampaignInstructions(
@@ -67,7 +79,7 @@ export function buildCampaignInstructions(
     "RÈGLE CLÉ : c'est TOI qui appelles cette personne, ce n'est pas elle qui te contacte. Tu mènes la conversation : tu annonces toi-même la raison de l'appel et tu présentes l'offre. Ne dis JAMAIS « que puis-je faire pour vous », « comment puis-je vous aider » ni aucune formule d'accueil entrant.",
   );
   if (framing) parts.push(framing);
-  if (contact.contactName) parts.push(`Tu appelles ${contact.contactName}.`);
+  if (contact.contactName) parts.push("Tu appelles {{name}}."); // filled below, with the rest
   if (campaign.objective?.trim())
     parts.push(`OBJECTIF DE L'APPEL :\n${campaign.objective.trim()}`);
   // Connaissance métier apprise depuis le(s) site(s) web → l'agent devient
