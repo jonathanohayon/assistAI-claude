@@ -3,7 +3,6 @@ import postgres from "postgres";
 
 import { connectionLost, driverLine, reopenAfter } from "./connection-lost";
 import * as schema from "./schema";
-import { askRunning, watchedSockets } from "./silence";
 
 // Lazy: defer the connection until the first DB call. This lets `next build`
 // type-check / collect routes without DATABASE_URL set, and lets the app
@@ -23,15 +22,12 @@ const initDb = (): DrizzleDb => {
     );
   }
   driverLine(postgres);
-  // `socket`: an option of the driver that its types leave out.
-  const options = {
+  const client = postgres(connectionString, {
     max: 5,
     prepare: false,
     backoff: reopenAfter,
     onclose: connectionLost as (id: number) => void,
-    socket: watchedSockets(askRunning(postgres, connectionString)),
-  };
-  const client = postgres(connectionString, options);
+  });
   cached = drizzle(client, { schema });
   return cached;
 };
