@@ -1817,6 +1817,7 @@
     "gateSubtitle": "Choose a plan and enter your card to keep using Tamara.",
     "gateSelect": "Choose",
     "gatePerMonth": "/ month",
+    "gatePerYear": "/ year",
     "gateBack": "Change plan",
     "gateLogout": "Sign out",
     "checkoutClosed": "Online payment opens soon. Write to us to activate your plan.",
