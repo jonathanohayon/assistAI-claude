@@ -224,7 +224,9 @@ async function main() {
     { role: "assistant", text: "Booked for Tuesday 10:00." },
   ];
   const captures: Array<[string, Capture]> = [];
+  const { forgetEnds } = await import("../../lib/calls/save-once");
   for (const [name, rec] of VARIANTS) {
+    forgetEnds(); // a clean slate: the site remembers no earlier call end
     await exec(sql`UPDATE agent_configs SET contact_confirmations = ${JSON.stringify(rec)}::jsonb WHERE user_id = ${S}`);
     await exec(sql`DELETE FROM events`);
     await exec(sql`DELETE FROM calls`);

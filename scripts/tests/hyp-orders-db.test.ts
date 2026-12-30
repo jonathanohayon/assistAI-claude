@@ -43,7 +43,8 @@
 //      (late, wrong amount, a second transaction) raises ONE admin alert with
 //      the order id and amounts only, and the billing page gets ?payment=review;
 //   9. how a payment's result is recorded: another try on passing codes, the
-//      billing page's two states, one alert, codes only in the logs.
+//      billing page's two states, one alert, codes only in the logs;
+//  10. the "paid" event and the confirmation e-mail: once per order.
 // Plain `npm test` skips it. Run it with:  bash scripts/hyp-orders-db.sh
 // ORDERS_RECORD=<file> writes the legacy capture instead (used once to
 // record the fixture from the tree before P4, see the PR).
@@ -382,6 +383,43 @@ async function main() {
   assert.equal(o2.plan_key, "premium");
   assert.equal(o2.expected_amount, 11970);
   console.log("  ✓ products body: server-computed lines + sum, client amount ignored, SIGN Amount/Coin/Info/PageLang, add-ons behind flags");
+
+  // ── 2b. The number of unpaid orders ─────────────────────────────────
+  {
+    const uid = id(0xdf);
+    await db.execute(sql`INSERT INTO users (id, email, password_hash, display_name, locale, subscription_status, subscription_plan, trial_ends_at, products, email_verified)
+      VALUES (${uid}, 'df@example.test', 'x', 'Exemple Test', 'fr', 'trialing', 'essential', now() + interval '1 day', '{"base":"reception","addons":[]}'::jsonb, true)`);
+    as(uid);
+    process.env.PLAN_CHECKOUT = "on";
+    const tooMany = (limit: "hour" | "day") => ({ status: 429, body: { error: "too_many_payment_attempts", limit } });
+    const plan = { plan: "global", period: "monthly", locale: "fr" };
+    // Both kinds count together, and twelve at the same moment open ten.
+    const together = await Promise.all(Array.from({ length: 12 }, (_, i) => post(i % 2 ? productBody : plan)));
+    assert.deepEqual([together.filter((r) => r.status === 200).length, together.filter((r) => r.status === 429).length], [10, 2]);
+    const asked = mock.hypRequests.length;
+    for (const b of [plan, productBody]) assert.deepEqual(await post(b), tooMany("hour"));
+    assert.equal(mock.hypRequests.length, asked, "the provider is not called");
+    assert.equal((await orders(uid)).length, 10);
+    assert.equal((await post({ ...productBody, preview: true })).status, 200, "a preview opens nothing");
+    // Paid orders are not counted.
+    await db.execute(sql`UPDATE payment_orders SET status = 'paid' WHERE id IN (SELECT id FROM payment_orders WHERE user_id = ${uid} LIMIT 1)`);
+    assert.equal((await post(plan)).status, 200);
+    assert.deepEqual(await post(plan), tooMany("hour"));
+    // An hour later: open again, up to 30 in a day.
+    for (const [want, limit] of [[10, "hour"], [10, "day"], [0, "day"]] as const) {
+      await db.execute(sql`UPDATE payment_orders SET created_at = created_at - interval '61 minutes' WHERE user_id = ${uid}`);
+      let opened = 0;
+      let last = await post(plan);
+      for (; last.status === 200; last = await post(plan)) opened++;
+      assert.deepEqual([opened, last], [want, tooMany(limit)]);
+      assert.deepEqual(await post(productBody), tooMany(limit));
+    }
+    await db.execute(sql`UPDATE payment_orders SET created_at = created_at - interval '1 day' WHERE user_id = ${uid}`);
+    assert.equal((await post(plan)).status, 200, "a day later");
+    delete process.env.PLAN_CHECKOUT;
+    as(R1);
+    console.log("  ✓ unpaid orders: 10 an hour and 30 a day per account, both kinds together, at the same moment too; paid ones and previews not counted");
+  }
 
   // ── 3. Callback ─────────────────────────────────────────────────────
   const before = await userRow(R1);
@@ -864,11 +902,53 @@ async function main() {
       const printed = errors.join("\n");
       assert.match(printed, /\[payment\] order [\w-]+ confirmed but not saved \(53100\)/);
       assert.match(printed, /\[logger\] failed: \w+ \(ECONNREFUSED\)/);
+      // Order ids are taken out first, exactly, as above.
+      const known = (await orders(uid)).map((o) => o.id);
+      const said = (text: string) => known.reduce((t, id) => t.replaceAll(id, ""), text);
       for (const personal of ["4242", "Exemple", uid, "Failed query", "mock-"]) {
-        assert.ok(!printed.includes(personal), `${kind}: the log carries ${personal}`);
-        for (const m of [stays, down, silent].flatMap((o) => alertsFor(o.id))) assert.ok(!`${m.subject} ${m.text} ${m.html}`.includes(personal), `${kind}: an alert carries ${personal}`);
+        assert.ok(!said(printed).includes(personal), `${kind}: the log carries ${personal}`);
+        for (const m of [stays, down, silent].flatMap((o) => alertsFor(o.id))) assert.ok(!said(`${m.subject} ${m.text} ${m.html}`).includes(personal), `${kind}: an alert carries ${personal}`);
       }
+
+      // ── 10. A payment is announced once ──────────────────────────────
+      const announced = async (oid: string) => (await events(oid)).filter((e) => e.event === "subscription_paid").length;
+      const customer = () => sent().filter((m) => !m.to.includes("alerts@example.test")).length;
+      const realTransaction = Object.getPrototypeOf(session).transaction as (...a: unknown[]) => Promise<unknown>;
+      // The next `times` transactions are committed, their answer isn't received.
+      const unheard = async <T>(times: number, run: () => Promise<T>): Promise<T> => {
+        let n = 0;
+        session.transaction = async (...a: unknown[]) => {
+          const v = await realTransaction.apply(session, a);
+          if (n++ < times) throw Object.assign(new Error("mock"), { code: "ECONNRESET" });
+          return v;
+        };
+        try {
+          return await run();
+        } finally {
+          delete session.transaction;
+        }
+      };
+      for (const [name, times, first] of [["plain", 0, "paid"], ["once", 1, "paid"], ["always", 9, "checking"]] as const) {
+        const o = await open();
+        const a = { CCode: "0", Id: `mock-${name}-${kind}`, Amount: o.amount };
+        const mails = customer();
+        assert.match(await unheard(times, () => back(o.id, a)), new RegExp(`^${first}`), `${kind} ${name}`);
+        assert.equal((await one(o.id)).status, "paid");
+        const until = (await rows<{ d: string }>(sql`SELECT paid_until::text AS d FROM users WHERE id = ${uid}`))[0]!.d;
+        assert.equal(await back(o.id, { ...a, Id: `mock-${name}-other-${kind}` }), "paid");
+        assert.equal(await announced(o.id), name === "always" ? 0 : 1, `${kind} ${name}: another transaction announces nothing`);
+        for (const again of await Promise.all([back(o.id, a), back(o.id, a)])) assert.equal(again, "paid");
+        assert.deepEqual([await announced(o.id), customer() - mails], [1, 1], `${kind} ${name}: one event, one e-mail`);
+        assert.equal((await rows<{ d: string }>(sql`SELECT paid_until::text AS d FROM users WHERE id = ${uid}`))[0]!.d, until, "extended once");
+      }
+      // Two orders paid at the same moment: both count.
+      const [x, y] = [await open(), await open()];
+      const months = async () => Number((await rows<{ n: number }>(sql`SELECT extract(epoch FROM paid_until) / 86400 AS n FROM users WHERE id = ${uid}`))[0]!.n);
+      const start = await months();
+      assert.deepEqual(await Promise.all([x, y].map((o, i) => back(o.id, { CCode: "0", Id: `mock-pair-${i}-${kind}`, Amount: o.amount }))), ["paid", "paid"]);
+      assert.ok((await months()) - start > 55, `${kind}: two periods`);
     }
+    console.log("  ✓ a payment is announced once (products + plan): one event and one e-mail, whatever the number of returns");
     console.log("  ✓ how a payment's result is recorded (products + plan): another try on passing codes, the two states, one alert, codes only");
     console.log("  ✓ order states (products + plan): an unconfirmed return changes nothing and the later payment counts, a paid order never changes, a late / wrong / second payment = one alert each, order id and amounts only");
   }

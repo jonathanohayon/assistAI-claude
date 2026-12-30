@@ -6,13 +6,12 @@ import type { Period } from "@/lib/billing-pricing";
 import { db } from "@/lib/db";
 import { databaseFault } from "@/lib/db/fault";
 import { paymentOrders, users } from "@/lib/db/schema";
-import { sendSubscriptionConfirmationEmail } from "@/lib/email";
+import { announcePayment } from "@/lib/payment-announce";
 import { auditCode } from "@/lib/events/audit-events";
 import { askProvider, extractCardFromVerify } from "@/lib/hyp";
 import { logEvent } from "@/lib/logger";
 import { accountBillingPathLocalized, SIGNED_OUT_PAYMENT, signedOutPaymentPath } from "@/lib/site-paths";
 import { resolveSite } from "@/lib/site-resolve";
-import { accountSite } from "@/lib/site-url";
 import { activateProductsOrder } from "@/lib/order-activation";
 import { alertRefusedPayment, alertSecondPayment, answerToKeep, closeWithoutAccount, lockAccountThenOrder, markOrderFailed } from "@/lib/payment-return";
 import { PAYMENT_BEING_CHECKED, PAYMENT_UNDER_REVIEW, reportPaymentNotSaved, reportPaymentNotConfirmed, retryPassingFault, transactionAlreadyUsed } from "@/lib/payment-save";
@@ -35,6 +34,7 @@ export async function GET(req: NextRequest) {
     const { code } = databaseFault(e);
     const url = new URL(req.url);
     const orderId = url.searchParams.get("Order") ?? "";
+    if (!isUuid(orderId)) throw new Error(`payment return failed (${code})`);
     const locale = localeOf(Object.fromEntries(url.searchParams.entries()));
     const billing = (q: string) => breakOut(accountBillingPathLocalized(resolveSite(req.headers).site, locale) + q);
     if (!seen.asked) {
@@ -70,7 +70,7 @@ function breakOut(target: string) {
   const html =
     '<!doctype html><html><head><meta charset="utf-8"></head><body><script>' +
     "var t=" +
-    JSON.stringify(target) +
+    JSON.stringify(target).replace(/</g, "\\u003c") +
     ";try{(window.top||window).location.replace(t);}catch(e){window.location.replace(t);}" +
     "</script></body></html>";
   return new NextResponse(html, {
@@ -198,10 +198,14 @@ async function handleReturn(req: NextRequest, seen: Seen): Promise<NextResponse>
     now,
   );
 
+  const txnId = verify.raw.Id ?? null;
+  const paidOrder = { ...order, period };
+
   if (check.reason === "already_paid") {
     // Idempotent : la commande est déjà payée, rien à refaire. Une AUTRE
     // transaction sur la même commande = un second paiement : alerte.
     await alertSecondPayment(order, verify.raw);
+    await announcePayment(paidOrder, txnId, locale);
     return billing("?paid=1");
   }
 
@@ -229,8 +233,6 @@ async function handleReturn(req: NextRequest, seen: Seen): Promise<NextResponse>
     const outcome = await activateProductsOrder({ order, period, verifyRaw: verify.raw, now, locale });
     return outcome === null ? signedOut(SIGNED_OUT_PAYMENT.accountGone) : billing(outcome);
   }
-
-  const txnId = verify.raw.Id ?? null;
 
   try {
     const result = await retryPassingFault(() => db.transaction(async (tx) => {
@@ -283,6 +285,7 @@ async function handleReturn(req: NextRequest, seen: Seen): Promise<NextResponse>
     }
     if (result === "already") {
       await alertSecondPayment(order, verify.raw);
+      await announcePayment(paidOrder, txnId, locale);
       return billing("?paid=1");
     }
   } catch (err) {
@@ -302,62 +305,6 @@ async function handleReturn(req: NextRequest, seen: Seen): Promise<NextResponse>
     throw err;
   }
 
-  await logEvent({
-    source: "auth",
-    event: "subscription_paid",
-    message: "subscription_paid",
-    userId: order.userId,
-    // Audit row (lib/events/audit-events.ts): proof only, it survives the account.
-    metadata: {
-      orderId: order.id,
-      plan: order.planKey,
-      period: order.period,
-      amount: order.expectedAmount,
-      currency: order.currency,
-      txnId: auditCode(txnId),
-    },
-  });
-
-  // Email de confirmation au client — best-effort : ne JAMAIS bloquer le
-  // retour (l'abonnement est déjà activé). Locale = langue de la page de paiement.
-  try {
-    const [u] = await db
-      .select({ email: users.email, site: users.site })
-      .from(users)
-      .where(eq(users.id, order.userId))
-      .limit(1);
-    if (u?.email) {
-      // No personName: users.displayName is the business name, never a
-      // greeting (lib/email-greeting.ts).
-      const mail = await sendSubscriptionConfirmationEmail(u.email, {
-        planKey: order.planKey,
-        period,
-        amount: order.expectedAmount,
-        currency: order.currency,
-        locale,
-        site: accountSite(u.site),
-      });
-      if (!mail.ok) {
-        await logEvent({
-          source: "auth",
-          event: "subscription_email_failed",
-          message: `Échec envoi email de confirmation : ${mail.error?.slice(0, 200) ?? "?"}`,
-          level: "warn",
-          userId: order.userId,
-          metadata: { error: mail.error },
-        });
-      }
-    }
-  } catch (e) {
-    await logEvent({
-      source: "auth",
-      event: "subscription_email_failed",
-      message: `Exception envoi email de confirmation (order ${orderId})`,
-      level: "warn",
-      userId: order.userId,
-      metadata: { error: e instanceof Error ? e.message : String(e) },
-    });
-  }
-
+  await announcePayment(paidOrder, txnId, locale);
   return billing("?paid=1");
 }

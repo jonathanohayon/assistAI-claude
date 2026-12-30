@@ -27,12 +27,11 @@ import { nextPaidUntil } from "@/lib/billing-activation";
 import type { Period } from "@/lib/billing-pricing";
 import { db } from "@/lib/db";
 import { paymentOrders, users } from "@/lib/db/schema";
-import { sendOrderConfirmationEmail } from "@/lib/email";
 import { auditCode } from "@/lib/events/audit-events";
 import { extractCardFromVerify } from "@/lib/hyp";
 import { logEvent } from "@/lib/logger";
-import { accountSite } from "@/lib/site-url";
 import { billedOverageKeys, overageKey, parseOrderLines, selectionOf, type OrderLine } from "@/lib/order-lines";
+import { announcePayment } from "@/lib/payment-announce";
 import { PAYMENT_UNDER_REVIEW, retryPassingFault, transactionAlreadyUsed } from "@/lib/payment-save";
 import { alertRefusedPayment, alertSecondPayment, answerToKeep, closeWithoutAccount, lockAccountThenOrder, markOrderFailed } from "@/lib/payment-return";
 
@@ -167,6 +166,7 @@ export async function activateProductsOrder(opts: {
   }
   if (result.kind === "already") {
     await alertSecondPayment(order, raw);
+    await announcePayment({ ...order, period }, txnId, opts.locale);
     return "?paid=1";
   }
   if (result.kind === "overage_already_billed") {
@@ -189,54 +189,6 @@ export async function activateProductsOrder(opts: {
     return PAYMENT_UNDER_REVIEW;
   }
 
-  await logEvent({
-    source: "auth",
-    event: "subscription_paid",
-    message: "subscription_paid",
-    userId: order.userId,
-    // Audit row (lib/events/audit-events.ts): proof only, it survives the account.
-    metadata: {
-      orderId: order.id,
-      plan: order.planKey,
-      period: order.period,
-      amount: order.expectedAmount,
-      currency: order.currency,
-      txnId: auditCode(txnId),
-      lines: lines.map((l) => l.kind),
-    },
-  });
-
-  try {
-    const [u] = await db.select({ email: users.email, site: users.site }).from(users).where(eq(users.id, order.userId)).limit(1);
-    if (u?.email) {
-      const mail = await sendOrderConfirmationEmail(u.email, {
-        site: accountSite(u.site),
-        lines,
-        period,
-        amount: order.expectedAmount,
-        currency: order.currency,
-        locale: opts.locale,
-      });
-      if (!mail.ok) {
-        await logEvent({
-          source: "auth",
-          event: "subscription_email_failed",
-          message: `Échec envoi email de confirmation : ${mail.error?.slice(0, 200) ?? "?"}`,
-          level: "warn",
-          userId: order.userId,
-          metadata: { error: mail.error },
-        });
-      }
-    }
-  } catch (e) {
-    await logEvent({
-      source: "auth",
-      event: "subscription_email_failed",
-      message: `Exception envoi email de confirmation (order ${order.id})`,
-      level: "warn",
-      userId: order.userId,
-      metadata: { error: e instanceof Error ? e.message : String(e) },
-    });
-  }
+  await announcePayment({ ...order, period }, txnId, opts.locale);
   return "?paid=1";
 }
