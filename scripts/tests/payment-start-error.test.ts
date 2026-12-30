@@ -51,8 +51,8 @@ for (const l of ["fr", "en", "he"] as const) {
   assert.deepEqual([E.too_many, E.too_many_today], [M.paymentTooManyNoContact, M.paymentTooManyTodayNoContact], `${l}: the same words on vox, where the link after them says « write to us »`);
 }
 
-// 3. Both reception pages show that line, from the answer's own status (both ask in payment-start.ts).
-for (const [p, asks] of [["client.tsx", "payment-start.ts"], ["trial-expired-gate.tsx", "payment-start.ts"]]) {
+// 3. Both reception pages show that line, from the answer's own status (the billing page asks in payment-start.ts).
+for (const [p, asks] of [["client.tsx", "payment-start.ts"], ["trial-expired-gate.tsx", "trial-expired-gate.tsx"]]) {
   const src = read(`app/[locale]/dashboard/billing/${p}`);
   assert.match(read(`app/[locale]/dashboard/billing/${asks}`), /paymentStartError\(res\.status, data\)/, asks);
   assert.match(src, /<PaymentStartErrorLine error=\{error\} supportUrl=\{supportUrl\}/, p);

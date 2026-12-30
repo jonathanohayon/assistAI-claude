@@ -5,7 +5,6 @@
 import { paymentStartError, type PaymentStartError } from "@/lib/payment-start-error";
 
 export type PaymentStart = { url: string | null; loading: boolean; error: PaymentStartError | null };
-export type PaymentOrder = { plan: string; period: "monthly" | "annual"; locale: string };
 export const NO_PAYMENT: PaymentStart = { url: null, loading: false, error: null };
 
 export function createPaymentStart({ fetchImpl, onChange }: { fetchImpl: typeof fetch; onChange: (s: PaymentStart) => void }) {
@@ -15,31 +14,28 @@ export function createPaymentStart({ fetchImpl, onChange }: { fetchImpl: typeof 
     loading = s.loading;
     onChange(s);
   };
-  async function ask(order: PaymentOrder) {
-    const mine = ++turn;
-    set({ ...NO_PAYMENT, loading: true });
-    let next: PaymentStart = { ...NO_PAYMENT, error: "failed" };
-    try {
-      const res = await fetchImpl("/api/dashboard/hyp/create-payment", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(order),
-      });
-      const data = (await res.json()) as { url?: string };
-      next = data.url ? { ...NO_PAYMENT, url: data.url } : { ...NO_PAYMENT, error: paymentStartError(res.status, data) };
-    } catch {
-      // The usual sentence.
-    }
-    if (mine === turn) set(next);
-  }
   return {
     reset() {
       turn++;
       set(NO_PAYMENT);
     },
-    /** Whether this click was taken: false when a request is already on its way. `done` settles with the answer. */
-    pay(order: PaymentOrder): { taken: boolean; done: Promise<void> } {
-      return loading ? { taken: false, done: Promise.resolve() } : { taken: true, done: ask(order) };
+    async pay(order: { plan: string; period: "monthly" | "annual"; locale: string }) {
+      if (loading) return;
+      const mine = ++turn;
+      set({ ...NO_PAYMENT, loading: true });
+      let next: PaymentStart = { ...NO_PAYMENT, error: "failed" };
+      try {
+        const res = await fetchImpl("/api/dashboard/hyp/create-payment", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(order),
+        });
+        const data = (await res.json()) as { url?: string };
+        next = data.url ? { ...NO_PAYMENT, url: data.url } : { ...NO_PAYMENT, error: paymentStartError(res.status, data) };
+      } catch {
+        // The usual sentence.
+      }
+      if (mine === turn) set(next);
     },
   };
 }
