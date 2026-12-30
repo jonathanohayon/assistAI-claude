@@ -9,9 +9,10 @@ import { runOwnerRecap, type OwnerRecapRunInput } from "@/lib/owner-recap/run";
 
 import { fireCallEndDelivered } from "@/lib/agent/call-end-alert";
 import { requireInternalSecret } from "@/lib/api/auth-guards";
-import { callInsertValues, parseCallEndBody, testCallInsertValues } from "@/lib/call-end-body";
+import { callInsertValues, parseCallEndBody, testCallInsertValues, type CallEndInput } from "@/lib/call-end-body";
 import { fireAgentCallEnd } from "@/lib/connectors/agent-alert-deps";
 import { attributionFromToken } from "@/lib/connectors/call-attribution";
+import { endKey, endOnce, recapMailed, saveCall, type EndAnswer } from "@/lib/calls/save-once";
 import { db } from "@/lib/db";
 import { calls } from "@/lib/db/schema";
 import { getTenantGoogleClients } from "@/lib/google";
@@ -86,11 +87,20 @@ export async function POST(req: NextRequest) {
     return auth.response;
   }
 
-  const parsed = parseCallEndBody(await req.json().catch(() => ({})));
-  const { fromNumber, toNumber, userId, channel, transcript, durationSeconds, callId: bodyCallId } = parsed;
+  const sent: unknown = await req.json().catch(() => ({}));
+  const parsed = parseCallEndBody(sent);
   // Call id (LiveKit room name): body field or the x-call-id header the worker
   // sends with every request. Ties this call to its own tool events.
-  const callId = bodyCallId ?? callIdFromRequest(req);
+  const callId = parsed.callId ?? callIdFromRequest(req);
+  // The same body again (no answer reached the worker): one call, one row.
+  const { status, body } = await endOnce(endKey(callId, sent), () => endCall(parsed, callId));
+  return NextResponse.json(body, { status });
+}
+
+const answer = (body: Record<string, unknown>, status = 200): EndAnswer => ({ status, body });
+
+async function endCall(parsed: CallEndInput, callId: string | null): Promise<EndAnswer> {
+  const { fromNumber, toNumber, userId, channel, transcript, durationSeconds } = parsed;
 
   // userId prioritaire (chemin web LiveTest Phase 2) → exact match par PK.
   // Sinon, toNumber (chemin SIP Twilio) → phone_numbers → tenant.
@@ -107,7 +117,7 @@ export async function POST(req: NextRequest) {
       level: "error",
       metadata: { userId, toNumber },
     });
-    return NextResponse.json({ error: "no tenant" }, { status: 500 });
+    return answer({ error: "no tenant" }, 500);
   }
   // A TEST session (body `isTest: true`, lib/calls/is-test.ts): only the
   // marked row (its minutes and cost count), then return. Skipped for a test:
@@ -118,10 +128,7 @@ export async function POST(req: NextRequest) {
   // Absent / false = the real call path below, unchanged.
   if (parsed.isTest) {
     const testAttribution = await attributionFromToken(parsed.connectorRoute, tenant.user.id);
-    const [testRow] = await db
-      .insert(calls)
-      .values({ ...testCallInsertValues(parsed, tenant.user.id, callId), ...testAttribution })
-      .returning({ id: calls.id });
+    const { row: testRow } = await saveCall({ ...testCallInsertValues(parsed, tenant.user.id, callId), ...testAttribution });
     // The record is stored: an announced « call-end not delivered » incident
     // recovers (lib/agent/call-end-alert.ts). Fired and forgotten: never
     // delays nor changes this answer.
@@ -133,7 +140,7 @@ export async function POST(req: NextRequest) {
       userId: tenant.user.id,
       metadata: { callId: testRow.id, durationSeconds },
     });
-    return NextResponse.json({ ok: true, callId: testRow.id, test: true });
+    return answer({ ok: true, callId: testRow.id, test: true });
   }
 
   // Forwarding setup check, fallback path (call start may have caught it
@@ -147,10 +154,9 @@ export async function POST(req: NextRequest) {
   // token session-config served (never re-evaluated here). Absent / invalid
   // / any error = {} (today's row). Never throws.
   const attribution = await attributionFromToken(parsed.connectorRoute, user.id);
-  const [callRow] = await db
-    .insert(calls)
-    .values({ ...callInsertValues(parsed, user.id, callId), ...attribution })
-    .returning();
+  const { row: callRow, again } = await saveCall({ ...callInsertValues(parsed, user.id, callId), ...attribution });
+  // Its recap went out already: only the answer was lost.
+  if (again && (callRow.whatsappOwnerSid || (await recapMailed(user.id, callRow.id)))) return answer({ ok: true, callId: callRow.id });
   // The record is stored: the recovery of an announced « call-end not
   // delivered » incident (lib/agent/call-end-alert.ts), fired and forgotten.
   void fireCallEndDelivered(user.id);
@@ -158,13 +164,13 @@ export async function POST(req: NextRequest) {
   // « it works again » e-mails (lib/connectors/agent-alert.ts). Real calls
   // only (a test returned above). Fired and forgotten: never delays nor
   // changes this answer.
-  if (attribution.connectorId) {
+  if (attribution.connectorId && !again) {
     void fireAgentCallEnd({ userId: user.id, connectorId: attribution.connectorId, callId, at: callRow.createdAt, call: parsed });
   }
 
   // The worker's turn-metrics summary differed from the one recomputed from
   // its turns: the recomputed one is stored; numbers only in the log.
-  if (parsed.turnMetricsMismatch) {
+  if (parsed.turnMetricsMismatch && !again) {
     await logEvent({
       source: "agent",
       event: "turn_metrics_mismatch",
@@ -175,12 +181,14 @@ export async function POST(req: NextRequest) {
     });
   }
 
-  await logEvent({
-    source: "agent",
-    event: "call_received",
-    userId: user.id,
-    ...callReceivedEvent({ fromNumber, toNumber, callId: callRow.id, transcriptEntries: transcript.length }),
-  });
+  if (!again) {
+    await logEvent({
+      source: "agent",
+      event: "call_received",
+      userId: user.id,
+      ...callReceivedEvent({ fromNumber, toNumber, callId: callRow.id, transcriptEntries: transcript.length }),
+    });
+  }
 
   let clientSid: string | null = null;
   let ownerSid: string | null = null;
@@ -291,7 +299,7 @@ export async function POST(req: NextRequest) {
         .set({ whatsappClientSid: clientSid, whatsappError: waError, ...(ownerSid ? { whatsappOwnerSid: ownerSid } : {}) })
         .where(eq(calls.id, callRow.id));
     }
-    return NextResponse.json({
+    return answer({
       ok: true,
       callId: callRow.id,
       skipped: "empty transcript",
@@ -355,7 +363,7 @@ export async function POST(req: NextRequest) {
       userId: user.id,
       ...summaryFailedEvent(callRow.id, e),
     });
-    return NextResponse.json({ ok: false, error: summaryError }, { status: 500 });
+    return answer({ ok: false, error: summaryError }, 500);
   }
 
   // Call type: deterministic tool events first, keywords as fallback.
@@ -462,7 +470,7 @@ export async function POST(req: NextRequest) {
     });
   }
 
-  return NextResponse.json({
+  return answer({
     ok: true,
     callId: callRow.id,
     tenant: { id: user.id, email: user.email, displayName: user.displayName },
