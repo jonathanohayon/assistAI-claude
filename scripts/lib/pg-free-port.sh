@@ -28,10 +28,13 @@
 #   1. skip it if it is on the skip list (ports other tools hold on purpose
 #      and may only start listening AFTER our probe) or already has a
 #      listener (lsof);
-#   2. take the lock: `mkdir <root>/aitamara-pg-port-<p>.lock` (atomic) and
-#      write our PID into it. If the dir exists and its PID is dead, the lock
-#      is stale: reclaim it (under a second mkdir mutex, so two reclaimers
-#      never remove each other's fresh lock) and retry the same port;
+#   2. take the lock: `mkdir <root>/aitamara-pg-port-<p>.lock`, then create
+#      the PID file in it. The file decides, not mkdir: some mkdir programs
+#      tell two callers of the same instant that both made the dir, while the
+#      shell creates a file for one only (noclobber). If the dir exists and
+#      its PID is dead, the lock is stale: reclaim it (under a second lock, a
+#      file, so two reclaimers never remove each other's fresh lock) and retry
+#      the same port;
 #   3. re-check the listener after the lock; if busy, release and move on.
 #
 # The lock root is /tmp (not $TMPDIR): $TMPDIR may differ between sessions or
@@ -87,19 +90,22 @@ _pg_free_port_stale() {
   fi
 }
 
+# Creates a file that must not exist, with one line in it: one caller only succeeds.
+_pg_free_port_create() { (set -C && echo "$2" >"$1") 2>/dev/null; }
+
 # Removes a stale lock under a mutex; returns 0 if it removed it.
 _pg_free_port_reclaim() {
   local lock="$1" mutex="$1.reclaim" removed=1
-  if ! mkdir "$mutex" 2>/dev/null; then
+  if ! _pg_free_port_create "$mutex" "$$"; then
     # A reclaimer that died mid-way leaves its mutex: drop it once old.
-    [ -n "$(find "$mutex" -maxdepth 0 -mmin +1 2>/dev/null)" ] && rmdir "$mutex" 2>/dev/null
+    [ -n "$(find "$mutex" -maxdepth 0 -mmin +1 2>/dev/null)" ] && rm -rf "$mutex"
     return 1
   fi
   # Re-check under the mutex: another session may have reclaimed and re-taken it.
   if [ -d "$lock" ] && _pg_free_port_stale "$lock"; then
     rm -rf "$lock" && removed=0
   fi
-  rmdir "$mutex" 2>/dev/null
+  rm -f "$mutex"
   return "$removed"
 }
 
@@ -118,7 +124,7 @@ pick_free_port() {
       _pg_free_port_stale "$lock" && _pg_free_port_reclaim "$lock" || continue
       mkdir "$lock" 2>/dev/null || continue
     fi
-    echo "$owner" >"$lock/pid"
+    _pg_free_port_create "$lock/pid" "$owner" || continue
     if _pg_free_port_listening "$p"; then
       rm -rf "$lock"
       continue

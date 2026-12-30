@@ -132,7 +132,7 @@ function deadPid(): number {
 // legitimately take a port an earlier picker had already released, and the
 // "distinct" check would test timing, not locking. A picker that never picks
 // gives up waiting after 60 s, so a failure cannot hang the test.
-async function pickTogether(e: Env, groups: number, perGroup: number) {
+async function pickTogether(e: Env, groups: number, perGroup: number, bin?: string) {
   const go = path.join(lockRoot, `go-${Date.now()}-${Math.random().toString(36).slice(2)}`);
   const pick = script(`for _ in $(seq 1 1200); do [ -e "${go}" ] && break; sleep 0.05; done`);
   const launcher = `for _ in $(seq 1 ${perGroup}); do ( bash -c "$PICK"; echo "EXIT=$?" ) & done; wait`;
@@ -143,7 +143,7 @@ async function pickTogether(e: Env, groups: number, perGroup: number) {
       { length: groups },
       () =>
         new Promise<string>((resolve) => {
-          const c = spawn("bash", ["-c", launcher], { env: { ...envFor(e), PICK: pick } });
+          const c = spawn("bash", ["-c", launcher], { env: { ...envFor(e), ...(bin && { PATH: `${bin}:${process.env.PATH}` }), PICK: pick } });
           let out = "";
           c.stdout.on("data", (d) => {
             const before = (out.match(/^PORT=\d+$/gm) ?? []).length;
@@ -203,6 +203,33 @@ async function main() {
       assertDistinctHeld(r, base, 8, `reclaim race, round ${round}`);
     }
     console.log("ok: 8 pickers racing to reclaim 8 dead-PID locks, 5 rounds: always 8 different ports");
+
+    // The same two with a mkdir that looks, waits, and tells several callers of
+    // the same instant that they made the dir: the lock does not rest on it.
+    {
+      const bin = path.join(lockRoot, "slow-mkdir");
+      mkdirSync(bin);
+      writeFileSync(
+        path.join(bin, "mkdir"),
+        `#!/usr/bin/env bash\n[ "$1" = -p ] && exec /bin/mkdir "$@"\n[ -e "$1" ] && exit 1\nsleep 0.1\n/bin/mkdir "$1" 2>/dev/null || [ -d "$1" ]\n`,
+        { mode: 0o755 },
+      );
+      const both = path.join(lockRoot, "both");
+      const told = spawnSync("bash", ["-c", `for _ in 1 2 3 4; do ( mkdir "${both}" && echo made ) & done; wait`], { env: { ...process.env, PATH: `${bin}:${process.env.PATH}` }, encoding: "utf8" });
+      assert.ok(told.stdout.split("made").length > 2, "this mkdir tells several callers yes");
+      for (let round = 1; round <= 5; round++)
+        for (const dead of [false, true]) {
+          const base = await freeRange(8);
+          if (dead)
+            for (let p = base; p < base + 8; p++) {
+              mkdirSync(lockDir(p));
+              writeFileSync(path.join(lockDir(p), "pid"), `${deadPid()}\n`);
+            }
+          const r = await pickTogether({ min: base, max: base + 7 }, 2, 4, bin);
+          assertDistinctHeld(r, base, 8, `a mkdir that says yes twice, ${dead ? "dead-PID" : "no"} locks, round ${round}`);
+        }
+      console.log("ok: a mkdir that says yes to several callers: still 8 different ports, with and without dead-PID locks, 5 rounds");
+    }
 
     // A stale lock (dead PID) is reclaimed; a live one is not.
     {
