@@ -93,13 +93,13 @@ export async function POST(req: NextRequest) {
   // sends with every request. Ties this call to its own tool events.
   const callId = parsed.callId ?? callIdFromRequest(req);
   // The same body again (no answer reached the worker): one call, one row.
-  const { status, body } = await endOnce(endKey(callId, sent), () => endCall(parsed, callId));
+  const { status, body } = await endOnce(endKey(callId, sent), (saved) => endCall(parsed, callId, saved));
   return NextResponse.json(body, { status });
 }
 
 const answer = (body: Record<string, unknown>, status = 200): EndAnswer => ({ status, body });
 
-async function endCall(parsed: CallEndInput, callId: string | null): Promise<EndAnswer> {
+async function endCall(parsed: CallEndInput, callId: string | null, saved: () => void): Promise<EndAnswer> {
   const { fromNumber, toNumber, userId, channel, transcript, durationSeconds } = parsed;
 
   // userId prioritaire (chemin web LiveTest Phase 2) → exact match par PK.
@@ -129,6 +129,7 @@ async function endCall(parsed: CallEndInput, callId: string | null): Promise<End
   if (parsed.isTest) {
     const testAttribution = await attributionFromToken(parsed.connectorRoute, tenant.user.id);
     const { row: testRow } = await saveCall({ ...testCallInsertValues(parsed, tenant.user.id, callId), ...testAttribution });
+    saved();
     // The record is stored: an announced « call-end not delivered » incident
     // recovers (lib/agent/call-end-alert.ts). Fired and forgotten: never
     // delays nor changes this answer.
@@ -155,8 +156,9 @@ async function endCall(parsed: CallEndInput, callId: string | null): Promise<End
   // / any error = {} (today's row). Never throws.
   const attribution = await attributionFromToken(parsed.connectorRoute, user.id);
   const { row: callRow, again } = await saveCall({ ...callInsertValues(parsed, user.id, callId), ...attribution });
-  // Its recap went out already: only the answer was lost.
-  if (again && (callRow.whatsappOwnerSid || (await recapMailed(user.id, callRow.id)))) return answer({ ok: true, callId: callRow.id });
+  saved();
+  // Nothing is left to do (summed up, or nothing to sum up, and its recap went out): only the answer was lost.
+  if (again && (callRow.summary || transcript.length === 0) && (callRow.whatsappOwnerSid || (await recapMailed(user.id, callRow.id)))) return answer({ ok: true, callId: callRow.id });
   // The record is stored: the recovery of an announced « call-end not
   // delivered » incident (lib/agent/call-end-alert.ts), fired and forgotten.
   void fireCallEndDelivered(user.id);
@@ -190,8 +192,9 @@ async function endCall(parsed: CallEndInput, callId: string | null): Promise<End
     });
   }
 
-  let clientSid: string | null = null;
-  let ownerSid: string | null = null;
+  // What an earlier try of this call already sent stays.
+  let clientSid: string | null = callRow.whatsappClientSid;
+  let ownerSid: string | null = callRow.whatsappOwnerSid;
   let waError: string | null = null;
 
   // Matrice features (admin/Réglages partagés) → décide si on envoie le
@@ -290,7 +293,7 @@ async function endCall(parsed: CallEndInput, callId: string | null): Promise<End
     });
     if (parsed.unconfirmedWrites.length > 0) {
       const r = await ownerRecap(null);
-      ownerSid = r.ownerSid;
+      ownerSid = r.ownerSid ?? ownerSid;
       waError = withOwnerError(r.ownerError);
     }
     if (clientSid || waError || ownerSid) {
@@ -337,7 +340,7 @@ async function endCall(parsed: CallEndInput, callId: string | null): Promise<End
     const summaryError = summaryFailedWhatsappError(e, null);
     if (parsed.unconfirmedWrites.length > 0) {
       const r = await ownerRecap(null);
-      ownerSid = r.ownerSid;
+      ownerSid = r.ownerSid ?? ownerSid;
       waError = withOwnerError(r.ownerError);
     }
     await db
@@ -387,7 +390,7 @@ async function endCall(parsed: CallEndInput, callId: string | null): Promise<End
   // fire-and-forget. A recap with an unconfirmed-write line skips neither.
   {
     const r = await ownerRecap({ forOwner: summary.forOwner, ownerMessage: summary.ownerMessage });
-    ownerSid = r.ownerSid;
+    ownerSid = r.ownerSid ?? ownerSid;
     waError = withOwnerError(r.ownerError);
   }
 
