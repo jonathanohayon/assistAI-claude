@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from "react";
 
 import type { DashboardGateKind } from "@/lib/dashboard-gate";
 import { currencyForLocale } from "@/lib/hyp";
-import { currencySymbol, exactAmount, resolvePrice, withPrice, type PlanPricingMap } from "@/lib/plan-pricing";
+import { currencySymbol, exactAmount, resolvePrice, type PlanPricingMap } from "@/lib/plan-pricing";
 import { paymentHold, showsRecentOrder } from "@/lib/payment-return-state";
 import { type Plan, type PlanKey } from "@/lib/plans";
 
@@ -127,7 +127,7 @@ function DeferredGateBody({ supportUrl }: { supportUrl: string | null }) {
 export function TrialExpiredGate({
   plans,
   paused = false,
-  pricing: loadedPricing,
+  pricing,
   planCheckoutOpen,
   logoutAction,
   supportUrl,
@@ -168,9 +168,7 @@ export function TrialExpiredGate({
   // The same code as the billing page's window (./payment-start.ts): one request at a time.
   const [chosen, setChosen] = useState<PlanKey | null>(null);
   const [{ url: payUrl, loading, error }, setPayStart] = useState<PaymentStart>(NO_PAYMENT);
-  // The prices as loaded, then with any newer amount the route answers.
-  const [pricing, setPricing] = useState(loadedPricing);
-  const [payFlow] = useState(() => createPaymentStart({ fetchImpl: (...a) => fetch(...a), onChange: setPayStart, onAmount: (o, amount) => setPricing((p) => withPrice(p, o.plan, o.period, o.expected.currency, amount)) }));
+  const [payFlow] = useState(() => createPaymentStart({ fetchImpl: (...a) => fetch(...a), onChange: setPayStart }));
   const loadingPlan = loading ? chosen : null;
 
   // The focus goes on to the form that takes the buttons' place, and back to the chosen plan's button after it.
@@ -200,7 +198,7 @@ export function TrialExpiredGate({
 
   const startPayment = (plan: PlanKey) => {
     if (!planCheckoutOpen || loadingPlan) return;
-    if (payFlow.pay({ plan, period, locale, expected: { amount: resolvePrice(pricing, plan, period, currency), currency } }).taken) setChosen(plan);
+    if (payFlow.pay({ plan, period, locale }).taken) setChosen(plan);
   };
 
   // The gate covers the billing page the payment returns to: it says the same thing there, and offers no payment
