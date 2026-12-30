@@ -16,6 +16,7 @@ import { alertAdmins } from "@/lib/alerts";
 import { logEvent } from "@/lib/logger";
 import { accountSite } from "@/lib/site-url";
 import { PAYMENT_BASE_ALERT, PAYMENT_BASE_UNAVAILABLE, hypReturnUrls, paymentReturnBase } from "@/lib/payment-base";
+import { openOrder } from "@/lib/order-attempts";
 import { createProductsOrder, type ProductsOrderBody } from "@/lib/order-create";
 import { planCheckoutAllowed, planCheckoutMode } from "@/lib/plan-checkout-switch";
 import { productOrdersAllowed, productOrdersMode } from "@/lib/product-orders-switch";
@@ -147,7 +148,7 @@ export async function POST(req: NextRequest) {
     const now = new Date();
     const expiresAt = new Date(now.getTime() + 30 * 60 * 1000);
 
-    const [order] = await db
+    const opened = await openOrder(guard.userId, now, (tx) => tx
       .insert(paymentOrders)
       .values({
         userId: guard.userId,
@@ -159,7 +160,9 @@ export async function POST(req: NextRequest) {
         status: "pending",
         expiresAt,
       })
-      .returning({ id: paymentOrders.id });
+      .returning({ id: paymentOrders.id }));
+    if ("refused" in opened) return NextResponse.json(opened.refused, { status: 429 });
+    const { order } = opened;
 
     // Audit row (lib/events/audit-events.ts): what was to be charged, proof
     // only (no locale, no price grid: it survives the account).

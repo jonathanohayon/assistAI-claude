@@ -384,6 +384,43 @@ async function main() {
   assert.equal(o2.expected_amount, 11970);
   console.log("  ✓ products body: server-computed lines + sum, client amount ignored, SIGN Amount/Coin/Info/PageLang, add-ons behind flags");
 
+  // ── 2b. The number of unpaid orders ─────────────────────────────────
+  {
+    const uid = id(0xdf);
+    await db.execute(sql`INSERT INTO users (id, email, password_hash, display_name, locale, subscription_status, subscription_plan, trial_ends_at, products, email_verified)
+      VALUES (${uid}, 'df@example.test', 'x', 'Exemple Test', 'fr', 'trialing', 'essential', now() + interval '1 day', '{"base":"reception","addons":[]}'::jsonb, true)`);
+    as(uid);
+    process.env.PLAN_CHECKOUT = "on";
+    const tooMany = (limit: "hour" | "day") => ({ status: 429, body: { error: "too_many_payment_attempts", limit } });
+    const plan = { plan: "global", period: "monthly", locale: "fr" };
+    // Both kinds count together, and twelve at the same moment open ten.
+    const together = await Promise.all(Array.from({ length: 12 }, (_, i) => post(i % 2 ? productBody : plan)));
+    assert.deepEqual([together.filter((r) => r.status === 200).length, together.filter((r) => r.status === 429).length], [10, 2]);
+    const asked = mock.hypRequests.length;
+    for (const b of [plan, productBody]) assert.deepEqual(await post(b), tooMany("hour"));
+    assert.equal(mock.hypRequests.length, asked, "the provider is not called");
+    assert.equal((await orders(uid)).length, 10);
+    assert.equal((await post({ ...productBody, preview: true })).status, 200, "a preview opens nothing");
+    // Paid orders are not counted.
+    await db.execute(sql`UPDATE payment_orders SET status = 'paid' WHERE id IN (SELECT id FROM payment_orders WHERE user_id = ${uid} LIMIT 1)`);
+    assert.equal((await post(plan)).status, 200);
+    assert.deepEqual(await post(plan), tooMany("hour"));
+    // An hour later: open again, up to 30 in a day.
+    for (const [want, limit] of [[10, "hour"], [10, "day"], [0, "day"]] as const) {
+      await db.execute(sql`UPDATE payment_orders SET created_at = created_at - interval '61 minutes' WHERE user_id = ${uid}`);
+      let opened = 0;
+      let last = await post(plan);
+      for (; last.status === 200; last = await post(plan)) opened++;
+      assert.deepEqual([opened, last], [want, tooMany(limit)]);
+      assert.deepEqual(await post(productBody), tooMany(limit));
+    }
+    await db.execute(sql`UPDATE payment_orders SET created_at = created_at - interval '1 day' WHERE user_id = ${uid}`);
+    assert.equal((await post(plan)).status, 200, "a day later");
+    delete process.env.PLAN_CHECKOUT;
+    as(R1);
+    console.log("  ✓ unpaid orders: 10 an hour and 30 a day per account, both kinds together, at the same moment too; paid ones and previews not counted");
+  }
+
   // ── 3. Callback ─────────────────────────────────────────────────────
   const before = await userRow(R1);
   const bad = await pay(o2.id, "89.00", "1", "he");
