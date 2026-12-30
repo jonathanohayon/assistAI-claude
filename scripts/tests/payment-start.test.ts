@@ -34,9 +34,9 @@ async function main() {
   assert.deepEqual([a.sent, a.state()], [[], NO_PAYMENT]);
 
   // 2. One click, one order; a second click while it is on its way sends nothing.
-  const first = a.flow.pay(ORDER);
+  const first = a.flow.pay(ORDER).done;
   assert.deepEqual(a.state(), { url: null, loading: true, error: null });
-  await a.flow.pay(ORDER);
+  await a.flow.pay(ORDER).done;
   assert.deepEqual(a.sent, [["/api/dashboard/hyp/create-payment", "POST", ORDER]]);
   a.answers[0](json(200, { url: "https://pay.example.test/1" }));
   await first;
@@ -47,9 +47,9 @@ async function main() {
   assert.deepEqual([a.state(), a.sent.length], [NO_PAYMENT, 1]);
 
   // 4. The period changes while the answer is on its way: that answer never shows (it is for the other price).
-  const late = a.flow.pay(ORDER);
+  const late = a.flow.pay(ORDER).done;
   a.flow.reset();
-  const next = a.flow.pay({ ...ORDER, period: "annual" });
+  const next = a.flow.pay({ ...ORDER, period: "annual" }).done;
   a.answers[1](json(200, { url: "https://pay.example.test/monthly" }));
   await late;
   assert.deepEqual(a.state(), { url: null, loading: true, error: null }, "still waiting for the annual one");
@@ -67,7 +67,7 @@ async function main() {
     [new Response("<html>", { status: 502 }), "failed"],
     [new TypeError("mock: fetch failed"), "failed"],
   ] as const) {
-    const p = b.flow.pay(ORDER);
+    const p = b.flow.pay(ORDER).done;
     assert.equal(b.state().error, null, "the old sentence leaves on the click");
     b.answers.at(-1)!(answer);
     await p;
@@ -98,6 +98,27 @@ async function main() {
   assert.match(src, /onPay=\{\(\) => void payFlow\.pay\(\{ plan: payPlan, period: payPeriod, locale \}\)\}/);
   assert.equal(src.match(/payFlow\.pay\(/g)?.length, 1, "« Pay » only");
   assert.doesNotMatch(src, /create-payment/);
+
+  // 8. The trial-end page: the same code, one request at a time. Two plans clicked at once: the first is taken, and shown.
+  const c = start();
+  let shown: string | null = null;
+  const clicks = ["global", "premium"].map((plan) => {
+    const { taken, done } = c.flow.pay({ ...ORDER, plan });
+    if (taken) shown = plan;
+    return done;
+  });
+  assert.deepEqual(c.sent.map((x) => (x as [string, string, { plan: string }])[2].plan), ["global"]);
+  c.answers[0](json(500, { error: "internal" }));
+  await Promise.all(clicks);
+  assert.equal(shown, "global");
+  const gate = read("app/[locale]/dashboard/billing/trial-expired-gate.tsx");
+  assert.match(gate, /if \(payFlow\.pay\(\{ plan, period, locale \}\)\.taken\) setChosen\(plan\);/);
+  assert.equal(gate.match(/payFlow\.pay\(/g)?.length, 1);
+  assert.equal(gate.match(/setChosen\(/g)?.length, 1);
+  assert.match(gate, /const changePeriod = \(next: Period\) => \{[^}]*?setPeriod\(next\);\s*payFlow\.reset\(\);/);
+  // The buttons keep the focus: never `disabled`, and the one that loads says it is busy.
+  assert.doesNotMatch(gate, /fetch\("|\sdisabled=\{/);
+  assert.match(gate, /aria-disabled=\{loading \|\| undefined\}\s*aria-busy=\{loadingPlan === p\.key \|\| undefined\}/);
   console.log("payment-start: ok");
 }
 void main();
