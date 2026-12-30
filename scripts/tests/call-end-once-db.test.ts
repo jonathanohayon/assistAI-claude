@@ -162,9 +162,10 @@ async function main() {
   assert.deepEqual(await endOnce("k1", mine), { status: 200, body: { ok: true, callId: "mine" }, again: false });
   assert.ok(Date.now() - t >= 190 && Date.now() - t < 600, "no row: by itself");
   void endOnce("k2", (saved) => (saved(), never()));
+  await new Promise((r) => setTimeout(r, 300));
   t = Date.now();
   assert.equal((await endOnce("k2", mine)).again, false);
-  assert.ok(Date.now() - t >= 600, "a row: longer");
+  assert.ok(Date.now() - t >= 350 && Date.now() - t < 600, "a row: longer, counted from the first's start");
   const slow = endOnce("k3", async (saved) => {
     saved();
     await new Promise((r) => setTimeout(r, 400));
