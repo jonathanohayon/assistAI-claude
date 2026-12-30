@@ -42,6 +42,7 @@ import { and, eq, gte, isNotNull, lt } from "drizzle-orm";
 
 import { alertAdmins } from "@/lib/alerts";
 import { accountSite } from "@/lib/site-url";
+import { openOrder, type TooManyAttempts } from "@/lib/order-attempts";
 import { PAYMENT_BASE_ALERT, PAYMENT_BASE_UNAVAILABLE, hypReturnUrls, paymentReturnBase } from "@/lib/payment-base";
 
 import { db } from "@/lib/db";
@@ -99,7 +100,8 @@ export type ProductsOrderResult =
   | { status: 200; body: ProductsOrderQuote & { preview: true } }
   | { status: 409; body: ProductsOrderQuote & { error: "amount_changed" } }
   | { status: 409; body: { error: "overage_currency_pending"; currency: CatalogueCurrency; amount: number } }
-  | { status: 400 | 404 | 409 | 503; body: { error: string } };
+  | { status: 400 | 404 | 409 | 503; body: { error: string } }
+  | { status: 429; body: TooManyAttempts };
 
 /** A PAID multi-line order of an account: its lines, row currency and paid time. */
 export type PaidOrder = { lines: OrderLine[]; currency: string; paidAt: Date | null };
@@ -313,10 +315,12 @@ export async function createProductsOrder(
   }
 
   const expiresAt = new Date(now.getTime() + 30 * 60 * 1000);
-  const [order] = await db
+  const opened = await openOrder(userId, now, (tx) => tx
     .insert(paymentOrders)
     .values({ userId, planKey, period: p, currency, coin, expectedAmount: amount, status: "pending", expiresAt, products: lines })
-    .returning({ id: paymentOrders.id });
+    .returning({ id: paymentOrders.id }));
+  if ("refused" in opened) return { status: 429, body: opened.refused };
+  const { order } = opened;
 
   await logEvent({
     source: "web",

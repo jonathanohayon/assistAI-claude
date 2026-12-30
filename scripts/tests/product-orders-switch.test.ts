@@ -44,7 +44,7 @@ const route = readFileSync(new URL("../../app/api/dashboard/hyp/create-payment/r
 const gate = route.indexOf("productOrdersAllowed(mode, isAdmin)");
 const branch = route.indexOf('Object.prototype.hasOwnProperty.call(raw, "products")');
 assert.ok(branch > 0 && gate > branch, "the gate is inside the products branch");
-for (const after of ['"ambiguous_body"', "createProductsOrder(guard.userId", "getPlanPricingMap()", "db\n      .insert(paymentOrders)"]) {
+for (const after of ['"ambiguous_body"', "createProductsOrder(guard.userId", "getPlanPricingMap()", "openOrder(guard.userId", ".insert(paymentOrders)"]) {
   const i = route.indexOf(after);
   assert.ok(i > gate, `${after} comes after the gate`);
 }
