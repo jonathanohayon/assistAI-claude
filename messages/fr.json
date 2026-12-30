@@ -1833,6 +1833,7 @@
     "paymentTooManyNoContact": "Trop d'essais de paiement. Réessayez dans une heure.",
     "paymentTooManyToday": "Trop d'essais de paiement aujourd'hui. Réessayez demain ou écrivez-nous.",
     "paymentTooManyTodayNoContact": "Trop d'essais de paiement aujourd'hui. Réessayez demain.",
+    "paymentAmountChanged": "Le montant vient de changer. Vérifiez-le avant de payer.",
     "graceText": "Votre abonnement a expiré. Votre assistant répond encore aux appels entrants jusqu'au {date} : renouvelez-le pour qu'ils ne s'interrompent pas.",
     "graceRenew": "Renouveler l'abonnement",
     "graceContact": "Contactez-nous pour le renouveler",

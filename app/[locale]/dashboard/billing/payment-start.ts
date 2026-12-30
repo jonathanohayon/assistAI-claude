@@ -2,13 +2,24 @@
 //   pay()    asks the route for a payment page: the ONLY place of the window that creates an order.
 //            One at a time: a second click while the first is on its way sends nothing.
 //   reset()  back to the price (the window opens or closes, the period changes): an answer still on its way is ignored.
-import { paymentStartError, type PaymentStartError } from "@/lib/payment-start-error";
+import { changedAmount, paymentStartError, type PaymentStartError, type ShownAmount } from "@/lib/payment-start-error";
+import type { PlanKey } from "@/lib/plans";
 
 export type PaymentStart = { url: string | null; loading: boolean; error: PaymentStartError | null };
-export type PaymentOrder = { plan: string; period: "monthly" | "annual"; locale: string };
+/** `expected` = the amount on the page: the total for the period. */
+export type PaymentOrder = { plan: PlanKey; period: "monthly" | "annual"; locale: string; expected: ShownAmount };
 export const NO_PAYMENT: PaymentStart = { url: null, loading: false, error: null };
 
-export function createPaymentStart({ fetchImpl, onChange }: { fetchImpl: typeof fetch; onChange: (s: PaymentStart) => void }) {
+export function createPaymentStart({
+  fetchImpl,
+  onChange,
+  onAmount,
+}: {
+  fetchImpl: typeof fetch;
+  onChange: (s: PaymentStart) => void;
+  /** The amount is no longer the one shown: the page writes the new one, and waits for the next click. */
+  onAmount: (order: PaymentOrder, amount: number) => void;
+}) {
   let loading = false;
   let turn = 0;
   const set = (s: PaymentStart) => {
@@ -19,6 +30,7 @@ export function createPaymentStart({ fetchImpl, onChange }: { fetchImpl: typeof 
     const mine = ++turn;
     set({ ...NO_PAYMENT, loading: true });
     let next: PaymentStart = { ...NO_PAYMENT, error: "failed" };
+    let changed: ShownAmount | null = null;
     try {
       const res = await fetchImpl("/api/dashboard/hyp/create-payment", {
         method: "POST",
@@ -26,11 +38,17 @@ export function createPaymentStart({ fetchImpl, onChange }: { fetchImpl: typeof 
         body: JSON.stringify(order),
       });
       const data = (await res.json()) as { url?: string };
-      next = data.url ? { ...NO_PAYMENT, url: data.url } : { ...NO_PAYMENT, error: paymentStartError(res.status, data) };
+      changed = changedAmount(res.status, data);
+      // Another currency than the page's can't be shown there: the usual sentence.
+      if (changed && changed.currency !== order.expected.currency) changed = null;
+      if (changed) next = { ...NO_PAYMENT, error: "amount_changed" };
+      else next = data.url ? { ...NO_PAYMENT, url: data.url } : { ...NO_PAYMENT, error: paymentStartError(res.status, data) };
     } catch {
       // The usual sentence.
     }
-    if (mine === turn) set(next);
+    if (mine !== turn) return;
+    if (changed) onAmount(order, changed.amount);
+    set(next);
   }
   return {
     reset() {

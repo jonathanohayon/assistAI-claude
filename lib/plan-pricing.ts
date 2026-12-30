@@ -87,6 +87,12 @@ export function resolvePrice(
   return period === "annual" ? row.eurAnnual : row.eurMonthly;
 }
 
+/** The same grid with one price replaced. */
+export function withPrice(pricing: PlanPricingMap, planKey: PlanKey, period: PricePeriod, currency: PriceCurrency, amount: number): PlanPricingMap {
+  const field = currency === "ILS" ? (period === "annual" ? "ilsAnnual" : "ilsMonthly") : period === "annual" ? "eurAnnual" : "eurMonthly";
+  return { ...pricing, [planKey]: { ...(pricing[planKey] ?? DEFAULT_PLAN_PRICING[planKey]), [field]: amount } };
+}
+
 /** Symbole d'affichage de la devise. */
 export function currencySymbol(currency: PriceCurrency): string {
   return currency === "ILS" ? "₪" : "€";
