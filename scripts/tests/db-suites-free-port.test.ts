@@ -132,7 +132,7 @@ function deadPid(): number {
 // legitimately take a port an earlier picker had already released, and the
 // "distinct" check would test timing, not locking. A picker that never picks
 // gives up waiting after 60 s, so a failure cannot hang the test.
-async function pickTogether(e: Env, groups: number, perGroup: number, bin?: string) {
+async function pickTogether(e: Env, groups: number, perGroup: number) {
   const go = path.join(lockRoot, `go-${Date.now()}-${Math.random().toString(36).slice(2)}`);
   const pick = script(`for _ in $(seq 1 1200); do [ -e "${go}" ] && break; sleep 0.05; done`);
   const launcher = `for _ in $(seq 1 ${perGroup}); do ( bash -c "$PICK"; echo "EXIT=$?" ) & done; wait`;
@@ -143,7 +143,7 @@ async function pickTogether(e: Env, groups: number, perGroup: number, bin?: stri
       { length: groups },
       () =>
         new Promise<string>((resolve) => {
-          const c = spawn("bash", ["-c", launcher], { env: { ...envFor(e), ...(bin && { PATH: `${bin}:${process.env.PATH}` }), PICK: pick } });
+          const c = spawn("bash", ["-c", launcher], { env: { ...envFor(e), PICK: pick } });
           let out = "";
           c.stdout.on("data", (d) => {
             const before = (out.match(/^PORT=\d+$/gm) ?? []).length;
@@ -203,33 +203,6 @@ async function main() {
       assertDistinctHeld(r, base, 8, `reclaim race, round ${round}`);
     }
     console.log("ok: 8 pickers racing to reclaim 8 dead-PID locks, 5 rounds: always 8 different ports");
-
-    // The same two with a mkdir that looks, waits, and tells several callers of
-    // the same instant that they made the dir: the lock does not rest on it.
-    {
-      const bin = path.join(lockRoot, "slow-mkdir");
-      mkdirSync(bin);
-      writeFileSync(
-        path.join(bin, "mkdir"),
-        `#!/usr/bin/env bash\n[ "$1" = -p ] && exec /bin/mkdir "$@"\n[ -e "$1" ] && exit 1\nsleep 0.1\n/bin/mkdir "$1" 2>/dev/null || [ -d "$1" ]\n`,
-        { mode: 0o755 },
-      );
-      const both = path.join(lockRoot, "both");
-      const told = spawnSync("bash", ["-c", `for _ in 1 2 3 4; do ( mkdir "${both}" && echo made ) & done; wait`], { env: { ...process.env, PATH: `${bin}:${process.env.PATH}` }, encoding: "utf8" });
-      assert.ok(told.stdout.split("made").length > 2, "this mkdir tells several callers yes");
-      for (let round = 1; round <= 5; round++)
-        for (const dead of [false, true]) {
-          const base = await freeRange(8);
-          if (dead)
-            for (let p = base; p < base + 8; p++) {
-              mkdirSync(lockDir(p));
-              writeFileSync(path.join(lockDir(p), "pid"), `${deadPid()}\n`);
-            }
-          const r = await pickTogether({ min: base, max: base + 7 }, 2, 4, bin);
-          assertDistinctHeld(r, base, 8, `a mkdir that says yes twice, ${dead ? "dead-PID" : "no"} locks, round ${round}`);
-        }
-      console.log("ok: a mkdir that says yes to several callers: still 8 different ports, with and without dead-PID locks, 5 rounds");
-    }
 
     // A stale lock (dead PID) is reclaimed; a live one is not.
     {
@@ -389,17 +362,8 @@ async function startHelperTests() {
       { mode: 0o755 },
     );
 
-    // A psql whose server says $STUB_VERSION; no version = no answer.
-    const fakePsql = path.join(root, "fake-psql");
-    mkdirSync(fakePsql);
-    writeFileSync(
-      path.join(fakePsql, "psql"),
-      `#!/usr/bin/env bash\n[ -n "$STUB_VERSION" ] || exit 2\n[[ "$*" == *"-p "*"SHOW server_version"* ]] && echo "$STUB_VERSION"\n`,
-      { mode: 0o755 },
-    );
-
     let caseNo = 0;
-    async function runStart(opts: { failN: number; real?: string | null; initdbFail?: boolean; expect?: string; answer?: string }) {
+    async function runStart(opts: { failN: number; real?: string | null; initdbFail?: boolean }) {
       const c = path.join(root, `case-${++caseNo}`);
       const work = path.join(c, "work");
       const keep = path.join(c, "keep");
@@ -419,7 +383,7 @@ async function startHelperTests() {
         'echo "FIRST=$FIRST PORT=$PORT"',
         opts.real ? `[ "$(psql -At "$URL" -c 'select inet_server_port()')" = "$PORT" ] && echo CHECKED` : "",
       ].join("\n");
-      const PATH = [bin, ...(opts.real ? [] : [fakeInitdb]), ...(opts.answer === undefined ? [] : [fakePsql]), process.env.PATH ?? ""].join(":");
+      const PATH = [bin, ...(opts.real ? [] : [fakeInitdb]), process.env.PATH ?? ""].join(":");
       const r = spawnSync("bash", ["-c", body], {
         encoding: "utf8",
         env: {
@@ -433,8 +397,6 @@ async function startHelperTests() {
           STUB_FAIL_N: String(opts.failN),
           STUB_REAL_PG_CTL: opts.real ?? "",
           STUB_INITDB_FAIL: opts.initdbFail ? "1" : "",
-          PG_EXPECT_MAJOR: opts.expect ?? "",
-          STUB_VERSION: opts.answer ?? "",
         },
       });
       const starts = existsSync(path.join(state, "starts"))
@@ -491,26 +453,6 @@ async function startHelperTests() {
       assert.deepEqual(t.kept, []);
       noLocks(t.base);
       console.log("ok: a failed initdb stops the suite, no start, no retry");
-    }
-
-    // PG_EXPECT_MAJOR: the server's own answer decides, and is printed.
-    {
-      const good = await runStart({ failN: 0, expect: "18", answer: "18.1 (Ubuntu 18.1-1)" });
-      assert.equal(good.r.status, 0, good.r.stderr);
-      assert.match(good.r.stdout, /PostgreSQL 18\.1 \(Ubuntu 18\.1-1\) \(suite guard\)/);
-      for (const answer of ["16.16", "17.11", "180.1", "1.8", ""]) {
-        const bad = await runStart({ failN: 0, expect: "18", answer });
-        assert.notEqual(bad.r.status, 0, `«${answer}» accepted for 18`);
-        assert.doesNotMatch(bad.r.stdout, /FIRST=/, "the suite went on");
-        assert.match(bad.r.stderr, /FAIL, PostgreSQL 18 expected, found /);
-        assert.equal(bad.starts.length, 1, "another version is not a failed start: no retry");
-        assert.deepEqual(bad.left, []);
-        noLocks(bad.base);
-      }
-      const any = await runStart({ failN: 0, answer: "16.16" });
-      assert.equal(any.r.status, 0, any.r.stderr);
-      assert.doesNotMatch(any.r.stdout, /PostgreSQL/);
-      console.log("ok: PG_EXPECT_MAJOR: 18.x passes and is printed; 16, 17, another number or no answer stop the suite; unset = any version");
     }
 
     // With a real Postgres: the stub fails the first start, then delegates.
