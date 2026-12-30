@@ -18,7 +18,7 @@ import { eq, sql } from "drizzle-orm";
 
 import { db } from "@/lib/db";
 import { appSettings } from "@/lib/db/schema";
-import { getSetting } from "@/lib/settings";
+import { getSetting, type SettingsReader } from "@/lib/settings";
 
 const TILE_TOGGLES_SETTING = "tenant_tile_toggles";
 
@@ -36,12 +36,9 @@ export const DEFAULT_TILE_TOGGLES: TileToggles = {
 
 type ToggleMap = Record<string, Partial<TileToggles>>;
 
-async function readMap(): Promise<ToggleMap> {
-  return parseMap(await getSetting(TILE_TOGGLES_SETTING));
-}
-
-export async function getTileToggles(userId: string): Promise<TileToggles> {
-  const map = await readMap();
+/** `on`: the pool, or the transaction that saves them with the tools (lib/tools/write.ts). */
+export async function getTileToggles(userId: string, on: SettingsReader = db): Promise<TileToggles> {
+  const map = parseMap(await getSetting(TILE_TOGGLES_SETTING, on));
   return { ...DEFAULT_TILE_TOGGLES, ...(map[userId] ?? {}) };
 }
 

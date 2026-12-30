@@ -1,9 +1,9 @@
 // PATCH /api/vox/connectors/[id]/save (lib/connectors/agent-save.ts), without
-// a database: fake deps, a fake patchConnector that runs its in-transaction
-// step on a fake tx over a STAGED copy of the rows (commit = the staged rows
+// a database: fake deps, a fake patchConnector that asks its step to
+// prepare, then to write on a fake tx over a STAGED copy of the rows (commit = the staged rows
 // become the rows; rollback = discarded, and counted).
 //   1. voice absent → exactly today's connector PATCH (the same patch call,
-//      no in-transaction step, the outcome's status + body passed as is);
+//      no voice step, the outcome's status + body passed as is);
 //   2. agent {} + voice → exactly today's voice PATCH (status, body = the
 //      `view`, the stored bytes, the rate limit, every refusal), on twin states;
 //   3. both → both written, in ONE transaction (one commit, the voice written
@@ -26,7 +26,7 @@ import type { OpenedStyles, StyleViewer } from "tamara-voice/ui-core/voice-style
 import { AGENT_SAVE_STALE_SENTENCE_KEY } from "../../lib/connectors/agent-save-contract";
 import { voxAgentSave, type AgentSaveDeps } from "../../lib/connectors/agent-save";
 import type { ConnectorPatch } from "../../lib/connectors/validate";
-import { PATCH_ROLLED_BACK, type ConnectorActor, type PatchInTx, type Tx, type WriteOutcome } from "../../lib/connectors/write";
+import { PATCH_ROLLED_BACK, type ConnectorActor, type PatchStep, type Tx, type WriteOutcome } from "../../lib/connectors/write";
 import { DEFAULT_VOICE } from "../../lib/voice/contract";
 import { saveConnectorVoice, type ConnectorVoiceDeps } from "../../lib/voice/connector-voice-save";
 import { engineTagFor, NULL_VOICE_CONFIG_IF_MATCH, voiceConfigIfMatch, type ConnectorVoiceView } from "../../lib/voice/connector-voice-view";
@@ -51,7 +51,7 @@ function world() {
     consumed: 0,
     commits: 0,
     rollbacks: 0,
-    patchCalls: [] as { actor: ConnectorActor; id: string; patch: ConnectorPatch; inTx: boolean }[],
+    patchCalls: [] as { actor: ConnectorActor; id: string; patch: ConnectorPatch; step: boolean }[],
     voiceWritesOnTx: [] as string[],
     voiceWritesOnPool: 0,
     viewers: [] as StyleViewer[],
@@ -96,8 +96,13 @@ function world() {
   // The fake transaction: staged rows; the tx object names them.
   let staged: Map<string, Row> | null = null;
   const TX = { fake: "tx" } as unknown as Tx;
-  const patch = async (actor: ConnectorActor, id: string, p: ConnectorPatch, inTx?: PatchInTx): Promise<WriteOutcome> => {
-    s.patchCalls.push({ actor, id, patch: p, inTx: !!inTx });
+  const patch = async (actor: ConnectorActor, id: string, p: ConnectorPatch, step?: PatchStep): Promise<WriteOutcome> => {
+    s.patchCalls.push({ actor, id, patch: p, step: !!step });
+    // As patchConnector: its own refusals first, then the step's checks (no transaction open), then both writes.
+    if (step && s.rows.get(id)?.userId === actor.userId && (await step.prepare()) === "rollback") {
+      s.rollbacks++;
+      return PATCH_ROLLED_BACK;
+    }
     staged = new Map([...s.rows].map(([k, v]) => [k, clone(v)]));
     const row = staged.get(id);
     if (!row || row.userId !== actor.userId) {
@@ -108,8 +113,8 @@ function world() {
     if (p.name !== undefined) row.name = p.name;
     if (p.enabled !== undefined) row.enabled = p.enabled;
     if (p.voiceConfig !== undefined) row.voiceConfig = p.voiceConfig;
-    if (inTx) {
-      if ((await inTx(TX, id)) === "rollback") {
+    if (step) {
+      if ((await step.write(TX, id)) === "rollback") {
         staged = null;
         s.rollbacks++;
         return PATCH_ROLLED_BACK;
@@ -163,7 +168,7 @@ async function main() {
     const r = await voxAgentSave(req({ agent: { name: "Renamed" } }), CID, deps);
     assert.deepEqual(await answer(r), { status: 200, body: { connector: { id: CID, name: "Renamed" }, page: { connectors: [] } } }, "today's connector 200 body, nothing added");
     assert.equal(s.patchCalls.length, 1);
-    assert.equal(s.patchCalls[0].inTx, false, "the ONLY-EDITED rule: an untouched voice → no voice step at all");
+    assert.equal(s.patchCalls[0].step, false, "the ONLY-EDITED rule: an untouched voice → no voice step at all");
     assert.deepEqual(s.patchCalls[0].patch, { name: "Renamed", rotateSecret: false, acknowledgeLegacyConversion: false }, "today's parseConnectorPatch value");
     assert.equal(s.consumed, 0, "no voice rate limit consumed");
     assert.equal(s.rows.get(CID)!.voiceConfig, null, "the voice untouched");
@@ -239,8 +244,7 @@ async function main() {
     const raced = { ...(DEFAULT_VOICE as object), version: 2, marker: "another tab" };
     const consume = w.voice.consume;
     w.voice.consume = async (args) => {
-      const stagedRow = w.staged()?.get(CID);
-      if (stagedRow) stagedRow.voiceConfig = clone(raced);
+      assert.equal(w.staged(), null, "the voice's checks run with no transaction open");
       w.s.rows.get(CID)!.voiceConfig = clone(raced);
       return consume(args);
     };
@@ -337,7 +341,7 @@ async function main() {
     {
       const { s, deps } = world();
       await voxAgentSave(req({ agent: {}, voice: voiceBody() }), CID, deps);
-      assert.equal(s.patchCalls[0].inTx, true, "presence control: a sent voice runs the voice step");
+      assert.equal(s.patchCalls[0].step, true, "presence control: a sent voice runs the voice step");
     }
     console.log("ok: 6. guards: gate + site first, ownership 404, non-vox 404, admin viewer only via ?asUserId");
   });
