@@ -80,7 +80,9 @@ migrate_upto 0059_product_notify_requests "$URL" "$TMP/work/m59b"
 q -f drizzle/0059_product_notify_requests.sql 2>/dev/null
 [ "$(q -c 'SELECT count(*) FROM drizzle.__drizzle_migrations')" = "$((LEDGER_BEFORE + 1))" ]
 [ "$(q -c "SELECT string_agg(xmin::text, ',' ORDER BY id) FROM users")" = "$XMIN" ]
-[ "$(q -c "SELECT count(*) FROM pg_constraint WHERE conrelid = 'product_notify_requests'::regclass")" = "4" ]
+# PostgreSQL 18 also lists each NOT NULL column here (contype 'n'), 16 and 17
+# don't: left out, WANT_DIFF above has the same fact on every version.
+[ "$(q -c "SELECT count(*) FROM pg_constraint WHERE conrelid = 'product_notify_requests'::regclass AND contype <> 'n'")" = "4" ] || { echo "product_notify_requests: not exactly 4 constraints" >&2; exit 1; }
 snap > "$TMP/work/md5-rerun"
 cmp -s "$TMP/work/md5-before" "$TMP/work/md5-rerun"
 echo "migration 0059: $(echo "$TABLES" | wc -w | tr -d ' ') tables, row md5 identical before/after; schema diff = product_notify_requests only (empty); ledger +1; users xmin unchanged; re-run no-op"
