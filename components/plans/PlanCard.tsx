@@ -104,21 +104,26 @@ export function useExchangeRates(): Record<Currency, number> {
  * EUR et ILS sont des prix admin EXACTS (mêmes que le checkout), USD est une
  * estimation marketing convertie depuis l'EUR via le taux FX. `eur`/`ils` sont
  * les montants admin pour la vue concernée (mensuel, annuel/12, ou total).
+ * `charged` = a price the customer pays (the month's, the year's total): its cents are shown when it has some.
+ * The year's twelfth and the USD estimate are rounded.
  */
-function formatPlanMoney(
+export function formatPlanMoney(
   eur: number,
   ils: number,
   currency: Currency,
   rates: Record<Currency, number>,
-  displayLocale?: string,
+  displayLocale: string | undefined,
+  charged: boolean,
 ): string {
-  const amount =
-    currency === "EUR" ? eur : currency === "ILS" ? ils : eur * rates.USD;
+  const raw = currency === "EUR" ? eur : currency === "ILS" ? ils : eur * rates.USD;
+  const amount = charged && currency !== "USD" ? raw : Math.round(raw);
+  const digits = Number.isInteger(amount) ? 0 : 2;
   return new Intl.NumberFormat(numberLocale(currency, displayLocale), {
     style: "currency",
     currency,
-    maximumFractionDigits: 0,
-  }).format(Math.round(amount));
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  }).format(amount);
 }
 
 /**
@@ -452,6 +457,7 @@ export function PlanCard({
         currency,
         rates,
         pageLocale,
+        billing === "monthly",
       )
     : null;
   const overagePrice = formatPricePerMinute(
@@ -469,6 +475,7 @@ export function PlanCard({
             currency,
             rates,
             pageLocale,
+            true,
           ),
         })
       : null;

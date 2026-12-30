@@ -7,7 +7,7 @@ import { useState } from "react";
 
 import type { DashboardGateKind } from "@/lib/dashboard-gate";
 import { currencyForLocale } from "@/lib/hyp";
-import { currencySymbol, resolvePrice, type PlanPricingMap } from "@/lib/plan-pricing";
+import { currencySymbol, exactAmount, resolvePrice, type PlanPricingMap } from "@/lib/plan-pricing";
 import { paymentHold, showsRecentOrder } from "@/lib/payment-return-state";
 import { paymentStartError, type PaymentStartError } from "@/lib/payment-start-error";
 import { type Plan, type PlanKey } from "@/lib/plans";
@@ -22,7 +22,7 @@ export function GatePrice({ price, symbol, period }: { price: number; symbol: st
   return (
     <p className="mt-1">
       <span className="font-display text-2xl font-bold tabular-nums text-[var(--color-foreground)]">
-        {price} {symbol}
+        {Number.isInteger(price) ? price : exactAmount(price)} {symbol}
       </span>
       <span className="text-xs text-[var(--color-muted-foreground)]">
         {" "}

@@ -4,6 +4,7 @@ import { motion } from "motion/react";
 import { useLocale, useTranslations } from "next-intl";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 
 import {
   type Billing,
@@ -869,7 +870,8 @@ function PaymentModal({
     };
   }, []);
 
-  return (
+  // On <body>: inside the layout's `relative z-10` content the window's z-50 stayed under the site header.
+  return createPortal(
     <div
       ref={dialogRef}
       role="dialog"
@@ -953,6 +955,7 @@ function PaymentModal({
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
