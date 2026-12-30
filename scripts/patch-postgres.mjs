@@ -1,4 +1,4 @@
-// The database driver (postgres 3.4.9) with six small changes, made in
+// The database driver (postgres 3.4.9) with seven small changes, made in
 // node_modules before `next build`, which copies the driver into the site, and
 // after CI's `npm ci`:
 //   1. a connection starts clean each time it opens, and what waited on it gets
@@ -7,12 +7,14 @@
 //   3. a transaction ends with its connection;
 //   4. so do its waiting statements;
 //   5. `onclose` also receives whether the site closed it or not;
-//   6. `renewed`: the site's log says at start that the changes are there.
+//   6. `renewed`: the site's log says at start that the changes are there;
+//   7. a statement joins the queue once it is ready to be sent; one that is
+//      refused before that is not in it.
 // Every line is checked: another version, or a line that differs, stops the
 // build. `--built`, after `next build`, checks that the built site holds the
 // changed driver and no other. Remove this file with the move to a driver that
 // has these changes. Tests: scripts/tests/patch-postgres.test.ts,
-// scripts/db-connections-db.sh.
+// scripts/db-connections-db.sh, scripts/db-query-queue-db.sh.
 
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -20,7 +22,7 @@ import { fileURLToPath } from "node:url";
 
 export const VERSION = "3.4.9";
 /** Raise the number with each set of changes: `--built` looks for it, the site's log shows it. */
-export const REVISION = "connections-renewed-2";
+export const REVISION = "connections-renewed-4";
 
 const CHANGES = {
   "connection.js": [
@@ -41,6 +43,28 @@ const CHANGES = {
     [
       "    onclose(connection, Errors.connection('CONNECTION_CLOSED', options, socket))",
       "    const unexpected = opened && !terminated\n    opened = false\n    onclose(connection, Errors.connection('CONNECTION_CLOSED', options, socket), unexpected)",
+    ],
+    [
+      "    try {\n      q.state = backend\n      query\n        ? sent.push(q)\n        : (query = q, query.active = true)\n\n      build(q)\n      return write(toBuffer(q))\n",
+      `    let message
+    try {
+      build(q)
+      message = toBuffer(q)
+    } catch (error) {
+      query
+        ? queryError(q, error)
+        : (query = q, query.active = true, write(Sync), errored(error))
+      return true
+    }
+
+    try {
+      q.state = backend
+      query
+        ? sent.push(q)
+        : (query = q, query.active = true)
+
+      return write(message)
+`,
     ],
   ],
   "index.js": [
