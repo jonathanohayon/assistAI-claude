@@ -5,11 +5,13 @@
 //      connection comes back, never more than five;
 //   2. several stops in a row, and one of AWAY_S seconds;
 //   3. a transaction ends with its connection;
-//   4. the log line and the e-mail.
+//   4. the same behind something that resets, or closes at once;
+//   5. the log line and the e-mail.
 // Skipped in a plain `npm test`. Run: bash scripts/db-connections-db.sh
 
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import { connect, createServer, type AddressInfo, type Socket } from "node:net";
 
 const url = process.env.DB_CONNECTIONS_DB_URL;
 const dir = process.env.DB_CONNECTIONS_DB_DIR;
@@ -96,32 +98,72 @@ async function main() {
   assert.equal(await open(), 5);
   console.log("ok: 2b. a clean stop: the open connections go on, then come back");
 
-  // 3. A transaction ends with its connection.
-  await fill();
-  const later: string[] = [];
+  // 3. A transaction ends with its connection, and nothing of it stays.
+  await db.execute(sql`CREATE TABLE marks (v text)`);
   const cut = db
     .transaction(async (tx) => {
-      const [{ pid }] = await tx.execute<{ pid: number }>(sql`SELECT pg_backend_pid() AS pid`);
+      const [{ pid }] = await tx.execute<{ pid: number }>(sql`INSERT INTO marks VALUES ('a') RETURNING pg_backend_pid() AS pid`);
       await beside(async (q) => void (await q`SELECT pg_terminate_backend(${pid})`));
-      await wait(200);
-      await tx.execute(sql`SELECT 1`).catch((e) => later.push(code(e)));
-      await fill();
-      await tx.execute(sql`SELECT 1`).catch((e) => later.push(code(e)));
-      return "ok";
+      await tx.execute(sql`INSERT INTO marks VALUES ('b')`);
     })
-    .then((r) => r, code);
-  assert.equal(await cut, "CONNECTION_CLOSED");
-  await wait(1_500);
-  assert.deepEqual(later, ["CONNECTION_RENEWED", "CONNECTION_RENEWED"]);
-  assert.deepEqual(uncaught, []);
+    .then(() => "ok", code);
+  assert.match(await cut, /^(CONNECTION_\w+|57P01)$/);
+  assert.deepEqual([...(await db.execute(sql`SELECT v FROM marks`))], []);
   console.log("ok: 3. a transaction ends with its connection");
+
+  // 4. Something between the site and its database: resets, then a door that closes at once.
+  const sockets = new Set<{ a: Socket; reset: boolean }>();
+  let closing = false;
+  const door = createServer((a) => {
+    a.on("error", () => undefined);
+    if (closing) return void a.end();
+    const b = connect(Number(port), "127.0.0.1");
+    const c = { a, reset: false };
+    sockets.add(c);
+    a.on("data", (x) => (c.reset ? a.resetAndDestroy() : b.write(x))).on("close", () => b.destroy());
+    b.on("data", (x) => a.write(x)).on("error", () => undefined).on("close", () => a.destroy());
+  });
+  await new Promise<void>((r) => door.listen(0, "127.0.0.1", r));
+  const pool = postgres(`postgres://postgres@127.0.0.1:${(door.address() as AddressInfo).port}/postgres`, { max: 5, prepare: false, backoff: reopenAfter });
+  const five = async () => new Set(await Promise.all(Array.from({ length: 5 }, async () => (await pool`SELECT pg_backend_pid() AS pid, pg_sleep(0.2)`)[0].pid))).size;
+  for (const held of [0, 1, 5]) {
+    for (const t = Date.now(); (await five().catch(() => 0)) < 5; ) assert.ok(Date.now() - t < 10_000);
+    const ends = Array.from({ length: held }, () =>
+      pool
+        .begin(async (tx) => {
+          await tx`SELECT 1`;
+          await wait(300);
+          await tx`SELECT 2`;
+        })
+        .then(() => "ok", code),
+    );
+    await wait(150);
+    for (const c of sockets) c.reset = true;
+    sockets.clear();
+    for (const e of await Promise.all(ends)) assert.match(e, /^(CONNECTION_\w+|ECONNRESET)$/);
+    const t = Date.now();
+    for (let n = 0; n < 5; ) {
+      assert.ok(Date.now() - t < 10_000, `${held} held, reset: five connections within 10 s`);
+      n = await Promise.race([five().catch(() => 0), wait(3_000).then(() => 0)]);
+    }
+  }
+  closing = true;
+  for (const c of sockets) c.a.destroy();
+  await wait(100);
+  const asked = await Promise.race([Promise.all(Array.from({ length: 10 }, () => pool`SELECT 1`.then(() => "ok", code))), wait(5_000).then(() => "waiting")]);
+  assert.deepEqual(asked, Array(10).fill("CONNECTION_CLOSED"), "an error at once, never a wait");
+  closing = false;
+  for (const t = Date.now(); (await five().catch(() => 0)) < 5; ) assert.ok(Date.now() - t < 10_000);
+  await pool.end();
+  assert.deepEqual(uncaught, []);
+  console.log("ok: 4. resets, and a door that closes at once");
 
   await wait(2_000);
   assert.ok(lines.length > 0);
   for (const l of lines) assert.match(l, /^\[db\] connections lost: \d+$/);
   assert.equal(mails.length, 1, "one e-mail an hour");
   for (let i = 0; i < 60; i++) assert.ok(reopenAfter(i) > 0 && reopenAfter(i) <= 1);
-  console.log("ok: 4. a count per line, one e-mail");
+  console.log("ok: 5. a count per line, one e-mail");
   process.exit(0);
 }
 

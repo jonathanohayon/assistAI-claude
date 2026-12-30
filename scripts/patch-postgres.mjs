@@ -1,7 +1,8 @@
 // The database driver (postgres 3.4.9) with six small changes, made in
 // node_modules before `next build`, which copies the driver into the site, and
 // after CI's `npm ci`:
-//   1. a connection starts clean each time it opens;
+//   1. a connection starts clean each time it opens, and what waited on it gets
+//      its error when it closes, however it closes;
 //   2. a statement given while it is closed gets its error at once;
 //   3. a transaction ends with its connection;
 //   4. so do its waiting statements;
@@ -28,6 +29,10 @@ const CHANGES = {
     [
       "      return queryError(q, Errors.connection('CONNECTION_DESTROYED', options))\n\n    if (stream)",
       "      return queryError(q, Errors.connection('CONNECTION_DESTROYED', options))\n\n    if (!socket)\n      return (queryError(q, Errors.connection('CONNECTION_NOT_OPEN', options)), true)\n\n    if (stream)",
+    ],
+    [
+      "    if (initial)\n      return reconnect()\n\n    !hadError && (query || sent.length) && error(Errors.connection('CONNECTION_CLOSED', options, socket))\n",
+      "    if (initial && options.host.length > 1)\n      return reconnect()\n\n    ;(query || initial || sent.length) && error(Errors.connection('CONNECTION_CLOSED', options, socket))\n    query = results = errorResponse = null\n    rows = 0\n",
     ],
     [
       "    onclose(connection, Errors.connection('CONNECTION_CLOSED', options, socket))",

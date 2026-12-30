@@ -18,21 +18,19 @@ export function driverLine(driver: unknown): void {
 const LINE_MS = 5_000;
 /** The e-mail leaves a little later: the list of admins is in the database. */
 const MAIL_MS = 60_000;
-const MAIL_EVERY_MS = 60 * 60 * 1000;
+export const MAIL_EVERY_MS = 60 * 60 * 1000;
+
+const MAILER = Symbol.for("aitamara.db.connections-lost-mailer");
+type Mailer = (count: number) => Promise<void>;
+
+/** instrumentation.ts gives the mailer at start: this file must not reach lib/alerts.ts itself. */
+export function setConnectionLostMailer(mailer: Mailer): void {
+  (globalThis as { [MAILER]?: Mailer })[MAILER] = mailer;
+}
 
 export const connectionLostDeps = {
   line: (text: string): void => console.error(text),
-  mail: async (count: number): Promise<void> => {
-    // Imported late: lib/alerts.ts uses the database, which uses this file.
-    const { alertAdmins } = await import("@/lib/alerts");
-    await alertAdmins({
-      key: "db_connections_lost",
-      subject: "Database connections lost",
-      body: `The site lost ${count} database connection(s) in about a minute and opens them again by itself. If this comes back, look at the database's restarts.`,
-      dedupMs: MAIL_EVERY_MS,
-      withoutDatabase: true,
-    });
-  },
+  mail: async (count: number): Promise<void> => (globalThis as { [MAILER]?: Mailer })[MAILER]?.(count),
   lineMs: LINE_MS,
   mailMs: MAIL_MS,
 };
