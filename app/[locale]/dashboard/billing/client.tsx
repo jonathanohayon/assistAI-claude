@@ -16,6 +16,7 @@ import {
   currencySymbol,
   exactAmount,
   resolvePrice,
+  withPrice,
   type PlanPricingMap,
 } from "@/lib/plan-pricing";
 import { type Plan, type PlanKey } from "@/lib/plans";
@@ -127,7 +128,7 @@ function BillingToggle({
 
 export function BillingClient({
   plans,
-  pricing,
+  pricing: loadedPricing,
   currentPlanKey,
   hintedPlanKey,
   initialBilling,
@@ -179,7 +180,9 @@ export function BillingClient({
   const [payPeriod, setPayPeriod] = useState<Billing>(billing);
   // The window opens on the price; the order is created by its « Pay » button only.
   const [payStart, setPayStart] = useState<PaymentStart>(NO_PAYMENT);
-  const [payFlow] = useState(() => createPaymentStart({ fetchImpl: (...a) => fetch(...a), onChange: setPayStart }));
+  // The prices as loaded, then with any newer amount the route answers.
+  const [pricing, setPricing] = useState(loadedPricing);
+  const [payFlow] = useState(() => createPaymentStart({ fetchImpl: (...a) => fetch(...a), onChange: setPayStart, onAmount: (o, amount) => setPricing((p) => withPrice(p, o.plan, o.period, o.expected.currency, amount)) }));
 
   const loadStats = useCallback(async () => {
     try {
@@ -545,7 +548,7 @@ export function BillingClient({
           onPeriodChange={changePayPeriod}
           amount={`${exactAmount(resolvePrice(pricing, payPlan, payPeriod, currency))} ${currencySymbol(currency)}`}
           start={payStart}
-          onPay={() => void payFlow.pay({ plan: payPlan, period: payPeriod, locale })}
+          onPay={() => void payFlow.pay({ plan: payPlan, period: payPeriod, locale, expected: { amount: resolvePrice(pricing, payPlan, payPeriod, currency), currency } })}
           supportUrl={supportUrl}
           onClose={closePayment}
         />

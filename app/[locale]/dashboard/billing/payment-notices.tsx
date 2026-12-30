@@ -67,10 +67,14 @@ const TOO_MANY = {
 export function PaymentStartErrorLine({ error, supportUrl, className }: { error: PaymentStartError; supportUrl: string | null; className: string }) {
   const t = useTranslations("DashboardBilling");
   const tSupport = useTranslations("Support");
-  const contact = error === "failed" ? null : supportUrl;
+  const contact = error === "failed" || error === "amount_changed" ? null : supportUrl;
   return (
     <div ref={showInView} role="alert" data-payment-start-error={error} className={`scroll-mb-4 ${className}`}>
-      <p className="text-red-600">{t(error === "failed" ? "paymentFailed" : TOO_MANY[error][contact ? 0 : 1])}</p>
+      {error === "amount_changed" ? (
+        <p className="font-medium text-[var(--color-foreground)]">{t("paymentAmountChanged")}</p>
+      ) : (
+        <p className="text-red-600">{t(error === "failed" ? "paymentFailed" : TOO_MANY[error][contact ? 0 : 1])}</p>
+      )}
       {contact && (
         <a href={contact} target="_blank" rel="noopener noreferrer" className="mt-1 inline-flex min-h-11 items-center font-medium text-[var(--color-foreground)] underline underline-offset-4">
           {tSupport("waLabel")}

@@ -46,6 +46,9 @@ for (const l of ["fr", "en", "he"] as const) {
   }
   assert.equal(new Set(both.flat()).size, 6, `${l}: the hour and the day never say the same`);
   for (const url of [HELP, null]) assert.equal(text(line("failed", url)), M.paymentFailed, `${l}: the usual sentence, unchanged`);
+  for (const url of [HELP, null]) assert.equal(text(line("amount_changed", url)), M.paymentAmountChanged, `${l}: the amount, without contact`);
+  assert.ok(M.paymentAmountChanged && line("amount_changed", null).includes('role="alert"'), l);
+  if (l !== "he") assert.equal(M.paymentAmountChanged, JSON.parse(read(`messages/vox/${l}.json`)).Vox.account.billing.order.dialog.updated, `${l}: vox's words`);
   if (l === "he") continue;
   const E = JSON.parse(read(`messages/vox/${l}.json`)).Vox.account.billing.order.error;
   assert.deepEqual([E.too_many, E.too_many_today], [M.paymentTooManyNoContact, M.paymentTooManyTodayNoContact], `${l}: the same words on vox, where the link after them says « write to us »`);
