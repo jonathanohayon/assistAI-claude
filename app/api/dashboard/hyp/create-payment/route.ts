@@ -17,7 +17,6 @@ import { logEvent } from "@/lib/logger";
 import { accountSite } from "@/lib/site-url";
 import { PAYMENT_BASE_ALERT, PAYMENT_BASE_UNAVAILABLE, hypReturnUrls, paymentReturnBase } from "@/lib/payment-base";
 import { openOrder } from "@/lib/order-attempts";
-import { parseShownAmount, sameAmount } from "@/lib/order-expected";
 import { createProductsOrder, type ProductsOrderBody } from "@/lib/order-create";
 import { planCheckoutAllowed, planCheckoutMode } from "@/lib/plan-checkout-switch";
 import { productOrdersAllowed, productOrdersMode } from "@/lib/product-orders-switch";
@@ -38,7 +37,6 @@ export async function POST(req: NextRequest) {
       plan?: string;
       period?: string;
       locale?: string;
-      expected?: unknown;
     }>(req);
     if (!parsed.ok) return parsed.response;
     // P4: the multi-line body `{ products: { base, addons }, period, locale }`
@@ -137,14 +135,6 @@ export async function POST(req: NextRequest) {
     // Montant résolu côté serveur depuis la grille admin (jamais du client).
     const pricing = await getPlanPricingMap();
     const amount = resolvePrice(pricing, plan, period, currency);
-
-    // `expected` = the total the page showed, only ever COMPARED, before
-    // anything is written or sent: the order is for the amount on the screen.
-    const shown = parseShownAmount(body.expected);
-    if (!shown) return NextResponse.json({ error: "expected_required" }, { status: 400 });
-    if (!sameAmount(shown, { amount, currency })) {
-      return NextResponse.json({ error: "amount_changed", amount, currency }, { status: 409 });
-    }
 
     // No usable public base → refused BEFORE anything is written or sent to
     // HYP (it used to hand HYP "undefined/api/…": charged, never activated).

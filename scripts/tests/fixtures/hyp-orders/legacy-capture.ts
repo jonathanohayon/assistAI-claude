@@ -19,9 +19,9 @@ import { hypRequests, hypReturn, verifyAnswers } from "./mock-hyp";
 type Json = null | boolean | number | string | Json[] | { [k: string]: Json };
 
 export const LEGACY_CASES = [
-  { user: "00000000-0000-4000-8000-00000000c001", email: "legacy-fr@example.test", displayName: "Salon Exemple", userLocale: "fr", body: { plan: "global", period: "monthly", locale: "fr", expected: { amount: 89, currency: "EUR" } } },
-  { user: "00000000-0000-4000-8000-00000000c002", email: "legacy-he@example.test", displayName: "", userLocale: "he", body: { plan: "premium", period: "annual", locale: "he", expected: { amount: 6490, currency: "ILS" } } },
-  { user: "00000000-0000-4000-8000-00000000c003", email: "legacy-en@example.test", displayName: "Clinic Example Two", userLocale: "en", body: { plan: "premium", period: "monthly", locale: "xx", expected: { amount: 169, currency: "EUR" } } },
+  { user: "00000000-0000-4000-8000-00000000c001", email: "legacy-fr@example.test", displayName: "Salon Exemple", userLocale: "fr", body: { plan: "global", period: "monthly", locale: "fr" } },
+  { user: "00000000-0000-4000-8000-00000000c002", email: "legacy-he@example.test", displayName: "", userLocale: "he", body: { plan: "premium", period: "annual", locale: "he" } },
+  { user: "00000000-0000-4000-8000-00000000c003", email: "legacy-en@example.test", displayName: "Clinic Example Two", userLocale: "en", body: { plan: "premium", period: "monthly", locale: "xx" } },
 ] as const;
 
 const ISO = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}(:?\d{2})?)$/;

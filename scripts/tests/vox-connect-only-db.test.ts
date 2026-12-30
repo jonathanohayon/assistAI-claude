@@ -147,7 +147,7 @@ async function main() {
   as(RECEPTION);
   {
     const hyp = mock.hypRequests.length;
-    const r = await createPayment.POST(req("/api/dashboard/hyp/create-payment", { body: { plan: "global", period: "monthly", locale: "fr", expected: { amount: 89, currency: "EUR" } } }));
+    const r = await createPayment.POST(req("/api/dashboard/hyp/create-payment", { body: { plan: "global", period: "monthly", locale: "fr" } }));
     assert.equal(r.status, 200, `reception checkout as today (${JSON.stringify(await r.clone().json())})`);
     assert.ok(mock.hypRequests.length > hyp, "reception: HYP (mock) signed the order");
   }
