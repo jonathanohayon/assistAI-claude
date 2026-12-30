@@ -5,6 +5,7 @@
 // The legacy single-plan email (sendSubscriptionConfirmationEmail) is NOT
 // built here and is unchanged.
 
+import { formatMoney } from "./money";
 import type { OrderLine } from "./order-lines";
 import { entryTitle, productTitle } from "./product-titles";
 import { siteBrand } from "./site-email";
@@ -45,14 +46,9 @@ export type OrderEmailT = (key: OrderEmailKey, vars?: Record<string, string | nu
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
-/** An amount with its symbol: no decimals when whole, two otherwise (overage cents). */
+/** An amount as the e-mail's reader writes it. */
 export function formatOrderAmount(amount: number, currency: string, locale: "fr" | "he" | "en"): string {
-  const whole = Math.round(amount * 100) % 100 === 0;
-  const n = amount.toLocaleString(locale === "he" ? "he-IL" : locale === "en" ? "en-US" : "fr-FR", {
-    minimumFractionDigits: whole ? 0 : 2,
-    maximumFractionDigits: whole ? 0 : 2,
-  });
-  return `${n} ${currency === "ILS" ? "₪" : "€"}`;
+  return formatMoney(amount, currency === "ILS" ? "ILS" : "EUR", locale);
 }
 
 export function lineLabel(line: OrderLine, locale: "fr" | "he" | "en", t: OrderEmailT): string {
