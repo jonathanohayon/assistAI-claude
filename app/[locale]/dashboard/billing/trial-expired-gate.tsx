@@ -16,22 +16,6 @@ import { PaymentHoldNotice, PaymentResultLine, PaymentStartErrorLine, RecentOrde
 
 type Period = "monthly" | "annual";
 
-/** A plan's price: the whole period's amount, so the word beside it is that period's. */
-export function GatePrice({ price, symbol, period }: { price: number; symbol: string; period: Period }) {
-  const t = useTranslations("DashboardBilling");
-  return (
-    <p className="mt-1">
-      <span className="font-display text-2xl font-bold tabular-nums text-[var(--color-foreground)]">
-        {price} {symbol}
-      </span>
-      <span className="text-xs text-[var(--color-muted-foreground)]">
-        {" "}
-        {t(period === "annual" ? "gatePerYear" : "gatePerMonth")}
-      </span>
-    </p>
-  );
-}
-
 /**
  * The plan grid, sized to its card count so no column is left empty (the
  * cards would otherwise sit to one side: left in LTR, right in RTL). One card
@@ -317,7 +301,15 @@ export function TrialExpiredGate({
                     <p className="font-display text-lg text-[var(--color-foreground)]">
                       {planName(p)}
                     </p>
-                    <GatePrice price={price} symbol={sym} period={period} />
+                    <p className="mt-1">
+                      <span className="font-display text-2xl font-bold tabular-nums text-[var(--color-foreground)]">
+                        {price} {sym}
+                      </span>
+                      <span className="text-xs text-[var(--color-muted-foreground)]">
+                        {" "}
+                        {t("gatePerMonth")}
+                      </span>
+                    </p>
                     {planCheckoutOpen && (
                       <button
                         type="button"
