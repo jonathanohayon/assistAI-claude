@@ -1779,6 +1779,7 @@
     "dangerKept": "Your payment and number records (amounts, dates, transaction references) are kept, without your name or e-mail address. A coded fingerprint of your e-mail address is kept, only so that it can't start a new trial.",
     "adminCannotDelete": "⚠️ As an admin, you can't self-delete from this menu (risk of locking out the instance). Ask another admin to delete you from the /admin panel.",
     "deleteButton": "Delete my account",
+    "deletePaidTime": "Your subscription is paid until {date}. If you delete your account now, you will lose that time.",
     "confirmRetypeEmailPre": "To confirm, retype your email",
     "errEmailMismatch": "The entered email doesn't match.",
     "errNetwork": "Network error",

@@ -245,6 +245,66 @@ async function main() {
     console.log("ok: every config of a call or a test starts with the fixed sentence, in both languages");
   }
   {
+    // The variables of a campaign's texts, over everything a call is given: a value comes out as written, wherever it is put.
+    const ROUTES = [await import("../../app/api/agent/campaign-config/route"), await import("../../app/api/agent/session-config/route")];
+    const [agent, campaign, contact] = [0xf01, 0xf02, 0xf03].map(id);
+    const EVERY = "[{{name}}|{{ Phone }}|{{ville}}|{{Date de visite}}|{{unknown}}]";
+    await db.execute(sql`INSERT INTO outbound_agents (id, user_id, name, agent_name, language, greeting, instructions, knowledge) VALUES
+      (${agent}, ${RECEPTION}, 'Mock', 'Dana', 'fr', ${`Greeting ${EVERY}`}, ${`Instructions ${EVERY}`}, ${`Knowledge ${EVERY}`})`);
+    await db.execute(sql`INSERT INTO campaigns (id, user_id, name, agent_id, goal_preset, objective, success_criteria) VALUES
+      (${campaign}, ${RECEPTION}, 'Mock', ${agent}, 'sales', ${`Objective ${EVERY}`}, ${`Success ${EVERY}`})`);
+    await db.execute(sql`INSERT INTO campaign_contacts (id, campaign_id, user_id, phone_number) VALUES (${contact}, ${campaign}, ${RECEPTION}, 'mock')`);
+    await db.execute(sql`INSERT INTO app_settings (key, value) VALUES ('campaign_goal_framings', ${JSON.stringify({ sales: `Framing ${EVERY}` })})`);
+    const given = async (values: readonly [string, string, string, string]) => {
+      const [name, phone, ville, date] = values;
+      await db.execute(sql`UPDATE campaign_contacts SET contact_name = ${name}, phone_number = ${phone}, vars = ${JSON.stringify({ ville, "date de visite": date })}::jsonb WHERE id = ${contact}`);
+      return Promise.all(
+        ROUTES.map(async (route) => {
+          const res = await route.GET(new NextRequest(`https://x.example.com/?origin=campaign&campaignId=${campaign}&contactId=${contact}`, { headers: { "x-internal-secret": INTERNAL } }));
+          assert.equal(res.status, 200);
+          const { updatedAt: _u, ...all } = (await res.json()) as Row;
+          return void _u, all;
+        }),
+      );
+    };
+    const MARKS = ["<<1>>", "<<2>>", "<<3>>", "<<4>>"] as const;
+    for (const withAgent of [true, false]) {
+      await db.execute(sql`UPDATE campaigns SET agent_id = ${withAgent ? agent : null} WHERE id = ${campaign}`);
+      const plain = await given(MARKS);
+      for (const all of plain) {
+        const said = `[${MARKS.join("|")}|{{unknown}}]`;
+        assert.equal(all.greetingInstructions, withAgent ? `Greeting ${said}` : "");
+        for (const part of ["Framing", "Tu appelles <<1>>.", "Objective", "Success", ...(withAgent ? ["Knowledge", "Instructions"] : [])]) assert.ok(String(all.instructions).includes(part.endsWith(".") ? part : `${part} ${said}`), part);
+      }
+      // Each value put where its mark was, and nothing else.
+      const put = (v: unknown, values: readonly string[]): unknown =>
+        typeof v === "string"
+          ? v.split(/(<<\d>>)/).map((x) => (/^<<\d>>$/.test(x) ? values[Number(x[2]) - 1] : x)).join("")
+          : Array.isArray(v)
+            ? v.map((x) => put(x, values))
+            : v && typeof v === "object"
+              ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, put(x, values)]))
+              : v;
+      for (const values of [
+        ["Ana", "+33199000001", "Lyon", "lundi"],
+        ["{{name}}{{phone}}{{ville}}{{date de visite}}", "{{name}}{{phone}}{{ville}}{{date de visite}}", "{{name}}{{phone}}{{ville}}{{date de visite}}", "{{name}}{{phone}}{{ville}}{{date de visite}}"],
+        ["{{ville}}", "{{date de visite}}", "{{phone}}", "{{name}}"],
+        ["{{", "}}", "name}}", "{{phone"],
+        ["$&", "$1", "$`", "$$"],
+        ["{agent_name}", "{x}", "Ici ?", "\"\"\"\n\n"],
+      ] as const) {
+        assert.deepEqual(await given(values), plain.map((all) => put(all, values)), values.join(" "));
+      }
+      // Without a name: the same texts, without the line that says it.
+      const nobody = ["", ...MARKS.slice(1)] as unknown as typeof MARKS;
+      assert.deepEqual(await given(nobody), plain.map((all) => put({ ...all, instructions: String(all.instructions).replace("Tu appelles <<1>>.\n\n", "") }, nobody)), "no name");
+    }
+    await db.execute(sql`DELETE FROM campaigns WHERE id = ${campaign}`);
+    await db.execute(sql`DELETE FROM outbound_agents WHERE id = ${agent}`);
+    await db.execute(sql`DELETE FROM app_settings WHERE key = 'campaign_goal_framings'`);
+    console.log("ok: everything a campaign's call is given holds a contact's values as written");
+  }
+  {
     const a = agentOf(await save(ONE, full()));
     const c = await config(String(a.id));
     const said = String(c.instructions);
