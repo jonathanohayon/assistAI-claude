@@ -23,7 +23,8 @@ import { useReducedMotionAfterMount } from "@/lib/use-reduced-motion-after-mount
 
 import { Link } from "@/i18n/navigation";
 import { fillPlanFeatures, OVERAGE_RATE_ILS_PER_MIN, type Plan } from "@/lib/plans";
-import { CURRENCY_META, type Currency } from "@/lib/landing-currency";
+import type { Currency } from "@/lib/landing-currency";
+import { formatMoney } from "@/lib/money";
 import { resolvePrice, type PlanPricingMap } from "@/lib/plan-pricing";
 
 // The currency table and the locale default (ILS for Hebrew AND French
@@ -104,31 +105,19 @@ export function useExchangeRates(): Record<Currency, number> {
  * EUR et ILS sont des prix admin EXACTS (mêmes que le checkout), USD est une
  * estimation marketing convertie depuis l'EUR via le taux FX. `eur`/`ils` sont
  * les montants admin pour la vue concernée (mensuel, annuel/12, ou total).
+ * `charged` = a price the customer pays (the month's, the year's total): its cents are shown when it has some.
+ * The year's twelfth and the USD estimate are rounded.
  */
-function formatPlanMoney(
+export function formatPlanMoney(
   eur: number,
   ils: number,
   currency: Currency,
   rates: Record<Currency, number>,
-  displayLocale?: string,
+  locale: string,
+  charged: boolean,
 ): string {
-  const amount =
-    currency === "EUR" ? eur : currency === "ILS" ? ils : eur * rates.USD;
-  return new Intl.NumberFormat(numberLocale(currency, displayLocale), {
-    style: "currency",
-    currency,
-    maximumFractionDigits: 0,
-  }).format(Math.round(amount));
-}
-
-/**
- * Number format of the PAGE language (fr-FR: "349 ₪", "0,90 ₪"), not of the
- * currency's country: ILS is now the default for French visitors too, and
- * the he-IL format put RTL marks and a decimal point into French prices.
- */
-const PAGE_NUMBER_LOCALE: Record<string, string> = { fr: "fr-FR", he: "he-IL", en: "en-US" };
-function numberLocale(currency: Currency, displayLocale?: string): string {
-  return (displayLocale && PAGE_NUMBER_LOCALE[displayLocale]) || CURRENCY_META[currency].locale;
+  const raw = currency === "EUR" ? eur : currency === "ILS" ? ils : eur * rates.USD;
+  return formatMoney(charged && currency !== "USD" ? raw : Math.round(raw), currency, locale);
 }
 
 /**
@@ -140,16 +129,11 @@ function formatPricePerMinute(
   amountIls: number,
   currency: Currency,
   rates: Record<Currency, number>,
-  displayLocale?: string,
+  locale: string,
 ): string {
   const amountEur = amountIls / rates.ILS;
   const converted = amountEur * rates[currency];
-  return new Intl.NumberFormat(numberLocale(currency, displayLocale), {
-    style: "currency",
-    currency,
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(converted);
+  return formatMoney(converted, currency, locale, true);
 }
 
 // Helpers locaux : pioche les variantes localisées (Plans namespace) avec
@@ -452,6 +436,7 @@ export function PlanCard({
         currency,
         rates,
         pageLocale,
+        billing === "monthly",
       )
     : null;
   const overagePrice = formatPricePerMinute(
@@ -469,6 +454,7 @@ export function PlanCard({
             currency,
             rates,
             pageLocale,
+            true,
           ),
         })
       : null;

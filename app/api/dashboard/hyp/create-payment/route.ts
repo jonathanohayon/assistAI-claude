@@ -16,6 +16,8 @@ import { alertAdmins } from "@/lib/alerts";
 import { logEvent } from "@/lib/logger";
 import { accountSite } from "@/lib/site-url";
 import { PAYMENT_BASE_ALERT, PAYMENT_BASE_UNAVAILABLE, hypReturnUrls, paymentReturnBase } from "@/lib/payment-base";
+import { openOrder } from "@/lib/order-attempts";
+import { parseShownAmount, sameAmount } from "@/lib/order-expected";
 import { createProductsOrder, type ProductsOrderBody } from "@/lib/order-create";
 import { planCheckoutAllowed, planCheckoutMode } from "@/lib/plan-checkout-switch";
 import { productOrdersAllowed, productOrdersMode } from "@/lib/product-orders-switch";
@@ -36,6 +38,7 @@ export async function POST(req: NextRequest) {
       plan?: string;
       period?: string;
       locale?: string;
+      expected?: unknown;
     }>(req);
     if (!parsed.ok) return parsed.response;
     // P4: the multi-line body `{ products: { base, addons }, period, locale }`
@@ -135,6 +138,14 @@ export async function POST(req: NextRequest) {
     const pricing = await getPlanPricingMap();
     const amount = resolvePrice(pricing, plan, period, currency);
 
+    // `expected` = the total the page showed, only ever COMPARED, before
+    // anything is written or sent: the order is for the amount on the screen.
+    const shown = parseShownAmount(body.expected);
+    if (!shown) return NextResponse.json({ error: "expected_required" }, { status: 400 });
+    if (!sameAmount(shown, { amount, currency })) {
+      return NextResponse.json({ error: "amount_changed", amount, currency }, { status: 409 });
+    }
+
     // No usable public base → refused BEFORE anything is written or sent to
     // HYP (it used to hand HYP "undefined/api/…": charged, never activated).
     // SITE4: on the PAYER's site, so a vox payer comes back to vox.
@@ -147,7 +158,7 @@ export async function POST(req: NextRequest) {
     const now = new Date();
     const expiresAt = new Date(now.getTime() + 30 * 60 * 1000);
 
-    const [order] = await db
+    const opened = await openOrder(guard.userId, now, (tx) => tx
       .insert(paymentOrders)
       .values({
         userId: guard.userId,
@@ -159,7 +170,9 @@ export async function POST(req: NextRequest) {
         status: "pending",
         expiresAt,
       })
-      .returning({ id: paymentOrders.id });
+      .returning({ id: paymentOrders.id }));
+    if ("refused" in opened) return NextResponse.json(opened.refused, { status: 429 });
+    const { order } = opened;
 
     // Audit row (lib/events/audit-events.ts): what was to be charged, proof
     // only (no locale, no price grid: it survives the account).

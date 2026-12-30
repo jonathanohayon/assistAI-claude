@@ -3043,6 +3043,7 @@
   }
   .vx-billing__order-error {
     margin-block-start: var(--vx-space-3);
+    scroll-margin-block-end: var(--vx-space-3);
   }
   .vx-account__wrap {
     padding-block-end: 72px;

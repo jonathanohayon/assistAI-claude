@@ -172,7 +172,3 @@ export function planByKey(key: string | null | undefined): Plan {
 export function isValidPlanKey(key: string | null | undefined): key is PlanKey {
   return PLANS.some((p) => p.key === key);
 }
-
-export function formatEuro(n: number): string {
-  return n.toLocaleString("fr-FR", { maximumFractionDigits: 0 });
-}

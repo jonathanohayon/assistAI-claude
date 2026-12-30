@@ -1,7 +1,8 @@
 // Test double for @/lib/db: no connection, ever. Every chain is recorded
 // (db.select / db.insert / db.update / db.execute ...). A select resolves to
 // the session user's row from the shared state; an insert ... returning
-// resolves to a fake order id; anything else resolves to [].
+// resolves to a fake order id; a transaction runs its callback on the same
+// double; anything else resolves to [].
 import { record, state } from "./state";
 
 function chain(kind: string): unknown {
@@ -30,10 +31,11 @@ function chain(kind: string): unknown {
   return proxy;
 }
 
-export const db = new Proxy(
+export const db: unknown = new Proxy(
   {},
   {
     get(_t, prop) {
+      if (prop === "transaction") return (run: (tx: unknown) => unknown) => run(db);
       return (...args: unknown[]) => {
         record(`db.${String(prop)}`, ...args);
         return chain(String(prop));

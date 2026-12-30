@@ -480,8 +480,9 @@ assert.deepEqual(fixtureFiles, [], "no file under app/ names a fixture (capture 
 assert.ok(IMPORTS_MOCK.test('import { MOCK_PAGES } from "@/lib/connectors/mock";'));
 assert.ok(IMPORTS_MOCK.test("const m = await import('../../lib/connectors/mock');"));
 assert.ok(!IMPORTS_MOCK.test('import type { ConnectorView } from "@/lib/connectors/types";'));
-// The view and the list stay client-safe: type-only imports in the view, no server module in either.
-assert.doesNotMatch(read("lib/connectors/list-view.ts").replace(/^import type .*$/gm, ""), /^import /m, "list-view: type imports only");
+// The view and the list stay client-safe: no server module in either.
+assert.doesNotMatch(read("lib/connectors/list-view.ts").replace(/^import type .*$/gm, "").replace('import { formatMoney } from "../money";\n', ""), /^import /m, "list-view: type imports, and the amounts' writing");
+assert.doesNotMatch(read("lib/money.ts"), /^import /m, "which imports nothing");
 assert.doesNotMatch(read("components/connectors/ConnectorsList.tsx"), /lib\/db|next\/headers|server-only|connectors\/mock|pricing-grid/, "ConnectorsList: client-safe");
 
 console.log("connectors-list: all assertions passed");

@@ -46,15 +46,18 @@ for (const l of ["fr", "en", "he"] as const) {
   }
   assert.equal(new Set(both.flat()).size, 6, `${l}: the hour and the day never say the same`);
   for (const url of [HELP, null]) assert.equal(text(line("failed", url)), M.paymentFailed, `${l}: the usual sentence, unchanged`);
+  for (const url of [HELP, null]) assert.equal(text(line("amount_changed", url)), M.paymentAmountChanged, `${l}: the amount, without contact`);
+  assert.ok(M.paymentAmountChanged && line("amount_changed", null).includes('role="alert"'), l);
+  if (l !== "he") assert.equal(M.paymentAmountChanged, JSON.parse(read(`messages/vox/${l}.json`)).Vox.account.billing.order.dialog.updated, `${l}: vox's words`);
   if (l === "he") continue;
   const E = JSON.parse(read(`messages/vox/${l}.json`)).Vox.account.billing.order.error;
   assert.deepEqual([E.too_many, E.too_many_today], [M.paymentTooManyNoContact, M.paymentTooManyTodayNoContact], `${l}: the same words on vox, where the link after them says « write to us »`);
 }
 
-// 3. Both reception pages show that line, from the answer's own status.
-for (const p of ["client.tsx", "trial-expired-gate.tsx"]) {
+// 3. Both reception pages show that line, from the answer's own status (both ask in payment-start.ts).
+for (const [p, asks] of [["client.tsx", "payment-start.ts"], ["trial-expired-gate.tsx", "payment-start.ts"]]) {
   const src = read(`app/[locale]/dashboard/billing/${p}`);
-  assert.match(src, /paymentStartError\(res\.status, data\)/, p);
+  assert.match(read(`app/[locale]/dashboard/billing/${asks}`), /paymentStartError\(res\.status, data\)/, asks);
   assert.match(src, /<PaymentStartErrorLine error=\{error\} supportUrl=\{supportUrl\}/, p);
 }
 assert.match(read("components/vox/OrderPlan.tsx"), /WITH_CONTACT: readonly string\[\] = \["general", "overage_currency", "too_many", "too_many_today"\][\s\S]*\{contact && WITH_CONTACT\.includes\(error\.kind\) \?/);
