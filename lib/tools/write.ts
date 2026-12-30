@@ -85,7 +85,7 @@ export async function writeTools(
       .where(eq(agentConfigs.userId, userId))
       .for("update");
     if (!row) return { ok: false, status: 404, body: { error: "not_found" } };
-    const toggles = await getTileToggles(userId);
+    const toggles = await getTileToggles(userId, tx);
     const plan = planReceptionistToolsWrite(row, toggles, patch);
     if (!plan.ok) return { ok: false, status: 400, body: { error: plan.error, fields: plan.fields } };
     const refused = clientAgentRefused(currentReceptionistTools(row, toggles), plan.tools, clientAgentEnabled);

@@ -108,7 +108,7 @@ async function main() {
 
   // 5. The guard runs before `next build`.
   const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
-  assert.match(pkg.scripts.build, /^node scripts\/check-dev-only\.mjs && next build$/);
+  assert.match(pkg.scripts.build, /^node scripts\/check-dev-only\.mjs && node scripts\/patch-postgres\.mjs && next build && node scripts\/patch-postgres\.mjs --built$/);
 
   console.log("ALL OAUTH-CALLBACK-DEV-ONLY TESTS PASSED");
 }

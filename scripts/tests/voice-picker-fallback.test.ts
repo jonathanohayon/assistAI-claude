@@ -203,10 +203,10 @@ async function main() {
     assert.match(steps, /language: inboundCallLanguage\(input\.config, input\.connectorVoice \? input\.connectorVoiceV2 : null\),/);
     const load = code("lib/voice/choice-load.ts");
     assert.match(load, /inboundCallVoice\(\{ config: row, connectorVoice, connectorVoiceV2, decision, languages \}\)/);
-    assert.match(load, /decideInboundEngine\(userId, config, NO_ENGINE_ALERT\)/, "the picker decides like the calls, silently");
+    assert.match(load, /decideInboundEngine\(userId, config, NO_ENGINE_ALERT, on && inboundReadsOn\(on\)\)/, "the picker decides like the calls, silently");
     assert.match(load, /const served = await callVoiceForChoice\(row, null\);/);
     const vc = code("lib/connectors/voice-choice.ts");
-    assert.match(vc, /\(await callVoiceForChoice\(cfg, own, agentV2\)\) \?\? connectorVoiceForCall\(own, effectiveRealtimeProvider\(cfg\.realtimeProvider\)\)/);
+    assert.match(vc, /\(await callVoiceForChoice\(cfg, own, agentV2, undefined, tx\)\) \?\? connectorVoiceForCall\(own, effectiveRealtimeProvider\(cfg\.realtimeProvider\)\)/);
     assert.match(vc, /voiceChoiceOn\(served, voiceEngineOf\(served\), inboundCallLanguage\(cfg, agentV2\), isAdmin\)/);
     // Every voice-choice builder goes through choice-load (no direct tenantVoiceChoice elsewhere).
     for (const f of ["app/api/dashboard/config/route.ts", "app/api/admin/configs/[userId]/route.ts", "lib/admin/tenant-config-deps.ts", "app/[locale]/dashboard/config/config-page.tsx", "app/admin/users/[userId]/admin-config-page.tsx"]) {

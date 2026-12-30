@@ -13,5 +13,8 @@ export async function register(): Promise<void> {
   if (process.env.NEXT_RUNTIME === "nodejs") {
     const { installConsoleMask } = await import("./lib/console-mask");
     installConsoleMask();
+    // The e-mail about lost database connections; its code loads when one is sent.
+    const { setConnectionLostMailer } = await import("./lib/db/connection-lost");
+    setConnectionLostMailer(async (count) => (await import("./lib/db/connection-lost-mail")).mailConnectionsLost(count));
   }
 }
