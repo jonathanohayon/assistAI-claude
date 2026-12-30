@@ -210,6 +210,9 @@ jobs:
           bash scripts/ci/run-logged.sh pg-version "$bin/postgres" --version
       - name: DB suites, each alone
         run: bash scripts/ci/run-logged.sh db-shard-${{ matrix.shard }} env -u DATABASE_URL bash scripts/ci/db-shard.sh ${{ matrix.shard }} 6
+      - name: The two unit cases that need a real server (a skip fails)
+        if: matrix.shard == 2
+        run: bash scripts/ci/run-logged.sh server-cases env -u DATABASE_URL bash scripts/ci/server-cases.sh
       - name: Log scan (public logs)
         if: always() && (steps.checkout.outcome == 'success' || steps.checkout-again.outcome == 'success')
         run: node scripts/ci/log-scan.mjs --scan "$CI_LOG_DIR"
