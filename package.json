@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "node scripts/check-dev-only.mjs && next build",
+    "build": "node scripts/check-dev-only.mjs && node scripts/patch-postgres.mjs && next build && node scripts/patch-postgres.mjs --built",
     "start": "node scripts/migrate.mjs && next start",
     "lint": "eslint",
     "test": "node scripts/run-unit-tests.mjs",
@@ -37,7 +37,7 @@
     "next-intl": "^4.11.1",
     "openai": "^6.36.0",
     "papaparse": "^5.5.3",
-    "postgres": "^3.4.9",
+    "postgres": "3.4.9",
     "react": "19.2.4",
     "react-dom": "19.2.4",
     "recharts": "^2.15.4",

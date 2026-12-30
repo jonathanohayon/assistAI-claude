@@ -2,7 +2,8 @@
 #   1. refuse a provider key / non-local DB URL in the job env (the runner's own node);
 #   2. Node 24 with the npm cache keyed by package-lock.json;
 #   3. `npm ci` from the lockfile with npm 10.9.9 (the build's npm, as the PM's
-#      verify-pr.sh), output through the log wrapper.
+#      verify-pr.sh), output through the log wrapper;
+#   4. the database driver's changes (scripts/patch-postgres.mjs).
 name: ci-setup
 description: Provider-env refusal, Node, npm ci from the lockfile
 inputs:
@@ -25,3 +26,7 @@ runs:
       if: inputs.install == 'true'
       shell: bash
       run: bash scripts/ci/run-logged.sh npm-ci npx -y npm@10.9.9 ci --no-audit --no-fund
+    - name: Database driver changes (as `npm run build` makes them)
+      if: inputs.install == 'true'
+      shell: bash
+      run: node scripts/patch-postgres.mjs

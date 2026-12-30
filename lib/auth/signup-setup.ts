@@ -182,7 +182,7 @@ export async function verifyAccountInTx(
 
   // agent_configs back to the seed, the per-product trials from now.
   await tx.delete(agentConfigs).where(sql`${agentConfigs.userId} = ${row.id}`);
-  await tx.insert(agentConfigs).values({ userId: row.id, ...(await agentConfigSeed(site, TRIAL_PLAN_KEY, locale)) });
+  await tx.insert(agentConfigs).values({ userId: row.id, ...(await agentConfigSeed(site, TRIAL_PLAN_KEY, locale, tx)) });
   await tx.delete(accountProductTrials).where(sql`${accountProductTrials.userId} = ${row.id}`);
   for (const product of signupTrialProducts(site, door, env)) {
     const w = start.productTrialsEnded ? endedProductTrialWindow(now, product) : productTrialWindow(now, product);
