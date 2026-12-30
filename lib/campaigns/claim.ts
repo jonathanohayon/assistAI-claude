@@ -33,6 +33,14 @@ export interface CampaignJob {
   goalPreset: string;
 }
 
+/**
+ * next_attempt_at of a contact put behind the others who wait: a date in 1970,
+ * so due at once, and later for those put there later. No other write gives
+ * a date before 2000: elsewhere the order is created_at's alone.
+ */
+export const afterTheOthersSql = (): SQL => sql`to_timestamp(extract(epoch FROM now()) / 1000)`;
+const WAITING_ORDER = sql.raw("CASE WHEN cc.next_attempt_at < '2000-01-01' THEN cc.next_attempt_at END NULLS FIRST, cc.created_at");
+
 /** pg_try_advisory_xact_lock key of the claim (any fixed bigint; "cclaim" in ASCII). */
 export const CLAIM_LOCK_KEY = 0x63636c61696d;
 
@@ -142,7 +150,7 @@ export async function claimStatementUnlocked(
     ),
     ranked AS (
       SELECT cc.id, cc.created_at,
-        row_number() OVER (PARTITION BY c.id ORDER BY cc.created_at) AS rn,
+        row_number() OVER (PARTITION BY c.id ORDER BY ${WAITING_ORDER}) AS rn,
         c.concurrency - (
           SELECT count(*) FROM campaign_contacts x
           WHERE x.campaign_id = c.id AND x.status IN ('claimed', 'calling')
@@ -160,7 +168,7 @@ export async function claimStatementUnlocked(
       FROM campaign_contacts cc
       WHERE cc.id IN (SELECT id FROM ranked WHERE rn <= free_slots)
         AND cc.status = 'queued'
-      ORDER BY cc.created_at
+      ORDER BY ${WAITING_ORDER}
       LIMIT ${n}
       FOR UPDATE OF cc SKIP LOCKED
     ),

@@ -8,12 +8,13 @@
 // calls. So whichever comes second sees the other: a call marked first
 // refuses the deletion, an agent deleted first refuses the call.
 
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 
-import { campaignCall, type CallContact } from "@/lib/agent/session-config/campaign-call";
+import { campaignCall, type CallContact, type CampaignCallInput } from "@/lib/agent/session-config/campaign-call";
 import { outboundSessionInstructions } from "@/lib/agent/session-instructions";
 import { alertAdmins } from "@/lib/alerts";
 import { userIdOnSite } from "@/lib/auth/account-lookup";
+import { afterTheOthersSql } from "@/lib/campaigns/claim";
 import { stuckContactSql } from "@/lib/campaigns/release";
 import { db } from "@/lib/db";
 import { appSettings, campaignContacts, campaigns, outboundAgents, users, type OutboundAgent } from "@/lib/db/schema";
@@ -30,8 +31,8 @@ type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 /** Why a campaign places no call: it has no agent of the app, or its agent's calls don't open with today's sentence and rules. */
 export type AgentRefusal = "no_app_agent" | "agent_not_up_to_date";
-/** "contact_text": the agent is right, but not once filled in with this contact. */
-export type DialRefusal = AgentRefusal | "account_gone" | "contact_text";
+/** "contact_text": the agent is right, but not once filled in with this contact. "not_running": paused since the contact was claimed. */
+export type DialRefusal = AgentRefusal | "account_gone" | "contact_text" | "not_running";
 
 class Refused extends Error {
   constructor(readonly refusal: DialRefusal) {
@@ -42,7 +43,7 @@ class Refused extends Error {
 const NOBODY: CallContact = { contactName: "", phoneNumber: "", vars: {} };
 
 /** The texts as the call gets them, but for the block of its engine's languages, which comes after them. */
-function opensRight(call: Parameters<typeof campaignCall>[0] & { agent: OutboundAgent }): boolean {
+function opensRight(call: CampaignCallInput & { agent: OutboundAgent }): boolean {
   const sentence = openingSentence(call.agent.language, (call.agent.mission as AppMission).companyName);
   if (sentence === null) return false;
   const { greetingInstructions, instructionsInput } = campaignCall(call);
@@ -54,8 +55,9 @@ async function checkAndMark<T extends CallContact>(
   tx: Tx,
   accountId: string,
   campaignId: string,
-  shared: Pick<Parameters<typeof campaignCall>[0], "accountSheet" | "framings">,
+  shared: Pick<CampaignCallInput, "accountSheet" | "framings">,
   mark: (tx: Tx) => Promise<T[]>,
+  running: boolean,
 ): Promise<T[]> {
   const [account] = await tx.select({ id: users.id }).from(users).where(userIdOnSite(CALL_CENTRES_SITE, accountId)).for("key share");
   if (!account) throw new Refused("account_gone");
@@ -64,6 +66,7 @@ async function checkAndMark<T extends CallContact>(
     .from(campaigns)
     .where(and(eq(campaigns.id, campaignId), eq(campaigns.userId, account.id)))
     .for("key share");
+  if (running && campaign && campaign.status !== "running") throw new Refused("not_running");
   if (!campaign?.agentId) throw new Refused("no_app_agent");
   const [agent] = await tx
     .select()
@@ -73,24 +76,29 @@ async function checkAndMark<T extends CallContact>(
   if (!agent || !isCallCentresAppAgent(agent.mission)) throw new Refused("no_app_agent");
   // Wrong with nobody's data: the agent's own fault, whoever is called.
   if (!opensRight({ campaign, agent, contact: NOBODY, ...shared })) throw new Refused("agent_not_up_to_date");
+  // An accepted text ends the run of wrong ones. The campaign's lock comes before the contact's, as everywhere.
+  const endsRun = wrongTextsOf(campaign.callWindow).length > 0;
+  if (endsRun) await tx.select({ id: campaigns.id }).from(campaigns).where(eq(campaigns.id, campaign.id)).for("no key update");
   const marked = await mark(tx);
   if (!marked.every((contact) => opensRight({ campaign, agent, contact, ...shared }))) throw new Refused("contact_text");
+  if (endsRun && marked.length > 0) await tx.update(campaigns).set({ callWindow: withoutWrongTexts }).where(eq(campaigns.id, campaign.id));
   return marked;
 }
 
 /**
  * Runs `mark`, the write that says a call is being dialled, in the check's
  * own transaction, and checks the texts of the contact it returns. "unread" =
- * the check itself failed: no call either.
+ * the check itself failed: no call either. `running`: only while the campaign runs.
  */
 export async function markIfAllowed<T extends CallContact>(
   accountId: string,
   campaignId: string,
   mark: (tx: Tx) => Promise<T[]>,
+  { running = false } = {},
 ): Promise<{ ok: true; marked: T[] } | { ok: false; refusal: DialRefusal | "unread"; error?: unknown }> {
   try {
     const shared = { accountSheet: await accountSheetForOutbound(accountId), framings: await getCampaignGoalFramings() };
-    const marked = await db.transaction((tx) => checkAndMark(tx, accountId, campaignId, shared, mark));
+    const marked = await db.transaction((tx) => checkAndMark(tx, accountId, campaignId, shared, mark, running));
     await noteCheck("read");
     return { ok: true, marked };
   } catch (error) {
@@ -158,6 +166,75 @@ export async function dialWhileAccountExists<T>(accountId: string, dial: () => P
   }
 }
 
+/** campaigns.call_window, a key of ours that no screen reads: the ids of its contacts set aside since the last accepted text. A change of the call hours writes the column anew, and the run with it. */
+const WRONG_TEXTS = "wrongTexts";
+/** This many contacts in a row: the fault is not theirs. */
+const WRONG_TEXTS_LIMIT = 3;
+const withoutWrongTexts = sql`${campaigns.callWindow} - ${WRONG_TEXTS}::text`;
+
+function wrongTextsOf(callWindow: unknown): string[] {
+  const ids = (callWindow as Record<string, unknown> | null)?.[WRONG_TEXTS];
+  return Array.isArray(ids) ? ids.filter((id) => typeof id === "string") : [];
+}
+
+/**
+ * A contact whose own text is wrong: 'failed', no attempt counted, no call (a
+ * dial that fails leaves its attempts). A final status, so no turn takes it
+ * again. The third in a row pauses the campaign instead, and puts the three
+ * back behind the others who wait. The campaign's lock makes two turns count
+ * one after the other.
+ */
+export async function setAside(accountId: string, campaignId: string, contactId: string): Promise<void> {
+  const done = await db.transaction(async (tx) => {
+    const [campaign] = await tx
+      .select({ status: campaigns.status, callWindow: campaigns.callWindow })
+      .from(campaigns)
+      .where(and(eq(campaigns.id, campaignId), eq(campaigns.userId, accountId)))
+      .for("no key update");
+    if (!campaign) return null;
+    const aside = await tx
+      .update(campaignContacts)
+      .set({ status: "failed", claimedAt: null, nextAttemptAt: null, attempts: sql`greatest(${campaignContacts.attempts} - 1, 0)` })
+      .where(and(eq(campaignContacts.id, contactId), eq(campaignContacts.status, "claimed")))
+      .returning({ id: campaignContacts.id });
+    if (aside.length === 0) return null;
+    const wrong = [...new Set([...wrongTextsOf(campaign.callWindow), contactId])];
+    if (wrong.length < WRONG_TEXTS_LIMIT) {
+      await tx
+        .update(campaigns)
+        .set({ callWindow: sql`${campaigns.callWindow} || jsonb_build_object(${WRONG_TEXTS}::text, ${JSON.stringify(wrong)}::jsonb)` })
+        .where(eq(campaigns.id, campaignId));
+      return { paused: false };
+    }
+    await tx
+      .update(campaigns)
+      .set({ callWindow: withoutWrongTexts, updatedAt: sql`now()`, ...(campaign.status === "running" ? { status: "paused" } : {}) })
+      .where(eq(campaigns.id, campaignId));
+    await tx
+      .update(campaignContacts)
+      .set({ status: "queued", nextAttemptAt: afterTheOthersSql() })
+      .where(and(eq(campaignContacts.campaignId, campaignId), inArray(campaignContacts.id, wrong), eq(campaignContacts.status, "failed")));
+    return { paused: true };
+  });
+  if (!done) return;
+  await logEvent({
+    source: "web",
+    event: "campaign_dial_skipped",
+    message: "Not dialled: contact_text",
+    userId: accountId,
+    metadata: { campaignId, contactId, reason: "contact_text" },
+  });
+  if (!done.paused) return;
+  await logPause(accountId, campaignId, "call_text_wrong");
+  // Told at any hour: nothing repeats it, the campaign no longer runs.
+  await alertAdmins({
+    key: `call_text_wrong:${campaignId}`,
+    subject: "Call centres: a campaign was paused, its calls' texts are wrong",
+    body: `Campaign ${campaignId}: ${WRONG_TEXTS_LIMIT} contacts in a row were not called, because their call would not open as it should. The campaign is paused and they wait again. Check its agent, then the columns of its contact file.`,
+    dedupMs: DAY_MS,
+  });
+}
+
 /** Pauses a running campaign. The reason is in the event, where the live view of a campaign reads its other reasons. */
 export async function pauseCampaign(accountId: string, campaignId: string, reason: AgentRefusal): Promise<void> {
   const paused = await db
@@ -165,7 +242,10 @@ export async function pauseCampaign(accountId: string, campaignId: string, reaso
     .set({ status: "paused", updatedAt: sql`now()` })
     .where(and(eq(campaigns.id, campaignId), eq(campaigns.userId, accountId), eq(campaigns.status, "running")))
     .returning({ id: campaigns.id });
-  if (paused.length === 0) return;
+  if (paused.length > 0) await logPause(accountId, campaignId, reason);
+}
+
+async function logPause(accountId: string, campaignId: string, reason: AgentRefusal | "call_text_wrong"): Promise<void> {
   await logEvent({
     source: "web",
     event: "campaign_pause",

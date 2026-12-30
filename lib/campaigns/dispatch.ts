@@ -6,7 +6,7 @@ import { and, eq, sql } from "drizzle-orm";
 
 import { db } from "@/lib/db";
 import { appSettings, campaignContacts } from "@/lib/db/schema";
-import { dialWhileAccountExists, markIfAllowed, pauseCampaign, type DialRefusal as AgentDialRefusal } from "@/lib/call-centres-api/dial-check";
+import { dialWhileAccountExists, markIfAllowed, pauseCampaign, setAside, type DialRefusal as AgentDialRefusal } from "@/lib/call-centres-api/dial-check";
 import { CALL_CENTRES_SITE } from "@/lib/call-centres-api/site";
 import { claimCampaignJobs, claimSkipped, type CampaignJob } from "@/lib/campaigns/claim";
 import { inCallHoursSql, unusableTimezoneSql } from "@/lib/campaigns/call-hours";
@@ -144,38 +144,18 @@ async function unclaim(contactId: string, waitMinutes = 0): Promise<void> {
 }
 
 /**
- * A contact the campaign can't call as its data stands: 'skipped', no attempt
- * counted. A final status, so no turn takes it again; the campaign goes on and
- * can end. A relaunch queues it again, and it is checked again.
- */
-async function setAside(job: CampaignJob, reason: string): Promise<void> {
-  const aside = await db
-    .update(campaignContacts)
-    .set({ status: "skipped", claimedAt: null, nextAttemptAt: null, attempts: sql`greatest(${campaignContacts.attempts} - 1, 0)` })
-    .where(and(eq(campaignContacts.id, job.contactId), eq(campaignContacts.status, "claimed")))
-    .returning({ id: campaignContacts.id });
-  if (aside.length === 0) return;
-  await logEvent({
-    source: "web",
-    event: "campaign_dial_skipped",
-    message: `Not dialled: ${reason}`,
-    userId: job.campaignUserId,
-    metadata: { campaignId: job.campaignId, contactId: job.contactId, reason },
-  });
-}
-
-/**
  * A call the call-centres app's check refused. A campaign without a usable
  * agent is paused, with the reason, and the contact waits, its attempt given
- * back; a contact whose own text is wrong is set aside; a check that could not
- * be read is made again a few minutes later. Never throws: a contact that
- * stays 'claimed' is queued again by the claim after 10 minutes, and the other
- * accounts' calls of this turn go on.
+ * back; so does the contact of a campaign paused meanwhile. A contact whose
+ * own text is wrong is set aside. A check that could not be read is made again
+ * a few minutes later. Never throws: a contact that stays 'claimed' is queued
+ * again by the claim after 10 minutes, and the other accounts' calls of this
+ * turn go on.
  */
 async function holdBack(job: CampaignJob, refusal: AgentDialRefusal | "unread"): Promise<void> {
   let retry = refusal === "unread";
   try {
-    if (refusal === "contact_text") return await setAside(job, refusal);
+    if (refusal === "contact_text") return await setAside(job.campaignUserId, job.campaignId, job.contactId);
     if (refusal === "no_app_agent" || refusal === "agent_not_up_to_date") await pauseCampaign(job.campaignUserId, job.campaignId, refusal);
   } catch {
     retry = true;
@@ -313,7 +293,7 @@ export async function dispatchDueJobs(
         });
       if (job.site === CALL_CENTRES_SITE) {
         // Its agent is read in the mark's transaction (lib/call-centres-api/dial-check.ts).
-        const checked = await markIfAllowed(job.campaignUserId, job.campaignId, mark);
+        const checked = await markIfAllowed(job.campaignUserId, job.campaignId, mark, { running: true });
         if (!checked.ok) {
           await holdBack(job, checked.refusal);
           continue;
