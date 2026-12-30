@@ -12,7 +12,7 @@
 
 import { createHash } from "node:crypto";
 
-import { and, eq, gt, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, sql } from "drizzle-orm";
 
 import { db } from "@/lib/db";
 import { calls, events } from "@/lib/db/schema";
@@ -71,12 +71,12 @@ export function forgetEnds(): void {
   kept.clear();
 }
 
-/** The owner's e-mail about this call left already (lib/owner-recap-email-send.ts). */
-export async function recapMailed(userId: string, callRowId: string): Promise<boolean> {
+/** This call's recap left by e-mail (lib/owner-recap-email-send.ts), or its line is in the account's sheet: the route's last step, after the recap, sent or not. */
+export async function recapDone(userId: string, callRowId: string): Promise<boolean> {
   const rows = await db
     .select({ id: events.id })
     .from(events)
-    .where(and(eq(events.userId, userId), eq(events.event, "email_sent_owner"), sql`${events.metadata}->>'callId' = ${callRowId}`))
+    .where(and(eq(events.userId, userId), inArray(events.event, ["email_sent_owner", "call_log_added"]), sql`${events.metadata}->>'callId' = ${callRowId}`))
     .limit(1);
   return rows.length > 0;
 }

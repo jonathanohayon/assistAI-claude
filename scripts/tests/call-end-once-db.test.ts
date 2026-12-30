@@ -125,10 +125,19 @@ async function main() {
   await db.execute(sql`INSERT INTO events (source, event, message, user_id, metadata) VALUES ('email', 'email_sent_owner', 'mock', ${USER}, ${JSON.stringify({ callId: row.id })}::jsonb)`);
   assert.deepEqual(await post(said), { status: 200, json: { ok: true, callId: row.id } });
   await db.execute(sql`DELETE FROM events WHERE event = 'email_sent_owner'`);
+  // No recap for this account, but its line is in the sheet: finished too. Another call's line doesn't count.
+  const line = (id: string) => db.execute(sql`INSERT INTO events (source, event, message, user_id, metadata) VALUES ('sheets', 'call_log_added', 'mock', ${USER}, ${JSON.stringify({ callId: id })}::jsonb)`);
+  await line(a.json.callId as string);
+  forgetEnds();
+  assert.equal((await post(said)).status, 500, "another call's line");
+  await line(row.id);
+  forgetEnds();
+  assert.deepEqual(await post(said), { status: 200, json: { ok: true, callId: row.id } });
+  await db.execute(sql`DELETE FROM events WHERE event = 'call_log_added'`);
   await db.execute(sql`UPDATE calls SET whatsapp_owner_sid = 'SMtest' WHERE id = ${row.id}`);
   forgetEnds();
   assert.deepEqual(await post(said), { status: 200, json: { ok: true, callId: row.id } });
-  assert.equal(await failed(), 2, "nothing ran again");
+  assert.equal(await failed(), 3, "nothing ran again");
   console.log("ok: 4. a failed end is tried again; a finished one is not repeated");
 
   // 5. The first try sends the short recap, its summary fails; the next one sums the call up and keeps what was sent.

@@ -12,7 +12,7 @@ import { requireInternalSecret } from "@/lib/api/auth-guards";
 import { callInsertValues, parseCallEndBody, testCallInsertValues, type CallEndInput } from "@/lib/call-end-body";
 import { fireAgentCallEnd } from "@/lib/connectors/agent-alert-deps";
 import { attributionFromToken } from "@/lib/connectors/call-attribution";
-import { endKey, endOnce, recapMailed, saveCall, type EndAnswer } from "@/lib/calls/save-once";
+import { endKey, endOnce, recapDone, saveCall, type EndAnswer } from "@/lib/calls/save-once";
 import { db } from "@/lib/db";
 import { calls } from "@/lib/db/schema";
 import { getTenantGoogleClients } from "@/lib/google";
@@ -157,8 +157,8 @@ async function endCall(parsed: CallEndInput, callId: string | null, saved: () =>
   const attribution = await attributionFromToken(parsed.connectorRoute, user.id);
   const { row: callRow, again } = await saveCall({ ...callInsertValues(parsed, user.id, callId), ...attribution });
   saved();
-  // Nothing is left to do (summed up, or nothing to sum up, and its recap went out): only the answer was lost.
-  if (again && (callRow.summary || transcript.length === 0) && (callRow.whatsappOwnerSid || (await recapMailed(user.id, callRow.id)))) return answer({ ok: true, callId: callRow.id });
+  // Nothing is left to do (summed up, or nothing to sum up, and its recap went out or its sheet line is written): only the answer was lost.
+  if (again && (callRow.summary || transcript.length === 0) && (callRow.whatsappOwnerSid || (await recapDone(user.id, callRow.id)))) return answer({ ok: true, callId: callRow.id });
   // The record is stored: the recovery of an announced « call-end not
   // delivered » incident (lib/agent/call-end-alert.ts), fired and forgotten.
   void fireCallEndDelivered(user.id);
