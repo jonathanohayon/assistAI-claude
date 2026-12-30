@@ -20,8 +20,12 @@ export const watchTimes = {
 
 /** What the driver says of a connection (scripts/patch-postgres.mjs): a request waits, the site ended it, or neither. Anything else counts as neither. */
 type State = "waits" | "ended" | "";
+/** `over`: the encrypted socket the driver put over this one, which it reads and writes. */
+type DriverSocket = Socket & { over?: Socket };
+/** Closes the one the driver uses; the one under it closes with it. */
+const close = (socket: DriverSocket) => void (socket.over ?? socket).destroy();
 /** `openedAt`: the first byte received, so never before the database that sent it started. `since`: in this state, with nothing received. */
-type Watched = { socket: Socket; state: () => State; openedAt: number; last: State; read: number; since: number };
+type Watched = { socket: DriverSocket; state: () => State; openedAt: number; last: State; read: number; since: number };
 /** `id`: the database's own start time, the same at every answer until it starts again. */
 type Answer = { id: string; runningMs: number };
 type Start = { id: string; at: number };
@@ -55,7 +59,7 @@ export function connectionWatch(ask: () => Promise<Answer>) {
     try {
       // Measured from before the question: a connection never looks older than it is.
       watch.start = startOf(await ask(), askedAt, watch.start);
-      for (const w of olderThan(all, watch.start.at, askedAt)) w.socket.destroy();
+      for (const w of olderThan(all, watch.start.at, askedAt)) close(w.socket);
     } catch {
       // No answer: nothing is known, nothing is closed; asked again.
     } finally {
@@ -74,14 +78,14 @@ export function connectionWatch(ask: () => Promise<Answer>) {
       if (last !== w.last || read !== w.read || last === "") Object.assign(w, { last, read, since: at });
       if (w.socket.destroyed) all.delete(w);
       else if (at - w.since < watchTimes.waitMs) continue;
-      else if (last === "ended") w.socket.destroy();
+      else if (last === "ended") close(w.socket);
       else waits = true;
     }
     if (waits && !watch.asking && at - watch.askedAt >= watchTimes.everyMs) void check();
   }, watchTimes.tickMs);
   watch.timer.unref();
 
-  return (socket: Socket, state: () => State): void => {
+  return (socket: DriverSocket, state: () => State): void => {
     const w: Watched = { socket, state, openedAt: Infinity, last: "", read: 0, since: now() };
     socket.once("data", () => (w.openedAt = now()));
     all.add(w);
@@ -91,14 +95,14 @@ export function connectionWatch(ask: () => Promise<Answer>) {
 /** How long the database has been running, asked on a connection of its own, closed after. */
 export function askRunning(driver: typeof postgres, url: string): () => Promise<Answer> {
   return async () => {
-    const sockets: Socket[] = [];
+    const sockets: DriverSocket[] = [];
     const options = {
       max: 1,
       prepare: false,
       fetch_types: false,
       connect_timeout: Math.ceil(watchTimes.answerMs / 1000),
       onnotice: () => undefined,
-      watch: (socket: Socket) => void sockets.push(socket),
+      watch: (socket: DriverSocket) => void sockets.push(socket),
     };
     const one = driver(url, options);
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -111,7 +115,7 @@ export function askRunning(driver: typeof postgres, url: string): () => Promise<
       clearTimeout(timer);
       void one.end({ timeout: 0 }).catch(() => undefined);
       // Its goodbye has a moment to leave; then it is closed, answered or not.
-      setTimeout(() => sockets.forEach((s) => s.destroy()), watchTimes.tickMs).unref();
+      setTimeout(() => sockets.forEach(close), watchTimes.tickMs).unref();
     }
   };
 }

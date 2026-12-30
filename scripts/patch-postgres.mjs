@@ -10,7 +10,8 @@
 //   6. `renewed`: the site's log says at start that the changes are there;
 //   7. a statement joins the queue once it is ready to be sent; one that is
 //      refused before that is not in it;
-//   8. `watch`: receives each new socket and what its connection is doing
+//   8. `watch`: receives each new socket and what its connection is doing; an
+//      encrypted connection's socket is the `over` of the first one
 //      (lib/db/older-connections.ts).
 // It starts from the original driver, or from the one changed before (1 to 7).
 // Every line is checked: another version, or a line that differs, stops the
@@ -25,7 +26,7 @@ import { fileURLToPath } from "node:url";
 
 export const VERSION = "3.4.9";
 /** Raise the number with each set of changes: `--built` looks for it, the site's log shows it. */
-export const REVISION = "connections-renewed-5";
+export const REVISION = "connections-renewed-6";
 
 /** The set of changes before this one: a driver that holds it receives what is new only. */
 export const BEFORE = "connections-renewed-4";
@@ -36,6 +37,7 @@ export const NEW = {
       "        : new net.Socket()\n",
       "        : new net.Socket()\n      options.watch && options.watch(x, () => terminated ? 'ended' : query || sent.length ? 'waits' : '')\n",
     ],
+    ["    socket = tls.connect(options)\n", "    socket = socket.over = tls.connect(options)\n"],
   ],
   "index.js": [["    socket          : o.socket,\n", "    socket          : o.socket,\n    watch           : o.watch,\n"]],
 };

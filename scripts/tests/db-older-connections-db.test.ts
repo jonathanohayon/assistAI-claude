@@ -7,14 +7,16 @@
 //      question at a time, for two pools as for one;
 //   4. a connection asked for before the database started, open after: kept;
 //   5. a refused opening, an unknown name, a name that changes address;
-//   6. a connection the site ended, whose close never comes, is closed; one
+//   6. queries sent all along while the older connections are closed: each ends
+//      with its own answer or with an error, and no error reaches nobody;
+//   7. a connection the site ended, whose close never comes, is closed; one
 //      that waits for nothing asks nothing; a state not known closes nothing.
 // Skipped in a plain `npm test`. Run: bash scripts/db-older-connections-db.sh
 
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import dns from "node:dns";
-import { connect, createServer, type AddressInfo, type Socket } from "node:net";
+import net, { connect, createServer, type AddressInfo, type Socket } from "node:net";
 
 const { OLDER_DB_URL: url, OLDER_DB_DIR: dir, OLDER_DB_SSL: mode } = process.env;
 if (!url || !dir || !mode) {
@@ -259,6 +261,46 @@ async function main() {
 
   // 6.
   address = "127.0.0.1";
+  await back("the first address again");
+  const text = "x".repeat(1_100); // sent at once, not with the next ones
+  let n = 0;
+  const own = () => {
+    const id = ++n;
+    return db.execute<{ id: number }>(sql.raw(`SELECT ${id} AS id, '${text}' AS t`)).then((a) => (a[0].id === id ? "own" : "another's"), code);
+  };
+  const destroy = net.Socket.prototype.destroy;
+  for (let round = 0; round < 3; round++) {
+    await pids();
+    shut = true;
+    quiet();
+    await pgCtl("-m", "immediate", "stop");
+    const sent = Array.from({ length: 10 }, own);
+    let closing = 0;
+    // The moment the site closes one of its connections, two more leave.
+    net.Socket.prototype.destroy = function (this: Socket, ...e) {
+      if (!this.destroyed && this.remotePort === (door.address() as AddressInfo).port && closing++ < 5) process.nextTick(() => sent.push(own(), own()));
+      return destroy.apply(this, e);
+    };
+    await pgCtl("start");
+    shut = false;
+    const end = Date.now() + 15_000;
+    while (closing < 5) {
+      assert.ok(Date.now() < end, "the five are closed");
+      await wait(50);
+    }
+    await wait(500);
+    net.Socket.prototype.destroy = destroy;
+    const answers = await Promise.race([Promise.all(sent), wait(15_000).then(() => null)]);
+    assert.ok(answers, "each has ended");
+    assert.equal(answers.length, 20);
+    assert.ok(!answers.includes("another's"));
+    assert.ok(answers.slice(0, 10).includes("CONNECTION_CLOSED"));
+    await back("five connections");
+    assert.deepEqual(uncaught, []);
+  }
+  console.log(`ok: 6. queries sent while the older connections are closed (${mode})`);
+
+  // 7.
   const states: string[] = [];
   const raw: Socket[] = [];
   const seen = connectionWatch(askRunning(postgres, process.env.DATABASE_URL!));
@@ -286,7 +328,7 @@ async function main() {
   assert.equal(raw.at(-1)!.destroyed, false, "a state not known");
   assert.equal(opened, slow + 1, "nothing asked");
   assert.deepEqual(uncaught, []);
-  console.log(`ok: 6. ended, waiting for nothing, not known (${mode})`);
+  console.log(`ok: 7. ended, waiting for nothing, not known (${mode})`);
   process.exit(0);
 }
 
