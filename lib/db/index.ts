@@ -1,6 +1,7 @@
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 
+import { connectionLost, driverLine, reopenAfter } from "./connection-lost";
 import * as schema from "./schema";
 
 // Lazy: defer the connection until the first DB call. This lets `next build`
@@ -20,7 +21,13 @@ const initDb = (): DrizzleDb => {
       "DATABASE_URL is not set. Add the Postgres plugin on Railway and expose DATABASE_URL on the web service.",
     );
   }
-  const client = postgres(connectionString, { max: 5, prepare: false });
+  driverLine(postgres);
+  const client = postgres(connectionString, {
+    max: 5,
+    prepare: false,
+    backoff: reopenAfter,
+    onclose: connectionLost as (id: number) => void,
+  });
   cached = drizzle(client, { schema });
   return cached;
 };
