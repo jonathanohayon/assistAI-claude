@@ -34,7 +34,6 @@ if (!url) {
 
 const MIGRATIONS_FOLDER = "./drizzle";
 const client = postgres(url, { max: 1, prepare: false });
-console.log(`[migrate] driver changes: ${postgres.renewed ? "in place" : "MISSING"}`);
 // The applied-migration log (scripts/lib/migrate-log.mjs) is FAIL-OPEN: any
 // error in it prints one "[migrate] log unavailable" line and never changes
 // the migration, its failure path or the exit code.
