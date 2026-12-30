@@ -1,4 +1,4 @@
-// lib/db/silence.ts with the site's own database access, a THROWAWAY Postgres
+// lib/db/older-connections.ts with the site's own database access, a THROWAWAY Postgres
 // behind a local door that can stop passing anything on:
 //   1. a long query on a database that has run all along ends by itself;
 //   2. the database starts again behind the door: what was sent before ends
@@ -6,7 +6,9 @@
 //   3. the question refused, or without an answer: nothing is closed, and one
 //      question at a time, for two pools as for one;
 //   4. a connection asked for before the database started, open after: kept;
-//   5. a refused opening, an unknown name, a name that changes address.
+//   5. a refused opening, an unknown name, a name that changes address;
+//   6. a connection the site ended, whose close never comes, is closed; one
+//      that waits for nothing asks nothing; a state not known closes nothing.
 // Skipped in a plain `npm test`. Run: bash scripts/db-older-connections-db.sh
 
 import assert from "node:assert/strict";
@@ -34,13 +36,17 @@ let opened = 0;
 let unanswered = 0;
 let mostUnanswered = 0;
 const links = new Set<{ quiet: boolean }>();
+const questions = new Set<Socket>(); // asked while the door was shut
 const pass = (site: Socket) => {
   site.on("error", () => undefined);
   opened++;
   if (refuse) return void site.destroy();
   if (shut) {
     mostUnanswered = Math.max(mostUnanswered, ++unanswered);
-    site.resume().on("close", () => unanswered--);
+    questions.add(site);
+    let gone = false;
+    const leaves = () => void (gone || ((gone = true), unanswered--));
+    site.resume().on("end", leaves).on("close", () => (leaves(), questions.delete(site)));
     return;
   }
   const link = { quiet: false };
@@ -50,10 +56,11 @@ const pass = (site: Socket) => {
   site.on("data", (x) => link.quiet || base.write(x));
   base.on("data", (x) => link.quiet || site.write(x));
   base.on("close", () => link.quiet || site.destroy());
+  site.on("end", () => link.quiet || site.end()); // quiet: not even the goodbye is answered
   site.on("close", () => base.destroy());
 };
-const door = createServer(pass);
-const otherDoor = createServer(pass);
+const door = createServer({ allowHalfOpen: true }, pass);
+const otherDoor = createServer({ allowHalfOpen: true }, pass);
 
 // The database's name, as the site looks it up.
 const NAME = "db.example.test";
@@ -84,18 +91,26 @@ async function main() {
   process.on("unhandledRejection", (e) => uncaught.push(String(e)));
   const { sql } = await import("drizzle-orm");
   const { db } = await import("../../lib/db");
-  const { olderThanDatabase, silenceTimes } = await import("../../lib/db/silence");
+  const { askRunning, connectionWatch, olderThan, startOf, watchTimes } = await import("../../lib/db/older-connections");
   const { connectionLostDeps } = await import("../../lib/db/connection-lost");
   const lines: string[] = [];
   Object.assign(connectionLostDeps, { line: (t: string) => lines.push(t), mail: async () => void lines.push("mail"), lineMs: 300, mailMs: 300 });
-  Object.assign(silenceTimes, { waitMs: 1_500, everyMs: 1_500, answerMs: 1_500, tickMs: 1_000 });
+  Object.assign(watchTimes, { waitMs: 1_500, everyMs: 1_500, answerMs: 1_500, tickMs: 1_000 });
 
-  assert.deepEqual(olderThanDatabase([{ openedAt: 0 }, { openedAt: 8_900 }, { openedAt: 8_960 }, { openedAt: 9_500 }, { openedAt: Infinity }], 1_000, 10_000), [{ openedAt: 0 }, { openedAt: 8_900 }]);
+  assert.deepEqual(olderThan([{ openedAt: 0 }, { openedAt: 8_900 }, { openedAt: 8_960 }, { openedAt: 9_500 }, { openedAt: Infinity }], 9_000, 10_000), [{ openedAt: 0 }, { openedAt: 8_900 }]);
 
   const code = (e: unknown) => String((e as { cause?: { code?: string } }).cause?.code ?? (e as { code?: string }).code);
   const pids = async () => new Set((await Promise.all(Array.from({ length: 5 }, () => db.execute<{ pid: number }>(sql`SELECT pg_backend_pid() AS pid, pg_sleep(0.2)`)))).map((r) => r[0].pid));
   const [{ ssl }] = await db.execute<{ ssl: boolean }>(sql`SELECT ssl FROM pg_stat_ssl WHERE pid = pg_backend_pid()`);
   assert.equal(ssl, mode === "require");
+
+  // The database's own clock set back, then further back than its start, then a new start.
+  const first1 = startOf({ id: "a", runningMs: 9_000 }, 10_000);
+  assert.deepEqual(first1, { id: "a", at: 1_000 });
+  assert.deepEqual(startOf({ id: "a", runningMs: 2_000 }, 12_000, first1), first1);
+  assert.throws(() => startOf({ id: "a", runningMs: -1 }, 12_000, first1), /no answer/);
+  assert.throws(() => startOf({ id: "a", runningMs: NaN }, 12_000, first1), /no answer/);
+  assert.deepEqual(startOf({ id: "b", runningMs: 500 }, 20_000, first1), { id: "b", at: 19_500 });
 
   // 1.
   const before = await pids();
@@ -122,7 +137,7 @@ async function main() {
     await pgCtl("start");
     shut = false;
     const ends = await Promise.race([Promise.all([...held, ...asked]), wait(15_000).then(() => "waiting")]);
-    assert.notEqual(ends, "waiting", "nothing sent before waits for ever");
+    assert.notEqual(ends, "waiting", "what was sent before has ended");
     for (const [i, e] of (ends as string[]).entries()) assert.ok(e === "CONNECTION_CLOSED" || (i >= held.length && e === "ok"), e);
     const all = await Promise.race([pids(), wait(15_000).then(() => null)]);
     assert.equal(all?.size, 5, "five connections");
@@ -133,16 +148,16 @@ async function main() {
   await wait(3_000);
   lines.length = 0;
   // A second copy of the file with a pool of its own, as the built site can hold.
-  const file = require.resolve("../../lib/db/silence");
+  const file = require.resolve("../../lib/db/older-connections");
   const first = require.cache[file];
   delete require.cache[file];
   // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const copy = require(file) as typeof import("../../lib/db/silence");
+  const copy = require(file) as typeof import("../../lib/db/older-connections");
   require.cache[file] = first;
-  assert.notEqual(copy.silenceTimes, silenceTimes, "two copies");
-  Object.assign(copy.silenceTimes, silenceTimes);
+  assert.notEqual(copy.watchTimes, watchTimes, "two copies");
+  Object.assign(copy.watchTimes, watchTimes);
   const { default: postgres } = await import("postgres");
-  const options = { max: 5, prepare: false, socket: copy.watchedSockets(copy.askRunning(postgres, process.env.DATABASE_URL!)) };
+  const options = { max: 5, prepare: false, watch: copy.connectionWatch(copy.askRunning(postgres, process.env.DATABASE_URL!)) };
   const second = postgres(process.env.DATABASE_URL!, options);
   for (const how of ["refused", "no answer"]) {
     const same = await pids();
@@ -157,6 +172,13 @@ async function main() {
     assert.deepEqual([...(await pids())].sort(), [...same].sort(), `${how}: the same five connections`);
     await wait(2_000);
   }
+  await wait(1_500);
+  assert.ok(questions.size > 0);
+  for (let knock = 0; knock < 2; knock++) {
+    for (const q of questions) q.write("?"); // a closed connection refuses the second, one left open takes both
+    await wait(300);
+  }
+  assert.equal(questions.size, 0, "each question's connection is closed");
   await second.end();
   assert.equal(mostUnanswered, 1, "one question at a time");
   assert.deepEqual(lines, []);
@@ -216,6 +238,37 @@ async function main() {
   assert.notEqual(await waiting, "ok");
   assert.deepEqual(uncaught, []);
   console.log(`ok: 5. refused, unknown name, new address (${mode})`);
+
+  // 6.
+  address = "127.0.0.1";
+  const states: string[] = [];
+  const raw: Socket[] = [];
+  const seen = connectionWatch(askRunning(postgres, process.env.DATABASE_URL!));
+  const one = postgres(process.env.DATABASE_URL!, {
+    max: 1,
+    prepare: false,
+    watch: (s: Socket, state: () => "waits" | "ended" | "") => {
+      raw.push(s);
+      seen(s, () => (states.push(state()), state()));
+    },
+  } as object);
+  await one`SELECT 1`;
+  const asked = opened;
+  await wait(4_000);
+  assert.deepEqual([...new Set(states)], [""], "waits for nothing");
+  assert.equal(opened, asked, "nothing asked");
+  quiet();
+  void one.end({ timeout: 30 });
+  await wait(5_000);
+  assert.equal(raw[0].destroyed, true, "ended by the site, then closed");
+  assert.ok(states.includes("ended"));
+  const kept = postgres(process.env.DATABASE_URL!, { max: 1, prepare: false, watch: (s: Socket) => (raw.push(s), seen(s, () => undefined as never)) } as object);
+  const slow = opened;
+  await kept`SELECT pg_sleep(5)`;
+  assert.equal(raw.at(-1)!.destroyed, false, "a state not known");
+  assert.equal(opened, slow + 1, "nothing asked");
+  assert.deepEqual(uncaught, []);
+  console.log(`ok: 6. ended, waiting for nothing, not known (${mode})`);
   process.exit(0);
 }
 
