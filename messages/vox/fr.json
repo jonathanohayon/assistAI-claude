@@ -1350,6 +1350,7 @@
           "button": "Supprimer le compte",
           "what": "Votre compte, ses agents et leurs numéros seront supprimés. Cette action est définitive : elle ne peut pas être annulée.",
           "trial": "Votre essai ne pourra pas être recommencé avec cette adresse.",
+          "paidTime": "Votre abonnement est payé jusqu'au {date}. Si vous supprimez votre compte maintenant, ce temps sera perdu.",
           "field": "Retapez votre adresse e-mail pour confirmer",
           "confirm": "Supprimer définitivement",
           "pending": "Suppression…",

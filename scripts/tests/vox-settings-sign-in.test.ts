@@ -120,7 +120,7 @@ async function main() {
         await f.end();
       }
       {
-        const f = await mount(h(DeleteAccountSection, { locale: l, accountId }));
+        const f = await mount(h(DeleteAccountSection, { locale: l, accountId, paidUntilDay: null }));
         await f.settle(() => fire(f.host.querySelectorAll("button")[0], "click"));
         const field = () => f.host.querySelectorAll("input")[0] as Input;
         await f.settle(() => {

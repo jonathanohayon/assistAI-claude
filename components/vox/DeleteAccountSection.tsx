@@ -24,6 +24,7 @@ import type { VoxLocale } from "./locales";
 import { SignInAgain } from "./SignInAgain";
 
 export const DELETE_FIELD_ID = "vx-delete-email";
+const PAID_TIME_ID = "vx-delete-paid-time";
 
 /** The confirm itself, stateless (the unit suite renders it in each state). */
 export function DeleteAccountConfirm({
@@ -31,6 +32,7 @@ export function DeleteAccountConfirm({
   typed,
   error,
   pending,
+  paidUntilDay,
   onTyped,
   onSubmit,
   onCancel,
@@ -39,6 +41,8 @@ export function DeleteAccountConfirm({
   typed: string;
   error: DeleteAccountError | null;
   pending: boolean;
+  /** The last day of the paid subscription, already written out, while it is still ahead (lib/paid-time-left.ts). */
+  paidUntilDay: string | null;
   onTyped: (value: string) => void;
   onSubmit: () => void;
   onCancel: () => void;
@@ -56,13 +60,18 @@ export function DeleteAccountConfirm({
       <p className="vx-note" data-delete-trial>
         {t("trial")}
       </p>
+      {paidUntilDay ? (
+        <p className="vx-note" id={PAID_TIME_ID} data-delete-paid-time>
+          <b>{t("paidTime", { date: paidUntilDay })}</b>
+        </p>
+      ) : null}
       {error ? (
         <AuthNotice tone="error" id={`${DELETE_FIELD_ID}-alert`}>
           <span data-delete-error={error}>{t(`errors.${error}`)}</span>
           <SignInAgain locale={locale} refused={error === "session" ? "signed_out" : error} />
         </AuthNotice>
       ) : null}
-      <Field id={DELETE_FIELD_ID} label={t("field")}>
+      <Field id={DELETE_FIELD_ID} label={t("field")} describedBy={paidUntilDay ? PAID_TIME_ID : undefined}>
         <Input
           name="confirmEmail"
           type="email"
@@ -87,7 +96,7 @@ export function DeleteAccountConfirm({
 }
 
 /** The account this page was opened with: its request names it, and is refused if another one is open since. */
-export function DeleteAccountSection({ locale, accountId }: { locale: VoxLocale; accountId: string }) {
+export function DeleteAccountSection({ locale, accountId, paidUntilDay }: { locale: VoxLocale; accountId: string; paidUntilDay: string | null }) {
   const t = useTranslations("Vox.account.settings.delete");
   const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState("");
@@ -137,6 +146,7 @@ export function DeleteAccountSection({ locale, accountId }: { locale: VoxLocale;
       typed={typed}
       error={error}
       pending={pending}
+      paidUntilDay={paidUntilDay}
       onTyped={setTyped}
       onSubmit={() => void submit()}
       onCancel={cancel}
