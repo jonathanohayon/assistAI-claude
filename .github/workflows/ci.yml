@@ -165,7 +165,9 @@ jobs:
 
   db:
     name: DB suites (shard ${{ matrix.shard }}/6)
-    runs-on: ubuntu-24.04
+    # This image has PostgreSQL 18 already installed, so nothing is downloaded;
+    # the other jobs' image (24.04) has 16.
+    runs-on: ubuntu-26.04
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -173,6 +175,9 @@ jobs:
         shard: [0, 1, 2, 3, 4, 5]
     env:
       TZ: Asia/Jerusalem
+      # The major version every suite's server must be (scripts/lib/pg-free-port.sh
+      # asks each server and prints its answer).
+      PG_EXPECT_MAJOR: "18"
       # The suites' throwaway Postgres ports come from scripts/lib/pg-free-port.sh's
       # DEFAULT range (23000-23299), below the runner's ephemeral range (printed
       # below): no override here, so CI runs the default every machine uses.
@@ -197,9 +202,12 @@ jobs:
           bash scripts/ci/run-logged.sh port-range bash -c 'echo "ephemeral ip_local_port_range: $(tr -s "[:space:]" " " < /proc/sys/net/ipv4/ip_local_port_range)"; echo "override PG_FREE_PORT_MIN/MAX: ${PG_FREE_PORT_MIN:-none}/${PG_FREE_PORT_MAX:-none}"; grep -m1 "local min=" scripts/lib/pg-free-port.sh'
       - name: Postgres server binaries on PATH (each suite starts its own throwaway server)
         run: |
-          bin="$(ls -d /usr/lib/postgresql/*/bin | sort -V | tail -1)"
+          bin="/usr/lib/postgresql/$PG_EXPECT_MAJOR/bin"
+          for b in initdb pg_ctl postgres psql; do
+            [ -x "$bin/$b" ] || { echo "FAIL: PostgreSQL $PG_EXPECT_MAJOR is not on this runner (no $bin/$b; installed: $(ls /usr/lib/postgresql 2>/dev/null | tr '\n' ' '))"; exit 1; }
+          done
           echo "$bin" >> "$GITHUB_PATH"
-          bash scripts/ci/run-logged.sh pg-version "$bin/initdb" --version
+          bash scripts/ci/run-logged.sh pg-version "$bin/postgres" --version
       - name: DB suites, each alone
         run: bash scripts/ci/run-logged.sh db-shard-${{ matrix.shard }} env -u DATABASE_URL bash scripts/ci/db-shard.sh ${{ matrix.shard }} 6
       - name: Log scan (public logs)

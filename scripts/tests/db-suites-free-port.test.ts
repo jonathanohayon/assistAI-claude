@@ -362,8 +362,17 @@ async function startHelperTests() {
       { mode: 0o755 },
     );
 
+    // A psql whose server says $STUB_VERSION; no version = no answer.
+    const fakePsql = path.join(root, "fake-psql");
+    mkdirSync(fakePsql);
+    writeFileSync(
+      path.join(fakePsql, "psql"),
+      `#!/usr/bin/env bash\n[ -n "$STUB_VERSION" ] || exit 2\n[[ "$*" == *"-p "*"SHOW server_version"* ]] && echo "$STUB_VERSION"\n`,
+      { mode: 0o755 },
+    );
+
     let caseNo = 0;
-    async function runStart(opts: { failN: number; real?: string | null; initdbFail?: boolean }) {
+    async function runStart(opts: { failN: number; real?: string | null; initdbFail?: boolean; expect?: string; answer?: string }) {
       const c = path.join(root, `case-${++caseNo}`);
       const work = path.join(c, "work");
       const keep = path.join(c, "keep");
@@ -383,7 +392,7 @@ async function startHelperTests() {
         'echo "FIRST=$FIRST PORT=$PORT"',
         opts.real ? `[ "$(psql -At "$URL" -c 'select inet_server_port()')" = "$PORT" ] && echo CHECKED` : "",
       ].join("\n");
-      const PATH = [bin, ...(opts.real ? [] : [fakeInitdb]), process.env.PATH ?? ""].join(":");
+      const PATH = [bin, ...(opts.real ? [] : [fakeInitdb]), ...(opts.answer === undefined ? [] : [fakePsql]), process.env.PATH ?? ""].join(":");
       const r = spawnSync("bash", ["-c", body], {
         encoding: "utf8",
         env: {
@@ -397,6 +406,8 @@ async function startHelperTests() {
           STUB_FAIL_N: String(opts.failN),
           STUB_REAL_PG_CTL: opts.real ?? "",
           STUB_INITDB_FAIL: opts.initdbFail ? "1" : "",
+          PG_EXPECT_MAJOR: opts.expect ?? "",
+          STUB_VERSION: opts.answer ?? "",
         },
       });
       const starts = existsSync(path.join(state, "starts"))
@@ -453,6 +464,26 @@ async function startHelperTests() {
       assert.deepEqual(t.kept, []);
       noLocks(t.base);
       console.log("ok: a failed initdb stops the suite, no start, no retry");
+    }
+
+    // PG_EXPECT_MAJOR: the server's own answer decides, and is printed.
+    {
+      const good = await runStart({ failN: 0, expect: "18", answer: "18.1 (Ubuntu 18.1-1)" });
+      assert.equal(good.r.status, 0, good.r.stderr);
+      assert.match(good.r.stdout, /PostgreSQL 18\.1 \(Ubuntu 18\.1-1\) \(suite guard\)/);
+      for (const answer of ["16.16", "17.11", "180.1", "1.8", ""]) {
+        const bad = await runStart({ failN: 0, expect: "18", answer });
+        assert.notEqual(bad.r.status, 0, `«${answer}» accepted for 18`);
+        assert.doesNotMatch(bad.r.stdout, /FIRST=/, "the suite went on");
+        assert.match(bad.r.stderr, /FAIL, PostgreSQL 18 expected, found /);
+        assert.equal(bad.starts.length, 1, "another version is not a failed start: no retry");
+        assert.deepEqual(bad.left, []);
+        noLocks(bad.base);
+      }
+      const any = await runStart({ failN: 0, answer: "16.16" });
+      assert.equal(any.r.status, 0, any.r.stderr);
+      assert.doesNotMatch(any.r.stdout, /PostgreSQL/);
+      console.log("ok: PG_EXPECT_MAJOR: 18.x passes and is printed; 16, 17, another number or no answer stop the suite; unset = any version");
     }
 
     // With a real Postgres: the stub fails the first start, then delegates.
