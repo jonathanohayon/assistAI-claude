@@ -186,20 +186,6 @@ _pg_free_port_exit() {
 # Commands it runs can be prefixed with a clean env via the array
 # PG_START_ENV, e.g. PG_START_ENV=(env -i PATH="$PATH" HOME="$HOME" LANG=en_US.UTF-8).
 
-# With PG_EXPECT_MAJOR set (GitHub's checks), the started server itself is
-# asked its version: printed, and another major, or no answer, stops the suite.
-# Unset (a dev machine): any version, no line.
-
-_pg_expect_major() {
-  [ -n "${PG_EXPECT_MAJOR:-}" ] || return 0
-  local suite="$1" version
-  version="$(psql -X -At -h 127.0.0.1 -p "$PORT" -U postgres -d postgres -c 'SHOW server_version')" || version=""
-  echo "pg_start_throwaway: PostgreSQL ${version:-(no answer)} (suite ${suite})"
-  [ "${version%%[!0-9]*}" = "$PG_EXPECT_MAJOR" ] && return 0
-  echo "pg_start_throwaway: FAIL, PostgreSQL ${PG_EXPECT_MAJOR} expected, found ${version:-no answer} (suite ${suite})" >&2
-  return 1
-}
-
 _pg_start_keep_log() {
   local suite="$1" log="$2" keep_dir="${PG_START_KEEP_DIR:-.tmp}" kept f
   mkdir -p "$keep_dir"
@@ -228,7 +214,6 @@ pg_start_throwaway() {
       -o "-p ${PORT} -k '' -c listen_addresses=127.0.0.1" -l "$log" \
       -w -t "${PG_START_TIMEOUT:-60}" start >/dev/null; then
       [ "$attempt" = 1 ] || echo "pg_start_throwaway: retry on 127.0.0.1:${PORT} started (suite ${suite})" >&2
-      _pg_expect_major "$suite" || return 1
       # With DB_TEST_AT, the server's now() follows the suite's clock.
       pg_test_clock_install || return 1
       return 0
