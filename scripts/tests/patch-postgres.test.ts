@@ -8,7 +8,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { checkBuilt, patched, patchPostgres, VERSION } from "../patch-postgres.mjs";
+import { checkBuilt, patched, patchPostgres, REVISION, VERSION } from "../patch-postgres.mjs";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const FILES = ["src/connection.js", "src/index.js", "cjs/src/connection.js", "cjs/src/index.js"];
@@ -28,9 +28,14 @@ test("the installed driver takes the changes; a second run changes nothing", () 
     const read = () => FILES.map((f) => readFileSync(path.join(copy, f), "utf8"));
     patchPostgres(copy);
     const once = read();
-    for (const [i, text] of once.entries()) assert.ok(text.includes(i % 2 ? "CONNECTION_RENEWED" : "CONNECTION_NOT_OPEN"), FILES[i]);
+    for (const [i, text] of once.entries()) assert.equal(text.split(REVISION).length, 2, FILES[i]);
     patchPostgres(copy);
     assert.deepEqual(read(), once);
+    // An earlier set of changes: refused, and nothing written.
+    writeFileSync(path.join(copy, FILES[1]), once[1].replace(REVISION, "connections-renewed-0"));
+    const earlier = read();
+    assert.throws(() => patchPostgres(copy), /npm ci/);
+    assert.deepEqual(read(), earlier);
     writeFileSync(path.join(copy, "package.json"), JSON.stringify({ version: "3.4.12" }));
     assert.throws(() => patchPostgres(copy), /made for 3\.4\.9, found 3\.4\.12/);
   }));
@@ -55,9 +60,9 @@ test("the built site: every copy of the driver is the changed one", () =>
     const put = (f: string, text: string) => (mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }), writeFileSync(path.join(dir, f), text));
     const driver = '"CONNECT_TIMEOUT","CONNECTION_DESTROYED","CONNECTION_ENDED"';
     assert.throws(() => checkBuilt(dir), /not in the built site/);
-    put("chunks/a.js", `${driver},"CONNECTION_NOT_OPEN","CONNECTION_RENEWED"`);
+    put("chunks/a.js", `${driver},"${REVISION}","${REVISION}"`);
     put("chunks/other.js", "nothing");
     assert.equal(checkBuilt(dir), 1);
-    put("chunks/b.js", driver);
+    put("chunks/b.js", `${driver},"${REVISION}"`);
     assert.throws(() => checkBuilt(dir), /b\.js holds the driver without its changes/);
   }));

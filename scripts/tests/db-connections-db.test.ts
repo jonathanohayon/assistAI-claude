@@ -83,6 +83,15 @@ async function main() {
   for (let i = 0; i < 4; i++) await stop(5, "immediate", 0);
   await stop(5, "fast", awayMs);
   assert.deepEqual(uncaught, []);
+  // Only connections that were open count as lost, never the tries during an absence.
+  await fill();
+  await wait(700);
+  lines.length = 0;
+  await pgCtl("-m", "fast", "stop");
+  for (let i = 0; i < 30; i++) await db.execute(sql`SELECT 1`).catch(() => undefined);
+  await wait(700);
+  assert.deepEqual(lines, ["[db] connections lost: 5"]);
+  await pgCtl("start");
   console.log(`ok: 2. four stops in a row, then one of ${awayMs / 1000} s; no uncaught error`);
 
   // The first minute of a clean stop: no new connection, the open ones go on.

@@ -10,7 +10,8 @@ export function reopenAfter(failures: number): number {
 /** One line at start, in production: the driver as the build changes it, or not. */
 export function driverLine(driver: unknown): void {
   if (process.env.NODE_ENV !== "production") return;
-  if ((driver as { renewed?: boolean }).renewed) console.log("[db] driver changes: in place");
+  const { renewed } = driver as { renewed?: string };
+  if (renewed) console.log(`[db] driver changes: ${renewed}`);
   else console.error("[db] driver changes: MISSING");
 }
 
@@ -43,7 +44,7 @@ function later(ms: number, run: () => void): void {
   setTimeout(run, ms).unref?.();
 }
 
-/** The driver's `onclose`: `unexpected` is false when the site closed it. */
+/** The driver's `onclose`: `unexpected` is true for a connection that was open and that the site did not close. */
 export function connectionLost(_id: number, unexpected?: boolean): void {
   if (!unexpected) return;
   if (sinceLine++ === 0)
