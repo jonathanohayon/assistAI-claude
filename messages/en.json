@@ -511,9 +511,6 @@
   "LocaleSwitcher": {
     "label": "Language"
   },
-  "CurrencySwitcher": {
-    "label": "Currency"
-  },
   "Signup": {
     "formuleChoisie": "Selected plan",
     "recommendBadge": "★ Recommended",

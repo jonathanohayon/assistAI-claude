@@ -511,9 +511,6 @@
   "LocaleSwitcher": {
     "label": "Langue"
   },
-  "CurrencySwitcher": {
-    "label": "Devise"
-  },
   "Signup": {
     "formuleChoisie": "Formule choisie",
     "recommendBadge": "★ Recommandé",
