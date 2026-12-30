@@ -90,7 +90,7 @@ const REMOTE = "postgres://mockuser:mock-secret-pw@db.example.com:5432/mockdb";
 {
   // On main (fix/migration-equivalence is from 5936429c): exact strings.
   assert.equal(pkg.scripts.start, "node scripts/migrate.mjs && next start");
-  assert.equal(pkg.scripts.build, "node scripts/check-dev-only.mjs && next build");
+  assert.equal(pkg.scripts.build, "node scripts/check-dev-only.mjs && node scripts/patch-postgres.mjs && next build && node scripts/patch-postgres.mjs --built");
   // No Railway / Docker / nixpacks override of the start command in the repo.
   for (const f of ["railway.json", "railway.toml", "nixpacks.toml", "Dockerfile", "Procfile"]) {
     assert.ok(!existsSync(join(ROOT, f)), `${f} absent: package.json "start" is the start command`);

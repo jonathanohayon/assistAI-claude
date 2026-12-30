@@ -17,6 +17,7 @@ import { SiteClosedError, siteOpen } from "@/lib/sites-live";
 import {
   getOnboardingGreetingByPlan,
   getOnboardingTemplateByPlan,
+  type SettingsReader,
 } from "@/lib/settings";
 import { siteTrialTerms } from "@/lib/trial";
 import {
@@ -86,14 +87,15 @@ export function signupProductsFor(site: Site): AccountProductsRecord {
  * The agent_configs seed of a new account: the NEUTRAL seed for vox / leads
  * (the shared call engine needs a config row), else the admin's per-plan
  * template / greeting → a neutral persona in the account's language. Also
- * what verification resets the config to (lib/auth/activate-account.ts).
+ * what verification resets the config to (lib/auth/activate-account.ts): `on` =
+ * its transaction, which reads the templates and writes the seed together.
  */
-export async function agentConfigSeed(site: Site, plan: string, locale: string) {
+export async function agentConfigSeed(site: Site, plan: string, locale: string, on: SettingsReader = db) {
   if (site === "vox" || site === "leads") {
     const neutral = neutralSeed(locale);
     return { instructions: neutral.instructions, greetingInstructions: neutral.greeting, primaryLanguage: neutral.primaryLanguage };
   }
-  const [templatesByPlan, greetingsByPlan] = await Promise.all([getOnboardingTemplateByPlan(), getOnboardingGreetingByPlan()]);
+  const [templatesByPlan, greetingsByPlan] = await Promise.all([getOnboardingTemplateByPlan(on), getOnboardingGreetingByPlan(on)]);
   const seed = seedForNewAccount(plan as PlanKey, locale, templatesByPlan, greetingsByPlan);
   return { instructions: seed.instructions, greetingInstructions: seed.greeting, primaryLanguage: seed.primaryLanguage };
 }
