@@ -11,8 +11,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { GatePrice } from "../../app/[locale]/dashboard/billing/trial-expired-gate";
 import { currencyForLocale } from "../../lib/hyp";
-import { formatMoney } from "../../lib/money";
-import { DEFAULT_PLAN_PRICING, resolvePrice } from "../../lib/plan-pricing";
+import { currencySymbol, DEFAULT_PLAN_PRICING, resolvePrice } from "../../lib/plan-pricing";
 
 const read = (p: string) => readFileSync(join(new URL("../../", import.meta.url).pathname, p), "utf8");
 const h = createElement as unknown as (type: unknown, props?: object | null, ...children: ReactNode[]) => ReactElement;
@@ -24,8 +23,8 @@ for (const l of ["fr", "en", "he"] as const) {
   for (const plan of ["global", "premium"] as const) {
     (["monthly", "annual"] as const).forEach((period, i) => {
       const price = resolvePrice(DEFAULT_PLAN_PRICING, plan, period, currency);
-      const html = renderToStaticMarkup(h(NextIntlClientProvider, { locale: l, messages, timeZone: "UTC" }, h(GatePrice, { price, currency, period })));
-      assert.equal(html.replace(/<[^>]+>/g, ""), `${formatMoney(price, currency, l)} ${WORDS[l][i]}`, `${l} ${plan} ${period}`);
+      const html = renderToStaticMarkup(h(NextIntlClientProvider, { locale: l, messages, timeZone: "UTC" }, h(GatePrice, { price, symbol: currencySymbol(currency), period })));
+      assert.equal(html.replace(/<[^>]+>/g, ""), `${price} ${currencySymbol(currency)} ${WORDS[l][i]}`, `${l} ${plan} ${period}`);
     });
   }
 }
@@ -33,6 +32,6 @@ for (const l of ["fr", "en", "he"] as const) {
 // Every card gets the switch's period, the one its price was taken for.
 const src = read("app/[locale]/dashboard/billing/trial-expired-gate.tsx");
 assert.match(src, /const price = resolvePrice\(pricing, p\.key, period, currency\);/);
-assert.match(src, /<GatePrice price=\{price\} currency=\{currency\} period=\{period\} \/>/);
+assert.match(src, /<GatePrice price=\{price\} symbol=\{sym\} period=\{period\} \/>/);
 assert.equal(src.match(/gatePerMonth/g)?.length, 1, "no other monthly word on the page");
 console.log("gate-price-period: ok");

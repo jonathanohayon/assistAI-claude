@@ -4,4 +4,4 @@
 // les imports existants (lib/billing-activation, callback route).
 
 export type { PricePeriod as Period } from "@/lib/plan-pricing";
-export { resolvePrice } from "@/lib/plan-pricing";
+export { currencySymbol, resolvePrice } from "@/lib/plan-pricing";

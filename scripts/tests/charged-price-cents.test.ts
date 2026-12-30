@@ -53,9 +53,9 @@ hasNot(whole, "890,00");
 
 // The trial-end page.
 const messages = JSON.parse(read("messages/fr.json"));
-const gate = (price: number) => renderToStaticMarkup(h(NextIntlClientProvider, { locale: "fr", messages, timeZone: "UTC" }, h(GatePrice, { price, currency: "EUR", period: "monthly" }))).replace(/<[^>]+>/g, "");
-assert.equal(gate(89.9).replace(/\u00a0/g, " "), "89,90 € / mois");
-assert.equal(gate(89).replace(/\u00a0/g, " "), "89 € / mois");
+const gate = (price: number) => renderToStaticMarkup(h(NextIntlClientProvider, { locale: "fr", messages, timeZone: "UTC" }, h(GatePrice, { price, symbol: "€", period: "monthly" }))).replace(/<[^>]+>/g, "");
+assert.equal(gate(89.9), "89,90 € / mois");
+assert.equal(gate(89), "89 € / mois");
 
 // The payment window: a portal on <body>.
 const client = read("app/[locale]/dashboard/billing/client.tsx");

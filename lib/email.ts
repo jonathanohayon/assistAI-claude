@@ -43,7 +43,6 @@ import { siteBaseUrl, siteHost } from "@/lib/site-url";
 import { supportContact, type SupportContact } from "@/lib/support-contact";
 import { checkInboxLinks, checkInboxPath } from "@/lib/auth/check-inbox";
 import { CODE_LENGTH, CODE_TTL_MINUTES } from "@/lib/verify-code";
-import { formatMoney } from "@/lib/money";
 import type { Site } from "@/lib/sites";
 
 const FROM_DEFAULT = "Tamara <onboarding@resend.dev>";
@@ -796,7 +795,10 @@ export async function sendSubscriptionConfirmationEmail(
   const planLabel = plan.name;
   const description = plan.tagline;
   const features = Array.isArray(plan.features) ? plan.features : [];
-  const amountStr = formatMoney(opts.amount, opts.currency === "ILS" ? "ILS" : "EUR", locale);
+  const symbol = opts.currency === "ILS" ? "₪" : "€";
+  const amountStr = `${opts.amount.toLocaleString(dateLocaleFor(locale), {
+    maximumFractionDigits: 0,
+  })} ${symbol}`;
   const periodLabel =
     opts.period === "annual" ? t("periodAnnual") : t("periodMonthly");
   const firstName = greetingName({ personName: opts.personName });

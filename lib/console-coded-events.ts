@@ -22,7 +22,6 @@
 
 import { consoleTextFr, type ConsoleEventKey, type ConsoleText } from "@/lib/console-theirs-events";
 import { OWNER_WHATSAPP_FAILURES, ownerEventMetadata, type OwnerWhatsAppFailure } from "@/lib/event-owner-metadata";
-import { formatMoney } from "@/lib/money";
 import { JERUSALEM_TZ } from "@/lib/tz";
 
 export const CODED_EVENTS = [
@@ -130,7 +129,7 @@ export function formatOwnerDate(iso: unknown, f: OwnerFormat): string | undefine
 export function formatOwnerAmount(amount: unknown, currency: unknown, f: OwnerFormat): string | undefined {
   if (typeof amount !== "number" || !Number.isFinite(amount) || typeof currency !== "string") return undefined;
   try {
-    return formatMoney(amount, currency, f.locale);
+    return new Intl.NumberFormat(intlLocale(f.locale), { style: "currency", currency }).format(amount);
   } catch {
     return undefined;
   }

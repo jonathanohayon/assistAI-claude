@@ -22,7 +22,6 @@
 //     period only).
 
 import type { LogEvent } from "./logger";
-import { formatMoney } from "./money";
 import { entitledProducts, type EntitlementInput } from "./product-entitlement";
 import type { ProductEntry } from "./product-values";
 import type { UsageByProduct } from "./usage-by-product";
@@ -128,9 +127,9 @@ export function renderUsageWarningEmail(
   return { subject, text, html };
 }
 
-/** The per-minute rate as the e-mail's reader writes it: "0,39 €", "€0.39". */
-export function formatRate(rate: number, currency: "EUR" | "ILS", locale: string): string {
-  return formatMoney(rate, currency, locale, true);
+/** "1.5 ₪" / "0.39 €": the rate with its currency sign. */
+export function formatRate(rate: number, currency: "EUR" | "ILS"): string {
+  return `${rate} ${currency === "ILS" ? "₪" : "€"}`;
 }
 
 // ──────────────────────────────────────────────────────────────────────
@@ -189,7 +188,7 @@ export async function runUsageWarnings(deps: UsageWarningDeps): Promise<UsageWar
         threshold,
         usedMinutes: e.usedMinutes,
         includedMinutes: e.includedMinutes,
-        overageRate: formatRate(e.overageRate, usage.currency, warningLocale(a.locale)),
+        overageRate: formatRate(e.overageRate, usage.currency),
         site: accountSite(a.site),
       });
       if (r.ok) out.sent++;

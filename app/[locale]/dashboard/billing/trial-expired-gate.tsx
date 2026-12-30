@@ -7,8 +7,7 @@ import { useEffect, useRef, useState } from "react";
 
 import type { DashboardGateKind } from "@/lib/dashboard-gate";
 import { currencyForLocale } from "@/lib/hyp";
-import { formatMoney } from "@/lib/money";
-import { resolvePrice, withPrice, type PlanPricingMap, type PriceCurrency } from "@/lib/plan-pricing";
+import { currencySymbol, exactAmount, resolvePrice, withPrice, type PlanPricingMap } from "@/lib/plan-pricing";
 import { paymentHold, showsRecentOrder } from "@/lib/payment-return-state";
 import { type Plan, type PlanKey } from "@/lib/plans";
 
@@ -18,13 +17,12 @@ import { createPaymentStart, NO_PAYMENT, type PaymentStart } from "./payment-sta
 type Period = "monthly" | "annual";
 
 /** A plan's price: the whole period's amount, so the word beside it is that period's. */
-export function GatePrice({ price, currency, period }: { price: number; currency: PriceCurrency; period: Period }) {
-  const locale = useLocale();
+export function GatePrice({ price, symbol, period }: { price: number; symbol: string; period: Period }) {
   const t = useTranslations("DashboardBilling");
   return (
     <p className="mt-1">
       <span className="font-display text-2xl font-bold tabular-nums text-[var(--color-foreground)]">
-        {formatMoney(price, currency, locale)}
+        {Number.isInteger(price) ? price : exactAmount(price)} {symbol}
       </span>
       <span className="text-xs text-[var(--color-muted-foreground)]">
         {" "}
@@ -211,6 +209,7 @@ export function TrialExpiredGate({
   const address = { payment: search?.get("payment"), paid: search?.get("paid") };
   const hold = paymentHold(address.payment);
 
+  const sym = currencySymbol(currency);
   const subtitle = gateSubtitle(paused, planCheckoutOpen, t, gateKind);
 
   return (
@@ -324,7 +323,7 @@ export function TrialExpiredGate({
                     <p className="font-display text-lg text-[var(--color-foreground)]">
                       {planName(p)}
                     </p>
-                    <GatePrice price={price} currency={currency} period={period} />
+                    <GatePrice price={price} symbol={sym} period={period} />
                     {planCheckoutOpen && (
                       // aria-disabled, not disabled: the focus stays on it while it loads.
                       <button

@@ -4,8 +4,7 @@
 //   1. reception, SITE_HOSTS unset: the 33 payloads (11 e-mails × fr/he/en)
 //      are BYTE-IDENTICAL to the ones origin/main rendered before SITE4
 //      (fixtures/site4-reception-emails.json, recorded from main with these
-//      exact inputs; the amounts follow lib/money.ts): links, subjects,
-//      bodies, footers and sender;
+//      exact inputs): links, subjects, bodies, footers and sender;
 //   2. reception with SITE_HOSTS set: the same e-mails, links on reception's
 //      canonical origin;
 //   3. a vox account: vox links, "Vox Tamara" in the {brand} slots only, sent

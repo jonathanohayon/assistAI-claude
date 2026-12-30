@@ -49,7 +49,6 @@
 // paid account's FIRST connector is included, so the BE says ok for it even
 // with PRODUCT_ORDERS off: lib/connectors/entitlement.ts, count >= 1 only).
 
-import { formatMoney } from "../money";
 import type { CatalogueCurrency, ProductCatalogue } from "../product-catalogue";
 import type { CanAddConnectorReason, ConnectorMode, ConnectorState, ConnectorsPageView, ConnectorView } from "./types";
 
@@ -233,7 +232,19 @@ export function connectorsListView({ page, extraPrice, basePrice, showAdminLabel
   return { kind: "list", cards: page.connectors.map((c) => card(c, showAdminLabel)), add };
 }
 
+// Same rule as the pricing screens (lib/pricing-grid.ts formatGridMoney:
+// whole amounts without decimals, others with two), kept here so the list's
+// client bundle does not pull the pricing grid's imports. The test pins the
+// two to the same output for every currency × locale.
+const NUMBER_LOCALE: Record<string, string> = { fr: "fr-FR", he: "he-IL", en: "en-US" };
+
 /** A connector price (extra or base) as the pricing screens write it. */
 export function formatConnectorPrice(price: { monthly: number; currency: CatalogueCurrency }, locale: string): string {
-  return formatMoney(price.monthly, price.currency, locale);
+  const whole = Number.isInteger(price.monthly);
+  return new Intl.NumberFormat(NUMBER_LOCALE[locale] ?? "fr-FR", {
+    style: "currency",
+    currency: price.currency,
+    minimumFractionDigits: whole ? 0 : 2,
+    maximumFractionDigits: whole ? 0 : 2,
+  }).format(price.monthly);
 }
