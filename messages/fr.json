@@ -1813,7 +1813,6 @@
     "perMonthSuffix": " /mois",
     "perYearSuffix": " /an",
     "processing": "Redirection vers le paiement…",
-    "payAmount": "Payer {amount}",
     "gateHeading": "Votre essai gratuit est terminé",
     "gateSubtitle": "Choisissez une formule et entrez votre carte pour continuer à utiliser Tamara.",
     "gateSelect": "Choisir",

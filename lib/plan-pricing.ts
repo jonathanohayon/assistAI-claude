@@ -91,9 +91,3 @@ export function resolvePrice(
 export function currencySymbol(currency: PriceCurrency): string {
   return currency === "ILS" ? "₪" : "€";
 }
-
-/** The amount as it is charged: cents are shown when the price has some, never rounded away. */
-export function exactAmount(n: number): string {
-  const digits = Number.isInteger(n) ? 0 : 2;
-  return n.toLocaleString("fr-FR", { minimumFractionDigits: digits, maximumFractionDigits: digits });
-}

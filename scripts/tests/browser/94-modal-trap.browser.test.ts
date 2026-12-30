@@ -417,6 +417,7 @@ void runSuite(async () => {
     const upgrade = page.getByRole("button", { name: new RegExp(`^${B.planUpgradeCta.replace("{plan}", ".+")}$`) }).first();
     await until("a plan's upgrade button (PLAN_CHECKOUT=on)", upgrade.waitFor());
     const dialog = page.locator(MODAL);
+    // The opener as an element: its label turns to « processing » while the dialog is open.
     const opener = await upgrade.elementHandle();
 
     // Presence: before it opens, the opener reads live and focus outside a modal.
@@ -425,14 +426,8 @@ void runSuite(async () => {
 
     await opener.click(); // a pointer press: Safari's path (it does not focus a clicked button)
     await until("the payment dialog", dialog.waitFor());
-    // The order is created by « Pay », not by opening: the click proves the sensor, the refusal leaves the window open.
-    await dialog.getByTestId("pay-button").waitFor();
-    assert.equal(posts, 0, "opening the payment dialog must not ask for a payment");
-    await dialog.getByTestId("pay-button").click();
-    await waitUntil("the routed create-payment POST", () => posts === 1);
-    await dialog.locator("[data-payment-start-error]").waitFor();
-    await dialog.getByRole("button", { name: B.close, exact: true }).focus();
-    await proveModal(page, "billing payment dialog", dialog, opener, { title: (await dialog.locator("h3").first().textContent())?.trim() ?? "", firstControl: B.close, minControls: 4 });
+    await waitUntil("the routed create-payment POST", () => posts > 0);
+    await proveModal(page, "billing payment dialog", dialog, opener, { title: (await dialog.locator("h3").first().textContent())?.trim() ?? "", firstControl: B.close, minControls: 2 });
     await waitUntil("billing payment dialog: focus back on the upgrade button", () => opener.evaluate((el) => el === document.activeElement));
     ok("billing payment dialog: focus is back on the upgrade button that opened it");
     await context.close();

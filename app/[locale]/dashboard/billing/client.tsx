@@ -13,18 +13,17 @@ import {
 import { currencyForLocale } from "@/lib/hyp";
 import {
   currencySymbol,
-  exactAmount,
   resolvePrice,
   type PlanPricingMap,
 } from "@/lib/plan-pricing";
-import { type Plan, type PlanKey } from "@/lib/plans";
+import { type Plan, type PlanKey, formatEuro } from "@/lib/plans";
 import { useModalDialog } from "@/lib/use-modal-dialog";
 import { classifyChange } from "@/lib/subscription";
 
 import { paymentHold, showsRecentOrder } from "@/lib/payment-return-state";
+import { paymentStartError, type PaymentStartError } from "@/lib/payment-start-error";
 
 import { PaymentHoldNotice, PaymentResultLine, PaymentStartErrorLine, RecentOrderNotice } from "./payment-notices";
-import { createPaymentStart, NO_PAYMENT, type PaymentStart } from "./payment-start";
 import { closedCheckoutView, renewTarget, renewalView, type RenewalView } from "./renewal-view";
 
 import { DeleteAccountSection } from "../settings/delete-account-section";
@@ -176,9 +175,9 @@ export function BillingClient({
   // Payment modal (HYP iframe) — initial subscription + upgrades.
   const [payPlan, setPayPlan] = useState<PlanKey | null>(null);
   const [payPeriod, setPayPeriod] = useState<Billing>(billing);
-  // The window opens on the price; the order is created by its « Pay » button only.
-  const [payStart, setPayStart] = useState<PaymentStart>(NO_PAYMENT);
-  const [payFlow] = useState(() => createPaymentStart({ fetchImpl: (...a) => fetch(...a), onChange: setPayStart }));
+  const [payUrl, setPayUrl] = useState<string | null>(null);
+  const [payLoading, setPayLoading] = useState(false);
+  const [payError, setPayError] = useState<PaymentStartError | null>(null);
 
   const loadStats = useCallback(async () => {
     try {
@@ -229,19 +228,45 @@ export function BillingClient({
   function openPayment(planKey: PlanKey, period: Billing = billing) {
     if (!planCheckoutOpen) return;
     if (hold) return;
-    payFlow.reset();
+    setPayError(null);
+    setPayUrl(null);
     setPayPeriod(period);
     setPayPlan(planKey);
   }
   function closePayment() {
     setPayPlan(null);
-    payFlow.reset();
+    setPayUrl(null);
+    setPayError(null);
+    setPayLoading(false);
   }
-  function changePayPeriod(period: Billing) {
-    if (period === payPeriod) return;
-    payFlow.reset();
-    setPayPeriod(period);
-  }
+
+  useEffect(() => {
+    if (!payPlan) return;
+    let cancelled = false;
+    (async () => {
+      setPayLoading(true);
+      setPayUrl(null);
+      setPayError(null);
+      try {
+        const res = await fetch("/api/dashboard/hyp/create-payment", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ plan: payPlan, period: payPeriod, locale }),
+        });
+        const data = await res.json();
+        if (cancelled) return;
+        if (data.url) setPayUrl(data.url);
+        else setPayError(paymentStartError(res.status, data));
+      } catch {
+        if (!cancelled) setPayError("failed");
+      } finally {
+        if (!cancelled) setPayLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [payPlan, payPeriod, locale]);
 
   // ─ Subscription actions ─
   const post = useCallback(
@@ -319,7 +344,7 @@ export function BillingClient({
           busy={busy}
           onResume={resumeSub}
           onRenew={renew}
-          renewPending={payStart.loading && payPlan === currentPlanKey}
+          renewPending={payPlan === currentPlanKey}
           onClearSchedule={clearSchedule}
           t={t}
         />
@@ -449,7 +474,7 @@ export function BillingClient({
               : hintedPlanKey === plan.key
                 ? "hinted"
                 : null;
-            const pending = payStart.loading && payPlan === plan.key;
+            const pending = payPlan === plan.key;
             const isScheduled = stats?.scheduledPlan === plan.key;
             return (
               <div
@@ -541,10 +566,15 @@ export function BillingClient({
         <PaymentModal
           planName={planName(payPlanObj.key)}
           period={payPeriod}
-          onPeriodChange={changePayPeriod}
-          amount={`${exactAmount(resolvePrice(pricing, payPlan, payPeriod, currency))} ${currencySymbol(currency)}`}
-          start={payStart}
-          onPay={() => void payFlow.pay({ plan: payPlan, period: payPeriod, locale })}
+          onPeriodChange={setPayPeriod}
+          priceLabel={`${formatEuro(
+            payPeriod === "annual"
+              ? resolvePrice(pricing, payPlan, "annual", currency)
+              : resolvePrice(pricing, payPlan, "monthly", currency),
+          )} ${currencySymbol(currency)}${payPeriod === "annual" ? t("perYearSuffix") : t("perMonthSuffix")}`}
+          url={payUrl}
+          loading={payLoading}
+          error={payError}
           supportUrl={supportUrl}
           onClose={closePayment}
         />
@@ -830,19 +860,20 @@ function PaymentModal({
   planName,
   period,
   onPeriodChange,
-  amount,
-  start: { url, loading, error },
-  onPay,
+  priceLabel,
+  url,
+  loading,
+  error,
   supportUrl,
   onClose,
 }: {
   planName: string;
   period: Billing;
   onPeriodChange: (p: Billing) => void;
-  /** Exactly what the route charges for this plan, period and currency. */
-  amount: string;
-  start: PaymentStart;
-  onPay: () => void;
+  priceLabel: string;
+  url: string | null;
+  loading: boolean;
+  error: PaymentStartError | null;
   supportUrl: string | null;
   onClose: () => void;
 }) {
@@ -855,11 +886,6 @@ function PaymentModal({
   const closeRef = useRef<HTMLButtonElement | null>(null);
   const titleId = useId();
   useModalDialog(true, dialogRef, onClose, closeRef);
-  // The form takes the place of the button that had the focus: the focus goes on to it.
-  const formRef = useRef<HTMLIFrameElement | null>(null);
-  useEffect(() => {
-    if (url) formRef.current?.focus();
-  }, [url]);
 
   useEffect(() => {
     const prev = document.body.style.overflow;
@@ -879,7 +905,7 @@ function PaymentModal({
       onClick={onClose}
     >
       <div
-        className={`flex max-h-[780px] w-full max-w-md flex-col overflow-hidden rounded-2xl bg-white shadow-2xl ${url ? "h-[88vh]" : ""}`}
+        className="flex h-[88vh] max-h-[780px] w-full max-w-md flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3 border-b border-[var(--color-border)] px-5 py-4">
@@ -888,8 +914,7 @@ function PaymentModal({
               {planName}
             </h3>
             <p className="mt-0.5 text-sm font-semibold text-[var(--color-primary)]">
-              {amount}
-              {t(period === "annual" ? "perYearSuffix" : "perMonthSuffix")}
+              {priceLabel}
             </p>
           </div>
           <button
@@ -926,9 +951,8 @@ function PaymentModal({
         </div>
 
         <div className="relative flex-1">
-          {url ? (
+          {url && !loading ? (
             <iframe
-              ref={formRef}
               key={url}
               src={url}
               title="Paiement HYP"
@@ -936,19 +960,14 @@ function PaymentModal({
               className="h-full w-full border-0"
             />
           ) : (
-            <div className="flex flex-col items-center gap-3 px-6 py-8 text-center">
-              {/* aria-disabled, not disabled: the focus stays on it. */}
-              <button
-                type="button"
-                onClick={onPay}
-                aria-disabled={loading || undefined}
-                aria-busy={loading || undefined}
-                data-testid="pay-button"
-                className="inline-flex min-h-11 w-full items-center justify-center rounded-full bg-gradient-to-br from-[var(--color-primary)] to-[#be185d] px-5 py-2 text-sm font-semibold text-white shadow-md transition-opacity aria-disabled:opacity-60"
-              >
-                {loading ? t("processing") : t("payAmount", { amount })}
-              </button>
-              {error && <PaymentStartErrorLine error={error} supportUrl={supportUrl} className="text-sm" />}
+            <div className="flex h-full w-full items-center justify-center px-6 text-center">
+              {error ? (
+                <PaymentStartErrorLine error={error} supportUrl={supportUrl} className="text-sm" />
+              ) : (
+                <p className="animate-pulse text-xs uppercase tracking-widest text-[var(--color-muted-foreground)]">
+                  {t("processing")}
+                </p>
+              )}
             </div>
           )}
         </div>
