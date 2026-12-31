@@ -47,6 +47,8 @@
 
 import assert from "node:assert/strict";
 
+import { sale } from "./lib/call-centres-agent-samples";
+
 const url = process.env.SITE10_DB_TEST_URL;
 if (!url) {
   console.log("skip: SITE10 leads DB part (no SITE10_DB_TEST_URL — see scripts/site10-leads-db.sh)");
@@ -102,6 +104,8 @@ async function main() {
   const { googleSignIn } = await import("../../lib/auth/google-sign-in");
   const { dispatchDueJobs } = await import("../../lib/campaigns/dispatch");
   const { claimNumber } = await import("../../lib/connectors/numbers");
+  const { saveAgent } = await import("../../lib/call-centres-api/agent");
+  const { checkAgentInput } = await import("../../lib/call-centres-api/agent-input");
   const R = {
     provision: await import("../../app/api/onboarding/provision/route"),
     leads: await import("../../app/api/dashboard/leads/route"),
@@ -428,8 +432,12 @@ async function main() {
     assert.equal(mail.from, "Leads <leads@leads.example.com>", "the order e-mail: leads sender");
     assert.doesNotMatch(`${mail.text}${mail.html}`, /app\.example\.test|aitamara\.com/, "the order e-mail: no reception link");
   }
-  // 4c. A dispatch tick dials via the fake.
+  // 4c. A dispatch tick dials via the fake, with an agent of the call-centres app
+  // (the campaign's own was made on the dashboard: scripts/tests/call-centres-dial-check-db.test.ts).
   {
+    const input = checkAgentInput(sale());
+    assert.ok(input.ok);
+    await db.execute(sql`UPDATE campaigns SET agent_id = ${(await saveAgent(LEADS, input.value))!.id} WHERE id = ${campaignId}`);
     const r = await dispatchDueJobs(10, "cron");
     assert.equal(r.dialed, 2, `the tick dials both contacts (${JSON.stringify(r)})`);
     assert.equal(dials().length, 2);

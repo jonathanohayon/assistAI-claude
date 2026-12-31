@@ -309,9 +309,10 @@ for (const id of ["", "Liat", "marin", "voice-101", "voice-201", "constructor", 
   // file → its writes, and what it must hold: the check itself, or the function that does it.
   const WRITERS: Record<string, [writes: number, holds: string]> = {
     "app/api/dashboard/outbound-agents/route.ts": [1, "normalizeAgentFields(body)"], // creates; the mark is not a field
-    "app/api/dashboard/outbound-agents/[id]/route.ts": [2, "planOutboundAgentPatch(body, agent, isAdmin)"], // edits; deletes any agent
+    "app/api/dashboard/outbound-agents/[id]/route.ts": [1, "planOutboundAgentPatch(body, agent, isAdmin)"], // edits
     "lib/tools/write.ts": [1, "isCallCentresAppAgent(row.mission)"],
     "lib/call-centres-api/agent.ts": [2, "APP_MARK"],
+    "lib/call-centres-api/dial-check.ts": [2, "isCallCentresAppAgent(agent.mission)"], // deletes one of the app, not during its calls; any other
     "scripts/outbound-tools-check.ts": [1, ""], // a manual check on its own mock agent
   };
   const WRITE = /\.(?:update|insert|delete)\(\s*(?:\w+\.)?outboundAgents\b|\b(?:update|insert\s+into|delete\s+from)\s+(?:"?public"?\.)?"?(?:outbound_agents\b|\$\{\s*(?:\w+\.)?outboundAgents\b)/gi;

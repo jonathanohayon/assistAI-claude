@@ -37,6 +37,8 @@ async function main() {
   const screen = readFileSync("app/[locale]/dashboard/campaigns/agents/agents-workspace.tsx", "utf8");
   assert.match(screen, /if \(a\.managedInApp\) \{\s*setManaged\(a\);\s*setView\("managed"\);\s*return;/);
   assert.match(screen, /managed\?\.id === id\) setView\("list"\)/);
+  // A refused deletion says so and leaves nothing.
+  assert.match(screen, /if \(res\.status === 409\) \{\s*window\.alert\(t\("deleteAgentOnCall"\)\);\s*return;\s*\}/);
   assert.match(readFileSync("app/[locale]/dashboard/campaigns/campaigns-workspace.tsx", "utf8"), /setAgents\(\(data\.agents \?\? \[\]\)\.filter\(\(a\) => !a\.managedInApp\)\)/);
   console.log("ALL MANAGED-AGENT-VIEW TESTS PASSED");
 }

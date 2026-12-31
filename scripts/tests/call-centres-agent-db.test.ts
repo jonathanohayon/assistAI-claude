@@ -204,7 +204,7 @@ async function main() {
     };
     const [campaign, contact] = [0xe01, 0xe02].map(id);
     await db.execute(sql`INSERT INTO campaigns (id, user_id, name) VALUES (${campaign}, ${ONE}, 'Mock')`);
-    await db.execute(sql`INSERT INTO campaign_contacts (id, campaign_id, user_id, phone_number, contact_name) VALUES (${contact}, ${campaign}, ${ONE}, '+33100000001', 'Dana')`);
+    await db.execute(sql`INSERT INTO campaign_contacts (id, campaign_id, user_id, phone_number, contact_name, status) VALUES (${contact}, ${campaign}, ${ONE}, '+33100000001', 'Dana', 'calling')`);
     const column = async (agentId: string) => (await rows(sql`SELECT greeting FROM outbound_agents WHERE id = ${agentId}`))[0].greeting;
     for (const [language, companyName, sentence] of [
       ["fr", "Exemple Jardins", FR], ["fr", "Autre Exemple", FR.replace("Exemple Jardins", "Autre Exemple")], ["en", "Autre Exemple", EN.replace("Exemple Jardins", "Autre Exemple")], ["en", "Exemple Jardins", EN],
@@ -325,7 +325,7 @@ async function main() {
     const { handleCampaignConfig } = await import("../../lib/agent/session-config/campaign");
     const [campaign, contact] = [0xd01, 0xd02].map(id);
     await db.execute(sql`INSERT INTO campaigns (id, user_id, name, agent_id) VALUES (${campaign}, ${ONE}, 'Mock', ${longest})`);
-    await db.execute(sql`INSERT INTO campaign_contacts (id, campaign_id, user_id, phone_number) VALUES (${contact}, ${campaign}, ${ONE}, '+33100000001')`);
+    await db.execute(sql`INSERT INTO campaign_contacts (id, campaign_id, user_id, phone_number, status) VALUES (${contact}, ${campaign}, ${ONE}, '+33100000001', 'calling')`);
     const served = await handleCampaignConfig(new NextRequest(`https://x.example.com/?campaignId=${campaign}&contactId=${contact}`, { headers: { "x-internal-secret": INTERNAL } }));
     assert.equal(served.status, 200);
     for (const [where, prompt] of [["test", (await config(longest)).instructions], ["campaign", ((await served.json()) as Row).instructions]]) {
