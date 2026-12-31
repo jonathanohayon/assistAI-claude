@@ -90,7 +90,6 @@ export const EVENT_CLASSES: Record<string, EventClass> = {
   campaign_archive: "tenant", // web family
   campaign_call_done: "tenant", // web
   campaign_call_progress: "tenant", // web
-  campaign_call_refused: "tenant", // web; a call of the call-centres app, refused
   campaign_call_window_changed: "tenant", // web
   campaign_caller_id_fallback: "tenant", // web
   campaign_capture_catchup: "admin", // web; W2 admin: cron catch-up bookkeeping

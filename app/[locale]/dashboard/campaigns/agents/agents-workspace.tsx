@@ -384,14 +384,9 @@ export function AgentsWorkspace({
         ? t("deleteAgentConfirmUsed", { count: campaignCount })
         : t("deleteAgentConfirm");
     if (!window.confirm(msg)) return;
-    const res = await fetch(`/api/dashboard/outbound-agents/${id}${qs}`, {
+    await fetch(`/api/dashboard/outbound-agents/${id}${qs}`, {
       method: "DELETE",
     });
-    // The only 409: an agent of the call-centres app during a call. Nothing was deleted.
-    if (res.status === 409) {
-      window.alert(t("deleteAgentOnCall"));
-      return;
-    }
     if (draft.id === id || managed?.id === id) setView("list");
     await loadList();
   };

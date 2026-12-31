@@ -8,12 +8,10 @@ import { outboundSessionInstructions } from "@/lib/agent/session-instructions";
 import { campaignCall } from "@/lib/agent/session-config/campaign-call";
 import { servedLanguageRule } from "@/lib/agent/call-language-rule";
 import { voiceEngineOf } from "@/lib/voice/choice";
-import { eq, sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
 
 import { requireInternalSecret } from "@/lib/api/auth-guards";
-import { mayServe } from "@/lib/call-centres-api/dial-check";
-import { CALL_CENTRES_SITE } from "@/lib/call-centres-api/site";
 import { db } from "@/lib/db";
 import { campaignContacts, campaigns, outboundAgents } from "@/lib/db/schema";
 import { getCampaignGoalFramings } from "@/lib/settings";
@@ -43,12 +41,11 @@ export async function handleCampaignConfig(req: NextRequest, engineFx: EngineFx 
     return NextResponse.json({ error: "missing_params" }, { status: 400 });
   }
 
-  const [found] = await db
-    .select({ campaign: campaigns, site: sql<string | null>`(SELECT owner.site FROM users owner WHERE owner.id = ${campaigns}.user_id)` })
+  const [campaign] = await db
+    .select()
     .from(campaigns)
     .where(eq(campaigns.id, campaignId))
     .limit(1);
-  const campaign = found?.campaign;
   if (!campaign) {
     return NextResponse.json({ error: "campaign_not_found" }, { status: 404 });
   }
@@ -134,11 +131,6 @@ export async function handleCampaignConfig(req: NextRequest, engineFx: EngineFx 
       lock: engine.voiceProfile.languageLock,
     }),
   });
-
-  // The call-centres app: served only the texts that open as they should.
-  if (found.site === CALL_CENTRES_SITE && !(await mayServe({ campaign, agent, contact, accountSheet, framings }, { greetingInstructions, instructions }))) {
-    return NextResponse.json({ error: "call_not_allowed" }, { status: 409 });
-  }
 
   return NextResponse.json({
     voiceConfig,

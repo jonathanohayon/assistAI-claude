@@ -26,30 +26,10 @@ export interface CampaignJob {
   contactName: string;
   vars: Record<string, string>;
   attempts: number;
-  /** The CAMPAIGN's owner's site (users.site), as stored. */
-  site: string;
-  /** When it was put behind the others who wait (afterTheOthersSql, in seconds); 0 = it was not. */
-  putBehind: number;
   fromNumber: string;
   objective: string;
   goalPreset: string;
 }
-
-/**
- * next_attempt_at of a contact put behind the others who wait: a date in 1970,
- * so due at once, and later for those put there later. No other write gives
- * a date before 2000: elsewhere the order is created_at's alone.
- */
-export const afterTheOthersSql = (): SQL => sql`to_timestamp(extract(epoch FROM now()) / 1000)`;
-/** For one that was not tried: before all of those, and one put behind already keeps its place. */
-export const untriedAfterTheOthersSql = (): SQL =>
-  sql`CASE WHEN next_attempt_at < '2000-01-01' THEN next_attempt_at ELSE to_timestamp(extract(epoch FROM now()) / 1000000) END`;
-/** For one that was not tried either, its campaign's others having failed: just before these, or its place among them. */
-export const untriedWithItsCampaignSql = (): SQL =>
-  sql`CASE WHEN next_attempt_at >= to_timestamp(100000) AND next_attempt_at < '2000-01-01' THEN next_attempt_at ELSE ${afterTheOthersSql()} - interval '1 microsecond' END`;
-/** Among the contacts of one turn: those that waited untried, those never put behind, then the rest. */
-export const turnPlace = ({ putBehind }: Pick<CampaignJob, "putBehind">): number => (putBehind === 0 ? 0 : putBehind < 100_000 ? -1 : 1);
-const WAITING_ORDER = sql.raw("CASE WHEN cc.next_attempt_at < '2000-01-01' THEN cc.next_attempt_at END NULLS FIRST, cc.created_at");
 
 /** pg_try_advisory_xact_lock key of the claim (any fixed bigint; "cclaim" in ASCII). */
 export const CLAIM_LOCK_KEY = 0x63636c61696d;
@@ -160,7 +140,7 @@ export async function claimStatementUnlocked(
     ),
     ranked AS (
       SELECT cc.id, cc.created_at,
-        row_number() OVER (PARTITION BY c.id ORDER BY ${WAITING_ORDER}) AS rn,
+        row_number() OVER (PARTITION BY c.id ORDER BY cc.created_at) AS rn,
         c.concurrency - (
           SELECT count(*) FROM campaign_contacts x
           WHERE x.campaign_id = c.id AND x.status IN ('claimed', 'calling')
@@ -178,7 +158,7 @@ export async function claimStatementUnlocked(
       FROM campaign_contacts cc
       WHERE cc.id IN (SELECT id FROM ranked WHERE rn <= free_slots)
         AND cc.status = 'queued'
-      ORDER BY ${WAITING_ORDER}
+      ORDER BY cc.created_at
       LIMIT ${n}
       FOR UPDATE OF cc SKIP LOCKED
     ),
@@ -188,12 +168,10 @@ export async function claimStatementUnlocked(
       WHERE cc.id IN (SELECT id FROM picked)
         AND cc.status = 'queued'
       RETURNING cc.id, cc.campaign_id, cc.user_id, cc.phone_number,
-                cc.contact_name, cc.vars, cc.attempts, cc.next_attempt_at
+                cc.contact_name, cc.vars, cc.attempts
     )
     SELECT u.id AS contact_id, u.campaign_id, u.user_id, u.phone_number,
            u.contact_name, u.vars, u.attempts,
-           CASE WHEN u.next_attempt_at < '2000-01-01' THEN extract(epoch FROM u.next_attempt_at) ELSE 0 END AS put_behind,
-           (SELECT owner.site FROM users owner WHERE owner.id = c.user_id) AS site,
            c.user_id AS campaign_user_id, c.from_number, c.objective, c.goal_preset
     FROM updated u
     JOIN campaigns c ON c.id = u.campaign_id
@@ -211,8 +189,6 @@ export async function claimStatementUnlocked(
     contactName: String(r.contact_name ?? ""),
     vars: (r.vars as Record<string, string>) ?? {},
     attempts: Number(r.attempts ?? 1),
-    site: String(r.site ?? ""),
-    putBehind: Number(r.put_behind ?? 0),
     fromNumber: String(r.from_number ?? ""),
     objective: String(r.objective ?? ""),
     goalPreset: String(r.goal_preset ?? "custom"),

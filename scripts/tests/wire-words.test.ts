@@ -402,15 +402,15 @@ async function child() {
     },
     // #9 campaign test call: LiveKit env missing at dial time.
     9: async () => {
-      as(ADMIN);
+      as(TENANT);
       installFakeDb((op) => {
-        if (op.kind === "select" && op.table === "campaigns") return [{ campaign: { id: CAMPAIGN, userId: TENANT, fromNumber: null, status: "draft" }, site: "reception" }];
+        if (op.kind === "select" && op.table === "campaigns") return [{ id: CAMPAIGN, userId: TENANT, fromNumber: null, status: "draft" }];
         if (op.kind === "select" && op.table === "phone_numbers") return [{ phoneNumber: "+972500000001", label: "Main" }];
         if (op.kind === "insert" && op.table === "campaign_contacts") return [{ id: "44444444-4444-4444-8444-444444444444" }];
         return undefined;
       });
-      // An admin, for a reception account: a leads one without its app's agent is refused before the dial.
-      userOverrides = { role: "admin" };
+      // A leads account holding sales (SITES_LIVE has leads): the tenant that reaches the call centre.
+      userOverrides = { site: "leads", products: ["sales"] };
       const { POST } = await import("../../app/api/dashboard/campaigns/[id]/test-call/route");
       const res = await withEnv({ SITES_LIVE: "vox,leads" }, () => POST(req(`/api/dashboard/campaigns/${CAMPAIGN}/test-call`, { method: "POST", body: { phoneNumber: "+972500000002" } }), {
         params: Promise.resolve({ id: CAMPAIGN }),

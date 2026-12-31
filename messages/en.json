@@ -1361,7 +1361,6 @@
     "agentManagedTitle": "This agent is edited in the call centers app",
     "agentManagedBody": "You can see its main settings here, or delete it. To see everything or change it, sign in to the call centers app.",
     "deleteAgent": "Delete agent",
-    "deleteAgentOnCall": "This agent is on a call. Try again when the call ends.",
     "deleteAgentConfirm": "Delete this agent?",
     "deleteAgentConfirmUsed": "{count, plural, one {This agent is used by # campaign. Delete anyway? That campaign will lose its agent.} other {This agent is used by # campaigns. Delete anyway? Those campaigns will lose their agent.}}",
     "sectionVoice": "Voice",
