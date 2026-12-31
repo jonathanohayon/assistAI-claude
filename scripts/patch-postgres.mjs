@@ -1,4 +1,4 @@
-// The database driver (postgres 3.4.9) with seven small changes, made in
+// The database driver (postgres 3.4.9) with eight small changes, made in
 // node_modules before `next build`, which copies the driver into the site, and
 // after CI's `npm ci`:
 //   1. a connection starts clean each time it opens, and what waited on it gets
@@ -9,7 +9,11 @@
 //   5. `onclose` also receives whether the site closed it or not;
 //   6. `renewed`: the site's log says at start that the changes are there;
 //   7. a statement joins the queue once it is ready to be sent; one that is
-//      refused before that is not in it.
+//      refused before that is not in it;
+//   8. `watch`: receives each new socket and what its connection is doing; an
+//      encrypted connection's socket is the `over` of the first one
+//      (lib/db/older-connections.ts).
+// It starts from the original driver, or from the one changed before (1 to 7).
 // Every line is checked: another version, or a line that differs, stops the
 // build. `--built`, after `next build`, checks that the built site holds the
 // changed driver and no other. Remove this file with the move to a driver that
@@ -22,10 +26,25 @@ import { fileURLToPath } from "node:url";
 
 export const VERSION = "3.4.9";
 /** Raise the number with each set of changes: `--built` looks for it, the site's log shows it. */
-export const REVISION = "connections-renewed-4";
+export const REVISION = "connections-renewed-6";
+
+/** The set of changes before this one: a driver that holds it receives what is new only. */
+export const BEFORE = "connections-renewed-4";
+/** What is new since BEFORE. */
+export const NEW = {
+  "connection.js": [
+    [
+      "        : new net.Socket()\n",
+      "        : new net.Socket()\n      options.watch && options.watch(x, () => terminated ? 'ended' : query || sent.length ? 'waits' : '')\n",
+    ],
+    ["    socket = tls.connect(options)\n", "    socket = socket.over = tls.connect(options)\n"],
+  ],
+  "index.js": [["    socket          : o.socket,\n", "    socket          : o.socket,\n    watch           : o.watch,\n"]],
+};
 
 const CHANGES = {
   "connection.js": [
+    ...NEW["connection.js"],
     ["    , final = null\n\n  const connection = {\n", `    , final = null\n    , opened = false\n\n  const connection = {\n    revision: '${REVISION}',\n`],
     ["    connectTimer.cancel()\n\n    if (initial) {", "    connectTimer.cancel()\n    opened = true\n\n    if (initial) {"],
     [
@@ -68,6 +87,7 @@ const CHANGES = {
     ],
   ],
   "index.js": [
+    ...NEW["index.js"],
     ["      , connection\n      , prepare = null", "      , connection\n      , lost = false\n      , prepare = null"],
     [
       "        new Promise((_, reject) => connection.onclose = reject)",
@@ -102,7 +122,7 @@ export function patchPostgres(root) {
     for (const [file, changes] of Object.entries(CHANGES)) {
       const path = join(root, dir, file);
       const before = readFileSync(path, "utf8");
-      const after = patched(before, changes, `${dir}/${file}`);
+      const after = patched(before, before.includes(BEFORE) ? [[BEFORE, REVISION], ...NEW[file]] : changes, `${dir}/${file}`);
       if (after !== before) writes.push([path, after]);
     }
   for (const [path, text] of writes) writeFileSync(path, text); // all or none

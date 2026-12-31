@@ -2,6 +2,7 @@ import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 
 import { connectionLost, driverLine, reopenAfter } from "./connection-lost";
+import { askRunning, connectionWatch } from "./older-connections";
 import * as schema from "./schema";
 
 // Lazy: defer the connection until the first DB call. This lets `next build`
@@ -22,12 +23,15 @@ const initDb = (): DrizzleDb => {
     );
   }
   driverLine(postgres);
-  const client = postgres(connectionString, {
+  // `watch`: the option added by scripts/patch-postgres.mjs.
+  const options = {
     max: 5,
     prepare: false,
     backoff: reopenAfter,
     onclose: connectionLost as (id: number) => void,
-  });
+    watch: connectionWatch(askRunning(postgres, connectionString)),
+  };
+  const client = postgres(connectionString, options);
   cached = drizzle(client, { schema });
   return cached;
 };
