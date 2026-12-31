@@ -14,7 +14,7 @@ import { db } from "../lib/db";
 import { agentConfigs, appSettings, outboundAgents } from "../lib/db/schema";
 import { getTileToggles } from "../lib/tile-toggles";
 import { toolsFromTileToggles } from "../lib/tools/adapters";
-import { heldSettings, legacyTransferWriteUpdates, setTileTogglesSyncingTools } from "../lib/tools/legacy-sync";
+import { legacyTransferWriteUpdates, setTileTogglesSyncingTools } from "../lib/tools/legacy-sync";
 import { currentReceptionistTools, parseTools } from "../lib/tools/store";
 import { writeTools } from "../lib/tools/write";
 
@@ -26,8 +26,6 @@ const ok = (name: string, cond: boolean, detail = "") => {
   console.log(`${cond ? "ok  " : "FAIL"} ${name}${detail ? ` — ${detail}` : ""}`);
   if (!cond) failed++;
 };
-
-const legacyWrite = (nb: string) => db.transaction(async (tx) => legacyTransferWriteUpdates(tx, A, (await heldSettings(tx, A))!, nb));
 
 async function main() {
   const H = { "x-internal-secret": process.env.INTERNAL_SECRET! };
@@ -61,7 +59,7 @@ async function main() {
   let r = await rowA();
   ok("OFF: nothing served, number parked", r.transferNumber === "" && r.transferNumberParked === number);
   ok("OFF: the call gets no transfer number", JSON.parse(await callA()).transferNumber === "");
-  ok("OFF: legacy re-send of '' changes nothing", JSON.stringify(await legacyWrite("")) === "{}");
+  ok("OFF: legacy re-send of '' changes nothing", JSON.stringify(await legacyTransferWriteUpdates(A, "")) === "{}");
   ok("write ON", (await writeTools(A, null, { transfer: { enabled: true } })).ok);
   r = await rowA();
   ok("ON: number restored, nothing parked", r.transferNumber === number && r.transferNumberParked === null);
@@ -100,7 +98,7 @@ async function main() {
   ok("legacy toggle → stored contacts off", parseTools((await rowA()).toolsConfig).ok && (await rowA() as { toolsConfig: { contacts: { enabled: boolean } } }).toolsConfig.contacts.enabled === false);
   await setTileTogglesSyncingTools(A, { customers: true });
   await writeTools(A, null, { transfer: { enabled: false } });
-  const legacy = await legacyWrite("+97250000009");
+  const legacy = await legacyTransferWriteUpdates(A, "+97250000009");
   ok("legacy new number while OFF → unpark + store ON", (legacy as { transferNumberParked?: null }).transferNumberParked === null && "toolsConfig" in legacy);
   await writeTools(A, null, { transfer: { enabled: true } });
   ok("round trip: call byte-identical to before", (await callA()) === before);

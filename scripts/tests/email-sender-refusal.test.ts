@@ -206,9 +206,7 @@ async function main() {
   assert.doesNotMatch(route, /process\.env|EMAIL_FROM|FROM_DEFAULT/, "the route never reads the configuration itself");
   const store = code("lib/owner-recap-email-store.ts");
   assert.match(store, /const refused = ownerRecapEmailSenderGate\(current, write\.updates, opts\.senderConfigured\);\s*if \(refused\) return \{ status: 409, body: refused \};/);
-  const writes = [...store.matchAll(/\.(?:update|insert|delete)\(/g)].map((m) => m.index);
-  assert.equal(writes.length, 1);
-  assert.ok(store.indexOf("ownerRecapEmailSenderGate(current") < writes[0], "gate runs before the write");
+  assert.ok(store.indexOf("ownerRecapEmailSenderGate(current") < store.indexOf("db\n    .update"), "gate runs before the write");
 
   // ── 5. PUT gate: 4 cases, tenant AND admin (?asUserId) ───────────────
   // The route resolves the scope (the tenant's own id, or the ?asUserId

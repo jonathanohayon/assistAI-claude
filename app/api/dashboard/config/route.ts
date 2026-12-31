@@ -24,7 +24,7 @@ import { adminOnlyProviderUpdate, effectiveRealtimeProvider, withoutAdminOnlyFie
 import { ownerWhatsappInvalid } from "@/lib/owner-whatsapp";
 import { ownerWhatsappToSave } from "@/lib/owner-whatsapp-load";
 import { parseTransferNumber } from "@/lib/transfer-number";
-import { heldSettings, legacyTransferWriteUpdates } from "@/lib/tools/legacy-sync";
+import { legacyTransferWriteUpdates } from "@/lib/tools/legacy-sync";
 import { withoutToolsStore } from "@/lib/tools/store";
 import { playsRecordedGreeting } from "@/lib/opener-engine";
 import { voiceChoiceFor } from "@/lib/voice/choice-load";
@@ -213,6 +213,8 @@ export async function PUT(req: NextRequest) {
     const tn = parseTransferNumber(body.transferNumber);
     if (!tn.ok) return NextResponse.json({ error: tn.error }, { status: 400 });
     updates.transferNumber = tn.value;
+    // Tools T3: nothing stays parked; a stored `tools` is refreshed.
+    Object.assign(updates, await legacyTransferWriteUpdates(guard.userId, tn.value));
   }
   if ("aiDisclosureEnabled" in body) {
     updates.aiDisclosureEnabled = body.aiDisclosureEnabled !== false;
@@ -309,19 +311,15 @@ export async function PUT(req: NextRequest) {
   const languageRefusal = await engineLanguageSaveRefusal(guard.userId, current, stateAfter(current, updates), isAdmin);
   if (languageRefusal) return NextResponse.json(languageRefusal.body, { status: languageRefusal.status });
 
+  // Verified numbers (N1): a NEW owner WhatsApp / transfer number is recorded
+  // unconfirmed (same value: kept; empty: cleared; omitted: untouched).
+  // Recorded only, nothing enforced; kept out of `updates` so the event below
+  // is unchanged.
+  const confirmations = contactConfirmationsWrite(current, updates);
+
   // An engine switch moves the account's connector voices too, in the same
   // transaction (lib/connectors/voice-engine-switch.ts).
   const updated = await db.transaction(async (tx) => {
-    const held = await heldSettings(tx, guard.userId);
-    // Tools T3: a transfer number leaves nothing parked; a stored `tools` is refreshed.
-    if (held && updates.transferNumber !== undefined) {
-      Object.assign(updates, await legacyTransferWriteUpdates(tx, guard.userId, held, updates.transferNumber));
-    }
-    // Verified numbers (N1): a NEW owner WhatsApp / transfer number is recorded
-    // unconfirmed (same value: kept; empty: cleared; omitted: untouched).
-    // Recorded only, nothing enforced; kept out of `updates` so the event below
-    // is unchanged.
-    const confirmations = held ? contactConfirmationsWrite(held, updates) : {};
     const [row] = await tx
       .update(agentConfigs)
       .set({ ...updates, ...confirmations })

@@ -24,4 +24,4 @@ pg_start_throwaway owner-whatsapp
 CLEAN=(env -i "${DB_CLOCK_ENV[@]}" PATH="$PATH" HOME="$HOME" LANG=en_US.UTF-8)
 
 "${CLEAN[@]}" DATABASE_URL="$URL" node scripts/migrate.mjs >/dev/null
-"${CLEAN[@]}" ONLY="${ONLY:-}" OWNER_WHATSAPP_DB_TEST_URL="$URL" npx tsx --import "./$HOOKS" scripts/tests/owner-whatsapp-db.test.ts
+"${CLEAN[@]}" OWNER_WHATSAPP_DB_TEST_URL="$URL" npx tsx --import "./$HOOKS" scripts/tests/owner-whatsapp-db.test.ts
