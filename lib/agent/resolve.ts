@@ -13,6 +13,7 @@ import { eq } from "drizzle-orm";
 
 import { accountFrom, agentFromOutbound, agentFromReceptionist } from "@/lib/agent/adapters";
 import type { CallOrigin, Resolution } from "@/lib/agent/contract";
+import { successRuleOf } from "@/lib/call-centres-api/success-rule";
 import { db } from "@/lib/db";
 import { agentConfigs, campaignContacts, campaigns, outboundAgents, users } from "@/lib/db/schema";
 import { spokenCompanyName } from "@/lib/spoken-company-name";
@@ -96,7 +97,7 @@ export async function resolveCall(
               id: campaign.id,
               goalPreset: campaign.goalPreset,
               objective: campaign.objective,
-              successCriteria: campaign.successCriteria,
+              successCriteria: successRuleOf(campaign),
             },
           },
         },

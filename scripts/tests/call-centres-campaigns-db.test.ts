@@ -56,6 +56,21 @@ async function main() {
   };
   const one = async (n: number) => (await get(`campaigns/${id(n)}`)).json.campaign as Row;
 
+  // The end of a call, as the worker tells it.
+  const resultRoute = (await import("../../app/api/agent/campaign-result/route")) as unknown as { POST: (req: Request) => Promise<Response> };
+  const { NextRequest } = await import("next/server");
+  process.env.INTERNAL_SECRET = "mock-internal-secret";
+  const tell = async (contactId: string, outcome: string) => {
+    const res = await resultRoute.POST(
+      new NextRequest("https://app.example.com/x", {
+        method: "POST",
+        headers: { "x-internal-secret": "mock-internal-secret" },
+        body: JSON.stringify({ campaignId: id(1), contactId, outcome, transcript: [], durationSeconds: 0 }),
+      }),
+    );
+    assert.equal(res.status, 200);
+  };
+
   // ── 1. The shared examples ─────────────────────────────────────────────
   console.log(`ok: ${await replay(kit, SHARED)} shared examples`);
 
@@ -235,19 +250,6 @@ async function main() {
     // Beside it, each other way to end: none has this reason.
     await kit.wipe();
     await kit.plant(ONE, mock(1, { state: "running" }));
-    const resultRoute = (await import("../../app/api/agent/campaign-result/route")) as unknown as { POST: (req: Request) => Promise<Response> };
-    const { NextRequest } = await import("next/server");
-    process.env.INTERNAL_SECRET = "mock-internal-secret";
-    const tell = async (contactId: string, outcome: string) => {
-      const res = await resultRoute.POST(
-        new NextRequest("https://app.example.com/x", {
-          method: "POST",
-          headers: { "x-internal-secret": "mock-internal-secret" },
-          body: JSON.stringify({ campaignId: id(1), contactId, outcome, transcript: [], durationSeconds: 0 }),
-        }),
-      );
-      assert.equal(res.status, 200);
-    };
     const failed = await contact({ status: "calling", state: "ringing" });
     await tell(failed, "failed");
     await contact({ status: "failed" }); // without a call state
@@ -305,6 +307,30 @@ async function main() {
     for (const action of ["start", "pause", "resume", "confirm", "finish"]) assert.deepEqual(await post(`campaigns/${id(4)}/state`, { action }), refused("not_found", 404));
     assert.equal(await kit.storedRow(id(4)), unmarked);
     console.log("ok: one creation per id, whoever asks and however often; what its row holds");
+  }
+
+  // ── The success rule, through the routes ───────────────────────────────
+  {
+    const long = "L’appel est réussi quand la personne a répondu aux questions et se dit intéressée.";
+    const short = "L’appel est réussi quand la personne se dit intéressée.";
+    const rule = async (questions: unknown[]) => ((await post(`campaigns/${id(1)}`, { campaign: { ...settings, captureFields: questions } })).json.campaign as Row).successRule;
+    const kept = async () => (await db.execute(sql`SELECT success_criteria FROM campaigns WHERE id = ${id(1)}`))[0].success_criteria;
+    await kit.wipe();
+    await kit.setAgent(ONE, { successRule: "", questions: [] });
+    const made = await post("campaigns", { campaign: { ...settings, captureFields: [] }, requestId: id(1) });
+    assert.deepEqual([(made.json.campaign as Row).successRule, await kept()], [short, long], "the agent's text is kept, the rule is worked out");
+    for (const status of ["draft", "paused"]) {
+      await db.execute(sql`UPDATE campaigns SET status = ${status} WHERE id = ${id(1)}`);
+      assert.deepEqual([await rule(settings.captureFields), await rule([])], [long, short], `${status}: as soon as the questions change`);
+    }
+    // The agent's new words show in a draft only.
+    await kit.setAgent(ONE, { successRule: "Un rendez-vous.", questions: [] });
+    for (const [status, says] of [["paused", short], ["running", short], ["completed", short], ["draft", "Un rendez-vous."]]) {
+      await db.execute(sql`UPDATE campaigns SET status = ${status} WHERE id = ${id(1)}`);
+      assert.equal((await one(1)).successRule, says, status);
+    }
+    assert.equal(await kept(), long);
+    console.log("ok: the success rule follows the campaign's questions");
   }
 
   // ── 6. What settings are refused, for a new one and for a change ───────
@@ -443,6 +469,16 @@ async function main() {
     await kit.plant(ONE, mock(2, { state: "finished" }));
     assert.equal((await one(2)).endedBecause, null);
     console.log("ok: a paused campaign ended by its owner");
+
+    // Ended during a call: it ends as any other, and the campaign stays ended.
+    await kit.wipe();
+    await kit.plant(ONE, mock(1, { state: "paused", progress: { ...NONE, callableTotal: 2, called: 1, remaining: 1, inCall: 1 } }));
+    const during = (await post(`campaigns/${id(1)}/state`, { action: "finish" })).json.campaign as Row;
+    assert.deepEqual(during.progress, { callableTotal: 2, called: 1, done: 0, remaining: 1, held: 0, inCall: 1 });
+    const [{ id: called }] = (await db.execute(sql`SELECT id FROM campaign_contacts WHERE status = 'calling'`)) as unknown as { id: string }[];
+    await tell(called, "no_answer");
+    const over = await one(1);
+    assert.deepEqual([over.state, over.endedBecause, over.finishedAt, over.progress], ["finished", "owner", during.finishedAt, { callableTotal: 2, called: 1, done: 0, remaining: 2, held: 0, inCall: 0 }]);
   }
 
   assert.deepEqual(ambient.reads, [], "the browser session and the ambient headers are not read");

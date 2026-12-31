@@ -1,0 +1,970 @@
+{
+  "about": [
+    "The success rule a sales call is judged on (purpose « sell_or_qualify » only). The three other purposes don't change: PURPOSE_DEFAULTS, or the owner's words.",
+    "hasQuestions: the campaign has at least one question (captureFields). Before any campaign exists, the agent's own questions.",
+    "A stored rule that is empty, or is word for word today's default of this purpose in either language once its ends are trimmed, is the default: withQuestions or withoutQuestions, in the agent's language. Any other text is the owner's, the short one included: it is kept.",
+    "At the start and at each resume, the agent's stored text and language of that moment are copied to the campaign. Campaign.successRule reads the rule worked out from that copy and from the campaign's own questions.",
+    "While paused: an edit of the campaign's questions shows at once in Campaign.successRule, so it already reads the rule of the resume; an edit of the agent changes nothing there until the resume copies it. Running or finished: nothing changes. A result already given is not judged again."
+  ],
+  "purpose": "sell_or_qualify",
+  "withQuestions": {
+    "fr": "L’appel est réussi quand la personne a répondu aux questions et se dit intéressée.",
+    "en": "The call is a success when the person has answered the questions and says they are interested."
+  },
+  "withoutQuestions": {
+    "fr": "L’appel est réussi quand la personne se dit intéressée.",
+    "en": "The call is a success when the person says they are interested."
+  },
+  "cases": [
+    {
+      "name": "empty, no question",
+      "language": "fr",
+      "stored": "",
+      "hasQuestions": false,
+      "rule": "L’appel est réussi quand la personne se dit intéressée."
+    },
+    {
+      "name": "spaces only, no question",
+      "language": "fr",
+      "stored": "  \n",
+      "hasQuestions": false,
+      "rule": "L’appel est réussi quand la personne se dit intéressée."
+    },
+    {
+      "name": "today's default, no question",
+      "language": "fr",
+      "stored": "L’appel est réussi quand la personne a répondu aux questions et se dit intéressée.",
+      "hasQuestions": false,
+      "rule": "L’appel est réussi quand la personne se dit intéressée."
+    },
+    {
+      "name": "today's default with spaces around it, no question",
+      "language": "fr",
+      "stored": " L’appel est réussi quand la personne a répondu aux questions et se dit intéressée.\n",
+      "hasQuestions": false,
+      "rule": "L’appel est réussi quand la personne se dit intéressée."
+    },
+    {
+      "name": "today's default of the other language, no question: the agent's language wins",
+      "language": "fr",
+      "stored": "The call is a success when the person has answered the questions and says they are interested.",
+      "hasQuestions": false,
+      "rule": "L’appel est réussi quand la personne se dit intéressée."
+    },
+    {
+      "name": "the short text, no question: kept, it may be the owner's choice",
+      "language": "fr",
+      "stored": "L’appel est réussi quand la personne se dit intéressée.",
+      "hasQuestions": false,
+      "rule": "L’appel est réussi quand la personne se dit intéressée."
+    },
+    {
+      "name": "the owner's own words, no question: kept",
+      "language": "fr",
+      "stored": "L’appel est réussi quand un rendez-vous est pris.",
+      "hasQuestions": false,
+      "rule": "L’appel est réussi quand un rendez-vous est pris."
+    },
+    {
+      "name": "today's default without its full stop, no question: the owner's words",
+      "language": "fr",
+      "stored": "L’appel est réussi quand la personne a répondu aux questions et se dit intéressée",
+      "hasQuestions": false,
+      "rule": "L’appel est réussi quand la personne a répondu aux questions et se dit intéressée"
+    },
+    {
+      "name": "empty, questions",
+      "language": "fr",
+      "stored": "",
+      "hasQuestions": true,
+      "rule": "L’appel est réussi quand la personne a répondu aux questions et se dit intéressée."
+    },
+    {
+      "name": "spaces only, questions",
+      "language": "fr",
+      "stored": "  \n",
+      "hasQuestions": true,
+      "rule": "L’appel est réussi quand la personne a répondu aux questions et se dit intéressée."
+    },
+    {
+      "name": "today's default, questions",
+      "language": "fr",
+      "stored": "L’appel est réussi quand la personne a répondu aux questions et se dit intéressée.",
+      "hasQuestions": true,
+      "rule": "L’appel est réussi quand la personne a répondu aux questions et se dit intéressée."
+    },
+    {
+      "name": "today's default with spaces around it, questions",
+      "language": "fr",
+      "stored": " L’appel est réussi quand la personne a répondu aux questions et se dit intéressée.\n",
+      "hasQuestions": true,
+      "rule": "L’appel est réussi quand la personne a répondu aux questions et se dit intéressée."
+    },
+    {
+      "name": "today's default of the other language, questions: the agent's language wins",
+      "language": "fr",
+      "stored": "The call is a success when the person has answered the questions and says they are interested.",
+      "hasQuestions": true,
+      "rule": "L’appel est réussi quand la personne a répondu aux questions et se dit intéressée."
+    },
+    {
+      "name": "the short text, questions: kept, it may be the owner's choice",
+      "language": "fr",
+      "stored": "L’appel est réussi quand la personne se dit intéressée.",
+      "hasQuestions": true,
+      "rule": "L’appel est réussi quand la personne se dit intéressée."
+    },
+    {
+      "name": "the owner's own words, questions: kept",
+      "language": "fr",
+      "stored": "L’appel est réussi quand un rendez-vous est pris.",
+      "hasQuestions": true,
+      "rule": "L’appel est réussi quand un rendez-vous est pris."
+    },
+    {
+      "name": "today's default without its full stop, questions: the owner's words",
+      "language": "fr",
+      "stored": "L’appel est réussi quand la personne a répondu aux questions et se dit intéressée",
+      "hasQuestions": true,
+      "rule": "L’appel est réussi quand la personne a répondu aux questions et se dit intéressée"
+    },
+    {
+      "name": "empty, no question",
+      "language": "en",
+      "stored": "",
+      "hasQuestions": false,
+      "rule": "The call is a success when the person says they are interested."
+    },
+    {
+      "name": "spaces only, no question",
+      "language": "en",
+      "stored": "  \n",
+      "hasQuestions": false,
+      "rule": "The call is a success when the person says they are interested."
+    },
+    {
+      "name": "today's default, no question",
+      "language": "en",
+      "stored": "The call is a success when the person has answered the questions and says they are interested.",
+      "hasQuestions": false,
+      "rule": "The call is a success when the person says they are interested."
+    },
+    {
+      "name": "today's default with spaces around it, no question",
+      "language": "en",
+      "stored": " The call is a success when the person has answered the questions and says they are interested.\n",
+      "hasQuestions": false,
+      "rule": "The call is a success when the person says they are interested."
+    },
+    {
+      "name": "today's default of the other language, no question: the agent's language wins",
+      "language": "en",
+      "stored": "L’appel est réussi quand la personne a répondu aux questions et se dit intéressée.",
+      "hasQuestions": false,
+      "rule": "The call is a success when the person says they are interested."
+    },
+    {
+      "name": "the short text, no question: kept, it may be the owner's choice",
+      "language": "en",
+      "stored": "The call is a success when the person says they are interested.",
+      "hasQuestions": false,
+      "rule": "The call is a success when the person says they are interested."
+    },
+    {
+      "name": "the owner's own words, no question: kept",
+      "language": "en",
+      "stored": "L’appel est réussi quand un rendez-vous est pris.",
+      "hasQuestions": false,
+      "rule": "L’appel est réussi quand un rendez-vous est pris."
+    },
+    {
+      "name": "today's default without its full stop, no question: the owner's words",
+      "language": "en",
+      "stored": "The call is a success when the person has answered the questions and says they are interested",
+      "hasQuestions": false,
+      "rule": "The call is a success when the person has answered the questions and says they are interested"
+    },
+    {
+      "name": "empty, questions",
+      "language": "en",
+      "stored": "",
+      "hasQuestions": true,
+      "rule": "The call is a success when the person has answered the questions and says they are interested."
+    },
+    {
+      "name": "spaces only, questions",
+      "language": "en",
+      "stored": "  \n",
+      "hasQuestions": true,
+      "rule": "The call is a success when the person has answered the questions and says they are interested."
+    },
+    {
+      "name": "today's default, questions",
+      "language": "en",
+      "stored": "The call is a success when the person has answered the questions and says they are interested.",
+      "hasQuestions": true,
+      "rule": "The call is a success when the person has answered the questions and says they are interested."
+    },
+    {
+      "name": "today's default with spaces around it, questions",
+      "language": "en",
+      "stored": " The call is a success when the person has answered the questions and says they are interested.\n",
+      "hasQuestions": true,
+      "rule": "The call is a success when the person has answered the questions and says they are interested."
+    },
+    {
+      "name": "today's default of the other language, questions: the agent's language wins",
+      "language": "en",
+      "stored": "L’appel est réussi quand la personne a répondu aux questions et se dit intéressée.",
+      "hasQuestions": true,
+      "rule": "The call is a success when the person has answered the questions and says they are interested."
+    },
+    {
+      "name": "the short text, questions: kept, it may be the owner's choice",
+      "language": "en",
+      "stored": "The call is a success when the person says they are interested.",
+      "hasQuestions": true,
+      "rule": "The call is a success when the person says they are interested."
+    },
+    {
+      "name": "the owner's own words, questions: kept",
+      "language": "en",
+      "stored": "L’appel est réussi quand un rendez-vous est pris.",
+      "hasQuestions": true,
+      "rule": "L’appel est réussi quand un rendez-vous est pris."
+    },
+    {
+      "name": "today's default without its full stop, questions: the owner's words",
+      "language": "en",
+      "stored": "The call is a success when the person has answered the questions and says they are interested",
+      "hasQuestions": true,
+      "rule": "The call is a success when the person has answered the questions and says they are interested"
+    },
+    {
+      "name": "the short text of the other language, questions: kept",
+      "language": "en",
+      "stored": "L’appel est réussi quand la personne se dit intéressée.",
+      "hasQuestions": true,
+      "rule": "L’appel est réussi quand la personne se dit intéressée."
+    }
+  ],
+  "pauses": [
+    {
+      "name": "today's default, fr: questions removed in a pause, then put back in another",
+      "steps": [
+        {
+          "at": "started",
+          "agentText": "L’appel est réussi quand la personne a répondu aux questions et se dit intéressée.",
+          "agentLanguage": "fr",
+          "hasQuestions": true,
+          "rule": "L’appel est réussi quand la personne a répondu aux questions et se dit intéressée."
+        },
+        {
+          "at": "paused, questions removed",
+          "agentText": "L’appel est réussi quand la personne a répondu aux questions et se dit intéressée.",
+          "agentLanguage": "fr",
+          "hasQuestions": false,
+          "rule": "L’appel est réussi quand la personne se dit intéressée."
+        },
+        {
+          "at": "resumed",
+          "agentText": "L’appel est réussi quand la personne a répondu aux questions et se dit intéressée.",
+          "agentLanguage": "fr",
+          "hasQuestions": false,
+          "rule": "L’appel est réussi quand la personne se dit intéressée."
+        },
+        {
+          "at": "paused again, questions put back",
+          "agentText": "L’appel est réussi quand la personne a répondu aux questions et se dit intéressée.",
+          "agentLanguage": "fr",
+          "hasQuestions": true,
+          "rule": "L’appel est réussi quand la personne a répondu aux questions et se dit intéressée."
+        },
+        {
+          "at": "resumed again",
+          "agentText": "L’appel est réussi quand la personne a répondu aux questions et se dit intéressée.",
+          "agentLanguage": "fr",
+          "hasQuestions": true,
+          "rule": "L’appel est réussi quand la personne a répondu aux questions et se dit intéressée."
+        }
+      ]
+    },
+    {
+      "name": "today's default, fr: started with no question, one added in a pause",
+      "steps": [
+        {
+          "at": "started",
+          "agentText": "L’appel est réussi quand la personne a répondu aux questions et se dit intéressée.",
+          "agentLanguage": "fr",
+          "hasQuestions": false,
+          "rule": "L’appel est réussi quand la personne se dit intéressée."
+        },
+        {
+          "at": "paused, a question added",
+          "agentText": "L’appel est réussi quand la personne a répondu aux questions et se dit intéressée.",
+          "agentLanguage": "fr",
+          "hasQuestions": true,
+          "rule": "L’appel est réussi quand la personne a répondu aux questions et se dit intéressée."
+        },
+        {
+          "at": "resumed",
+          "agentText": "L’appel est réussi quand la personne a répondu aux questions et se dit intéressée.",
+          "agentLanguage": "fr",
+          "hasQuestions": true,
+          "rule": "L’appel est réussi quand la personne a répondu aux questions et se dit intéressée."
+        }
+      ]
+    },
+    {
+      "name": "nothing stored, fr: questions removed in a pause, then put back in another",
+      "steps": [
+        {
+          "at": "started",
+          "agentText": "",
+          "agentLanguage": "fr",
+          "hasQuestions": true,
+          "rule": "L’appel est réussi quand la personne a répondu aux questions et se dit intéressée."
+        },
+        {
+          "at": "paused, questions removed",
+          "agentText": "",
+          "agentLanguage": "fr",
+          "hasQuestions": false,
+          "rule": "L’appel est réussi quand la personne se dit intéressée."
+        },
+        {
+          "at": "resumed",
+          "agentText": "",
+          "agentLanguage": "fr",
+          "hasQuestions": false,
+          "rule": "L’appel est réussi quand la personne se dit intéressée."
+        },
+        {
+          "at": "paused again, questions put back",
+          "agentText": "",
+          "agentLanguage": "fr",
+          "hasQuestions": true,
+          "rule": "L’appel est réussi quand la personne a répondu aux questions et se dit intéressée."
+        },
+        {
+          "at": "resumed again",
+          "agentText": "",
+          "agentLanguage": "fr",
+          "hasQuestions": true,
+          "rule": "L’appel est réussi quand la personne a répondu aux questions et se dit intéressée."
+        }
+      ]
+    },
+    {
+      "name": "nothing stored, fr: started with no question, one added in a pause",
+      "steps": [
+        {
+          "at": "started",
+          "agentText": "",
+          "agentLanguage": "fr",
+          "hasQuestions": false,
+          "rule": "L’appel est réussi quand la personne se dit intéressée."
+        },
+        {
+          "at": "paused, a question added",
+          "agentText": "",
+          "agentLanguage": "fr",
+          "hasQuestions": true,
+          "rule": "L’appel est réussi quand la personne a répondu aux questions et se dit intéressée."
+        },
+        {
+          "at": "resumed",
+          "agentText": "",
+          "agentLanguage": "fr",
+          "hasQuestions": true,
+          "rule": "L’appel est réussi quand la personne a répondu aux questions et se dit intéressée."
+        }
+      ]
+    },
+    {
+      "name": "the short text, fr: questions removed in a pause, then put back in another",
+      "steps": [
+        {
+          "at": "started",
+          "agentText": "L’appel est réussi quand la personne se dit intéressée.",
+          "agentLanguage": "fr",
+          "hasQuestions": true,
+          "rule": "L’appel est réussi quand la personne se dit intéressée."
+        },
+        {
+          "at": "paused, questions removed",
+          "agentText": "L’appel est réussi quand la personne se dit intéressée.",
+          "agentLanguage": "fr",
+          "hasQuestions": false,
+          "rule": "L’appel est réussi quand la personne se dit intéressée."
+        },
+        {
+          "at": "resumed",
+          "agentText": "L’appel est réussi quand la personne se dit intéressée.",
+          "agentLanguage": "fr",
+          "hasQuestions": false,
+          "rule": "L’appel est réussi quand la personne se dit intéressée."
+        },
+        {
+          "at": "paused again, questions put back",
+          "agentText": "L’appel est réussi quand la personne se dit intéressée.",
+          "agentLanguage": "fr",
+          "hasQuestions": true,
+          "rule": "L’appel est réussi quand la personne se dit intéressée."
+        },
+        {
+          "at": "resumed again",
+          "agentText": "L’appel est réussi quand la personne se dit intéressée.",
+          "agentLanguage": "fr",
+          "hasQuestions": true,
+          "rule": "L’appel est réussi quand la personne se dit intéressée."
+        }
+      ]
+    },
+    {
+      "name": "the short text, fr: started with no question, one added in a pause",
+      "steps": [
+        {
+          "at": "started",
+          "agentText": "L’appel est réussi quand la personne se dit intéressée.",
+          "agentLanguage": "fr",
+          "hasQuestions": false,
+          "rule": "L’appel est réussi quand la personne se dit intéressée."
+        },
+        {
+          "at": "paused, a question added",
+          "agentText": "L’appel est réussi quand la personne se dit intéressée.",
+          "agentLanguage": "fr",
+          "hasQuestions": true,
+          "rule": "L’appel est réussi quand la personne se dit intéressée."
+        },
+        {
+          "at": "resumed",
+          "agentText": "L’appel est réussi quand la personne se dit intéressée.",
+          "agentLanguage": "fr",
+          "hasQuestions": true,
+          "rule": "L’appel est réussi quand la personne se dit intéressée."
+        }
+      ]
+    },
+    {
+      "name": "the owner's own words, fr: questions removed in a pause, then put back in another",
+      "steps": [
+        {
+          "at": "started",
+          "agentText": "L’appel est réussi quand un rendez-vous est pris.",
+          "agentLanguage": "fr",
+          "hasQuestions": true,
+          "rule": "L’appel est réussi quand un rendez-vous est pris."
+        },
+        {
+          "at": "paused, questions removed",
+          "agentText": "L’appel est réussi quand un rendez-vous est pris.",
+          "agentLanguage": "fr",
+          "hasQuestions": false,
+          "rule": "L’appel est réussi quand un rendez-vous est pris."
+        },
+        {
+          "at": "resumed",
+          "agentText": "L’appel est réussi quand un rendez-vous est pris.",
+          "agentLanguage": "fr",
+          "hasQuestions": false,
+          "rule": "L’appel est réussi quand un rendez-vous est pris."
+        },
+        {
+          "at": "paused again, questions put back",
+          "agentText": "L’appel est réussi quand un rendez-vous est pris.",
+          "agentLanguage": "fr",
+          "hasQuestions": true,
+          "rule": "L’appel est réussi quand un rendez-vous est pris."
+        },
+        {
+          "at": "resumed again",
+          "agentText": "L’appel est réussi quand un rendez-vous est pris.",
+          "agentLanguage": "fr",
+          "hasQuestions": true,
+          "rule": "L’appel est réussi quand un rendez-vous est pris."
+        }
+      ]
+    },
+    {
+      "name": "the owner's own words, fr: started with no question, one added in a pause",
+      "steps": [
+        {
+          "at": "started",
+          "agentText": "L’appel est réussi quand un rendez-vous est pris.",
+          "agentLanguage": "fr",
+          "hasQuestions": false,
+          "rule": "L’appel est réussi quand un rendez-vous est pris."
+        },
+        {
+          "at": "paused, a question added",
+          "agentText": "L’appel est réussi quand un rendez-vous est pris.",
+          "agentLanguage": "fr",
+          "hasQuestions": true,
+          "rule": "L’appel est réussi quand un rendez-vous est pris."
+        },
+        {
+          "at": "resumed",
+          "agentText": "L’appel est réussi quand un rendez-vous est pris.",
+          "agentLanguage": "fr",
+          "hasQuestions": true,
+          "rule": "L’appel est réussi quand un rendez-vous est pris."
+        }
+      ]
+    },
+    {
+      "name": "today's default, en: questions removed in a pause, then put back in another",
+      "steps": [
+        {
+          "at": "started",
+          "agentText": "The call is a success when the person has answered the questions and says they are interested.",
+          "agentLanguage": "en",
+          "hasQuestions": true,
+          "rule": "The call is a success when the person has answered the questions and says they are interested."
+        },
+        {
+          "at": "paused, questions removed",
+          "agentText": "The call is a success when the person has answered the questions and says they are interested.",
+          "agentLanguage": "en",
+          "hasQuestions": false,
+          "rule": "The call is a success when the person says they are interested."
+        },
+        {
+          "at": "resumed",
+          "agentText": "The call is a success when the person has answered the questions and says they are interested.",
+          "agentLanguage": "en",
+          "hasQuestions": false,
+          "rule": "The call is a success when the person says they are interested."
+        },
+        {
+          "at": "paused again, questions put back",
+          "agentText": "The call is a success when the person has answered the questions and says they are interested.",
+          "agentLanguage": "en",
+          "hasQuestions": true,
+          "rule": "The call is a success when the person has answered the questions and says they are interested."
+        },
+        {
+          "at": "resumed again",
+          "agentText": "The call is a success when the person has answered the questions and says they are interested.",
+          "agentLanguage": "en",
+          "hasQuestions": true,
+          "rule": "The call is a success when the person has answered the questions and says they are interested."
+        }
+      ]
+    },
+    {
+      "name": "today's default, en: started with no question, one added in a pause",
+      "steps": [
+        {
+          "at": "started",
+          "agentText": "The call is a success when the person has answered the questions and says they are interested.",
+          "agentLanguage": "en",
+          "hasQuestions": false,
+          "rule": "The call is a success when the person says they are interested."
+        },
+        {
+          "at": "paused, a question added",
+          "agentText": "The call is a success when the person has answered the questions and says they are interested.",
+          "agentLanguage": "en",
+          "hasQuestions": true,
+          "rule": "The call is a success when the person has answered the questions and says they are interested."
+        },
+        {
+          "at": "resumed",
+          "agentText": "The call is a success when the person has answered the questions and says they are interested.",
+          "agentLanguage": "en",
+          "hasQuestions": true,
+          "rule": "The call is a success when the person has answered the questions and says they are interested."
+        }
+      ]
+    },
+    {
+      "name": "nothing stored, en: questions removed in a pause, then put back in another",
+      "steps": [
+        {
+          "at": "started",
+          "agentText": "",
+          "agentLanguage": "en",
+          "hasQuestions": true,
+          "rule": "The call is a success when the person has answered the questions and says they are interested."
+        },
+        {
+          "at": "paused, questions removed",
+          "agentText": "",
+          "agentLanguage": "en",
+          "hasQuestions": false,
+          "rule": "The call is a success when the person says they are interested."
+        },
+        {
+          "at": "resumed",
+          "agentText": "",
+          "agentLanguage": "en",
+          "hasQuestions": false,
+          "rule": "The call is a success when the person says they are interested."
+        },
+        {
+          "at": "paused again, questions put back",
+          "agentText": "",
+          "agentLanguage": "en",
+          "hasQuestions": true,
+          "rule": "The call is a success when the person has answered the questions and says they are interested."
+        },
+        {
+          "at": "resumed again",
+          "agentText": "",
+          "agentLanguage": "en",
+          "hasQuestions": true,
+          "rule": "The call is a success when the person has answered the questions and says they are interested."
+        }
+      ]
+    },
+    {
+      "name": "nothing stored, en: started with no question, one added in a pause",
+      "steps": [
+        {
+          "at": "started",
+          "agentText": "",
+          "agentLanguage": "en",
+          "hasQuestions": false,
+          "rule": "The call is a success when the person says they are interested."
+        },
+        {
+          "at": "paused, a question added",
+          "agentText": "",
+          "agentLanguage": "en",
+          "hasQuestions": true,
+          "rule": "The call is a success when the person has answered the questions and says they are interested."
+        },
+        {
+          "at": "resumed",
+          "agentText": "",
+          "agentLanguage": "en",
+          "hasQuestions": true,
+          "rule": "The call is a success when the person has answered the questions and says they are interested."
+        }
+      ]
+    },
+    {
+      "name": "the short text, en: questions removed in a pause, then put back in another",
+      "steps": [
+        {
+          "at": "started",
+          "agentText": "The call is a success when the person says they are interested.",
+          "agentLanguage": "en",
+          "hasQuestions": true,
+          "rule": "The call is a success when the person says they are interested."
+        },
+        {
+          "at": "paused, questions removed",
+          "agentText": "The call is a success when the person says they are interested.",
+          "agentLanguage": "en",
+          "hasQuestions": false,
+          "rule": "The call is a success when the person says they are interested."
+        },
+        {
+          "at": "resumed",
+          "agentText": "The call is a success when the person says they are interested.",
+          "agentLanguage": "en",
+          "hasQuestions": false,
+          "rule": "The call is a success when the person says they are interested."
+        },
+        {
+          "at": "paused again, questions put back",
+          "agentText": "The call is a success when the person says they are interested.",
+          "agentLanguage": "en",
+          "hasQuestions": true,
+          "rule": "The call is a success when the person says they are interested."
+        },
+        {
+          "at": "resumed again",
+          "agentText": "The call is a success when the person says they are interested.",
+          "agentLanguage": "en",
+          "hasQuestions": true,
+          "rule": "The call is a success when the person says they are interested."
+        }
+      ]
+    },
+    {
+      "name": "the short text, en: started with no question, one added in a pause",
+      "steps": [
+        {
+          "at": "started",
+          "agentText": "The call is a success when the person says they are interested.",
+          "agentLanguage": "en",
+          "hasQuestions": false,
+          "rule": "The call is a success when the person says they are interested."
+        },
+        {
+          "at": "paused, a question added",
+          "agentText": "The call is a success when the person says they are interested.",
+          "agentLanguage": "en",
+          "hasQuestions": true,
+          "rule": "The call is a success when the person says they are interested."
+        },
+        {
+          "at": "resumed",
+          "agentText": "The call is a success when the person says they are interested.",
+          "agentLanguage": "en",
+          "hasQuestions": true,
+          "rule": "The call is a success when the person says they are interested."
+        }
+      ]
+    },
+    {
+      "name": "the owner's own words, en: questions removed in a pause, then put back in another",
+      "steps": [
+        {
+          "at": "started",
+          "agentText": "L’appel est réussi quand un rendez-vous est pris.",
+          "agentLanguage": "en",
+          "hasQuestions": true,
+          "rule": "L’appel est réussi quand un rendez-vous est pris."
+        },
+        {
+          "at": "paused, questions removed",
+          "agentText": "L’appel est réussi quand un rendez-vous est pris.",
+          "agentLanguage": "en",
+          "hasQuestions": false,
+          "rule": "L’appel est réussi quand un rendez-vous est pris."
+        },
+        {
+          "at": "resumed",
+          "agentText": "L’appel est réussi quand un rendez-vous est pris.",
+          "agentLanguage": "en",
+          "hasQuestions": false,
+          "rule": "L’appel est réussi quand un rendez-vous est pris."
+        },
+        {
+          "at": "paused again, questions put back",
+          "agentText": "L’appel est réussi quand un rendez-vous est pris.",
+          "agentLanguage": "en",
+          "hasQuestions": true,
+          "rule": "L’appel est réussi quand un rendez-vous est pris."
+        },
+        {
+          "at": "resumed again",
+          "agentText": "L’appel est réussi quand un rendez-vous est pris.",
+          "agentLanguage": "en",
+          "hasQuestions": true,
+          "rule": "L’appel est réussi quand un rendez-vous est pris."
+        }
+      ]
+    },
+    {
+      "name": "the owner's own words, en: started with no question, one added in a pause",
+      "steps": [
+        {
+          "at": "started",
+          "agentText": "L’appel est réussi quand un rendez-vous est pris.",
+          "agentLanguage": "en",
+          "hasQuestions": false,
+          "rule": "L’appel est réussi quand un rendez-vous est pris."
+        },
+        {
+          "at": "paused, a question added",
+          "agentText": "L’appel est réussi quand un rendez-vous est pris.",
+          "agentLanguage": "en",
+          "hasQuestions": true,
+          "rule": "L’appel est réussi quand un rendez-vous est pris."
+        },
+        {
+          "at": "resumed",
+          "agentText": "L’appel est réussi quand un rendez-vous est pris.",
+          "agentLanguage": "en",
+          "hasQuestions": true,
+          "rule": "L’appel est réussi quand un rendez-vous est pris."
+        }
+      ]
+    },
+    {
+      "name": "the owner writes their own words in a pause",
+      "steps": [
+        {
+          "at": "started",
+          "agentText": "L’appel est réussi quand la personne a répondu aux questions et se dit intéressée.",
+          "agentLanguage": "fr",
+          "hasQuestions": true,
+          "rule": "L’appel est réussi quand la personne a répondu aux questions et se dit intéressée."
+        },
+        {
+          "at": "paused, agent saved",
+          "agentText": "L’appel est réussi quand un rendez-vous est pris.",
+          "agentLanguage": "fr",
+          "hasQuestions": true,
+          "rule": "L’appel est réussi quand la personne a répondu aux questions et se dit intéressée."
+        },
+        {
+          "at": "resumed",
+          "agentText": "L’appel est réussi quand un rendez-vous est pris.",
+          "agentLanguage": "fr",
+          "hasQuestions": true,
+          "rule": "L’appel est réussi quand un rendez-vous est pris."
+        }
+      ]
+    },
+    {
+      "name": "the owner changes their own words in a pause",
+      "steps": [
+        {
+          "at": "started",
+          "agentText": "L’appel est réussi quand un rendez-vous est pris.",
+          "agentLanguage": "fr",
+          "hasQuestions": false,
+          "rule": "L’appel est réussi quand un rendez-vous est pris."
+        },
+        {
+          "at": "paused, agent saved",
+          "agentText": "L’appel est réussi quand la personne demande un devis.",
+          "agentLanguage": "fr",
+          "hasQuestions": false,
+          "rule": "L’appel est réussi quand un rendez-vous est pris."
+        },
+        {
+          "at": "resumed",
+          "agentText": "L’appel est réussi quand la personne demande un devis.",
+          "agentLanguage": "fr",
+          "hasQuestions": false,
+          "rule": "L’appel est réussi quand la personne demande un devis."
+        }
+      ]
+    },
+    {
+      "name": "the owner shortens today's default in a pause, with questions",
+      "steps": [
+        {
+          "at": "started",
+          "agentText": "L’appel est réussi quand la personne a répondu aux questions et se dit intéressée.",
+          "agentLanguage": "fr",
+          "hasQuestions": true,
+          "rule": "L’appel est réussi quand la personne a répondu aux questions et se dit intéressée."
+        },
+        {
+          "at": "paused, agent saved",
+          "agentText": "L’appel est réussi quand la personne se dit intéressée.",
+          "agentLanguage": "fr",
+          "hasQuestions": true,
+          "rule": "L’appel est réussi quand la personne a répondu aux questions et se dit intéressée."
+        },
+        {
+          "at": "resumed",
+          "agentText": "L’appel est réussi quand la personne se dit intéressée.",
+          "agentLanguage": "fr",
+          "hasQuestions": true,
+          "rule": "L’appel est réussi quand la personne se dit intéressée."
+        }
+      ]
+    },
+    {
+      "name": "the owner empties their own words in a pause, no question",
+      "steps": [
+        {
+          "at": "started",
+          "agentText": "L’appel est réussi quand un rendez-vous est pris.",
+          "agentLanguage": "fr",
+          "hasQuestions": false,
+          "rule": "L’appel est réussi quand un rendez-vous est pris."
+        },
+        {
+          "at": "paused, agent saved",
+          "agentText": "",
+          "agentLanguage": "fr",
+          "hasQuestions": false,
+          "rule": "L’appel est réussi quand un rendez-vous est pris."
+        },
+        {
+          "at": "resumed",
+          "agentText": "",
+          "agentLanguage": "fr",
+          "hasQuestions": false,
+          "rule": "L’appel est réussi quand la personne se dit intéressée."
+        }
+      ]
+    },
+    {
+      "name": "the agent changes language in a pause, its text still the French default",
+      "steps": [
+        {
+          "at": "started",
+          "agentText": "L’appel est réussi quand la personne a répondu aux questions et se dit intéressée.",
+          "agentLanguage": "fr",
+          "hasQuestions": true,
+          "rule": "L’appel est réussi quand la personne a répondu aux questions et se dit intéressée."
+        },
+        {
+          "at": "paused, agent saved",
+          "agentText": "L’appel est réussi quand la personne a répondu aux questions et se dit intéressée.",
+          "agentLanguage": "en",
+          "hasQuestions": true,
+          "rule": "L’appel est réussi quand la personne a répondu aux questions et se dit intéressée."
+        },
+        {
+          "at": "resumed",
+          "agentText": "L’appel est réussi quand la personne a répondu aux questions et se dit intéressée.",
+          "agentLanguage": "en",
+          "hasQuestions": true,
+          "rule": "The call is a success when the person has answered the questions and says they are interested."
+        }
+      ]
+    },
+    {
+      "name": "agent saved while the campaign runs, then a pause and a resume",
+      "steps": [
+        {
+          "at": "started",
+          "agentText": "L’appel est réussi quand la personne a répondu aux questions et se dit intéressée.",
+          "agentLanguage": "fr",
+          "hasQuestions": true,
+          "rule": "L’appel est réussi quand la personne a répondu aux questions et se dit intéressée."
+        },
+        {
+          "at": "running, agent saved",
+          "agentText": "L’appel est réussi quand un rendez-vous est pris.",
+          "agentLanguage": "fr",
+          "hasQuestions": true,
+          "rule": "L’appel est réussi quand la personne a répondu aux questions et se dit intéressée."
+        },
+        {
+          "at": "paused",
+          "agentText": "L’appel est réussi quand un rendez-vous est pris.",
+          "agentLanguage": "fr",
+          "hasQuestions": true,
+          "rule": "L’appel est réussi quand la personne a répondu aux questions et se dit intéressée."
+        },
+        {
+          "at": "resumed",
+          "agentText": "L’appel est réussi quand un rendez-vous est pris.",
+          "agentLanguage": "fr",
+          "hasQuestions": true,
+          "rule": "L’appel est réussi quand un rendez-vous est pris."
+        }
+      ]
+    },
+    {
+      "name": "agent saved after the end",
+      "steps": [
+        {
+          "at": "started",
+          "agentText": "L’appel est réussi quand la personne a répondu aux questions et se dit intéressée.",
+          "agentLanguage": "fr",
+          "hasQuestions": false,
+          "rule": "L’appel est réussi quand la personne se dit intéressée."
+        },
+        {
+          "at": "finished",
+          "agentText": "L’appel est réussi quand la personne a répondu aux questions et se dit intéressée.",
+          "agentLanguage": "fr",
+          "hasQuestions": false,
+          "rule": "L’appel est réussi quand la personne se dit intéressée."
+        },
+        {
+          "at": "finished, agent saved",
+          "agentText": "L’appel est réussi quand un rendez-vous est pris.",
+          "agentLanguage": "fr",
+          "hasQuestions": false,
+          "rule": "L’appel est réussi quand la personne se dit intéressée."
+        }
+      ]
+    }
+  ]
+}

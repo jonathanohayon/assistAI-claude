@@ -1,7 +1,7 @@
 // The app's campaign, read from its campaigns row. Pure.
 //
-// A draft follows its agent: its success rule is the agent's of now. From its
-// launch on, a campaign keeps the one its row holds.
+// A draft follows its agent: its success rule is made from the agent's text of
+// now. From its launch on, it is made from the one its row holds.
 
 import type { Campaign as Row } from "@/lib/db/schema";
 
@@ -11,6 +11,7 @@ import { windowOf, type CampaignHours } from "./campaign-window";
 import { MAX_TRIES } from "./options";
 import { PURPOSE_DEFAULTS } from "./purpose-defaults";
 import { CALL_CENTRES_TIME_ZONE } from "./site";
+import { appliedRule, keptRule } from "./success-rule";
 
 export type CampaignState = "draft" | "running" | "paused" | "finished";
 export type Progress = { callableTotal: number; called: number; done: number; remaining: number; held: number; inCall: number };
@@ -59,11 +60,10 @@ export const statusesOf = (state: CampaignState): string[] => Object.keys(STATES
 export const isCampaignState = (v: unknown): v is CampaignState => Object.values(STATES).some((state) => state === v);
 
 type Goal = Pick<Agent, "language" | "purpose" | "objective" | "successRule">;
-/** The agent's own objective and rule, or the texts by default for its purpose and language. */
+/** What a campaign keeps of its agent: its own objective and rule, or the texts by default for its purpose and language. */
 export function goalOf(agent: Goal | null): { objective: string; successRule: string } {
   if (!agent) return { objective: "", successRule: "" };
-  const byDefault = PURPOSE_DEFAULTS[agent.language][agent.purpose];
-  return { objective: agent.objective.trim() ? agent.objective : byDefault.objective, successRule: agent.successRule.trim() ? agent.successRule : byDefault.successRule };
+  return { objective: agent.objective.trim() ? agent.objective : PURPOSE_DEFAULTS[agent.language][agent.purpose].objective, successRule: keptRule(agent) };
 }
 
 /** The settings alone, as the app sends them back. */
@@ -85,7 +85,7 @@ export function campaignFromRow(row: Row, now: { agent: Goal | null; progress: P
     state,
     ...settingsOf(row),
     dialingConfirmed: false,
-    successRule: state === "draft" ? goalOf(now.agent).successRule : row.successCriteria,
+    successRule: appliedRule(state === "draft" ? goalOf(now.agent).successRule : row.successCriteria, row.extractionSchema.length > 0),
     progress: now.progress,
     startedAt: row.startedAt?.toISOString() ?? null,
     finishedAt: row.completedAt?.toISOString() ?? null,
