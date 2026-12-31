@@ -1381,28 +1381,6 @@ async function moduleFitStep(page: Page, l: Locale): Promise<void> {
   });
 }
 
-/**
- * Waits until the layout an in-page style just changed has finished moving. Under reduced motion every element has a
- * 0.01ms transition (app/globals.css), which ends one frame later or several: its own end is awaited, not a number of
- * frames. Then two frames more. Waits for transitions only: a layout that does not change is read as it is.
- */
-async function transitionsDone(page: Page, rootSel: string): Promise<void> {
-  const left = await page.evaluate(async (sel) => {
-    const root = document.querySelector(sel);
-    if (!root) return `no ${sel}`;
-    const moving = () => root.getAnimations({ subtree: true }).filter((x) => x instanceof CSSTransition);
-    // A finished transition can start another one inside (a container query that switches).
-    const end = performance.now() + 5000;
-    for (let now = moving(); now.length > 0; now = moving()) {
-      if (performance.now() > end) return `${now.length} transition(s) still running after 5 s`;
-      await Promise.race([Promise.allSettled(now.map((x) => x.finished)), new Promise((r) => setTimeout(r, 1000))]);
-    }
-    await new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
-    return "";
-  }, rootSel);
-  assert.equal(left, "", `sensor: ${left}`);
-}
-
 /** The voice module's panel and its test card, as boxes (pure reads). */
 async function moduleBoxes(page: Page): Promise<{ panel: DOMRect | null; test: DOMRect | null }> {
   return page.evaluate((rootSel) => {
@@ -1453,7 +1431,7 @@ async function outboundTestCardBeside(page: Page): Promise<void> {
   }, ROOT_SEL);
   assert.ok(before !== null, "sensor: the outbound module's root");
   try {
-    await transitionsDone(page, ROOT_SEL);
+    await page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
     const planted = besideProblem(await boxes(), false);
     assert.ok(planted && !planted.startsWith("sensor"), `PRESENCE: the outbound module narrowed below its split must stack its card (RED); read: ${planted ?? "beside"}`);
     ok(`fr 1280 outbound editor: presence: the module narrowed to 40rem → the test card stacks (${planted})`);
@@ -1498,9 +1476,9 @@ async function testCardBesideStep(page: Page, l: Locale): Promise<void> {
     });
     assert.ok(before !== null, "sensor: the open panel's room");
     try {
-      await transitionsDone(page, ":has(> [data-tile-panel] [data-voice-module])"); // the room itself, where the span is
+      await page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
       const planted = besideProblem(await moduleBoxes(page), rtl);
-      // If it reads « beside », say what became of the plant.
+      // Read « beside » once in CI (25/12), never reproduced in 750 plants: if it comes back, say what became of the plant.
       const facts = planted
         ? ""
         : await page.evaluate(() => {

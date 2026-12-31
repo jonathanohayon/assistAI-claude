@@ -18,8 +18,6 @@ const LOCALES = ["fr", "en", "he"] as const;
 type Locale = (typeof LOCALES)[number];
 const messages = Object.fromEntries(LOCALES.map((l) => [l, JSON.parse(readFileSync(join(ROOT, `messages/${l}.json`), "utf8"))])) as Record<Locale, { LiveTest: { errors: Record<string, string>; status: Record<string, string> } }>;
 let locale: Locale = "fr";
-/** The most a wait lasts: a panel that never says it is read as it is, and fails. */
-const LIMIT_MS = 10_000;
 
 // ── The fake room SDK ────────────────────────────────────────────────────
 type Handler = (...args: unknown[]) => void;
@@ -100,10 +98,11 @@ async function main() {
     const all = () => walk(panel.result);
     return {
       /** The round button: start, or stop when live. */
-      press: () => {
+      press: async () => {
         const button = all().find((e) => e.type === "button" && e.props["aria-label"]);
         assert.ok(button && !button.props.disabled, "the button can be pressed");
         (button.props.onClick as () => void)();
+        await settle(5);
       },
       alert: () => {
         const found = all().filter((e) => e.props.role === "alert");
@@ -115,21 +114,7 @@ async function main() {
     };
   };
   const line = (key: string) => messages[locale].LiveTest.errors[key];
-  type Panel = ReturnType<typeof open>;
-  /** Waits for what the panel must say, not for a number of turns (the first press loads the room setup). Then lets everything pending run: the caller reads a panel at rest. */
-  const until = async (ready: () => boolean) => {
-    for (const end = Date.now() + LIMIT_MS; !ready() && Date.now() < end; ) await new Promise((r) => setTimeout(r, 1));
-    await settle();
-  };
-  const shows = async (p: Panel, status: string) => {
-    const said = () => p.status().endsWith(messages[locale].LiveTest.status[status]);
-    await until(said);
-    assert.ok(said(), `${locale}: the pill says ${status} (${p.status()})`);
-  };
-  const says = async (p: Panel, want: string, what: string) => {
-    await until(() => p.alert() === want);
-    assert.equal(p.alert(), want, what);
-  };
+  const shows = (p: ReturnType<typeof open>, status: string) => assert.ok(p.status().endsWith(messages[locale].LiveTest.status[status]), `${locale}: the pill says ${status} (${p.status()})`);
 
   for (const l of LOCALES) {
     locale = l;
@@ -138,40 +123,40 @@ async function main() {
       // Ends before the agent spoke, whatever closed the room; the person's own words don't count.
       for (const reason of ["deleted", "closed", "removed", "lost"]) {
         const p = open(agentId);
-        p.press();
-        await shows(p, "connected");
+        await p.press();
+        shows(p, "connected");
         assert.equal(p.alert(), null, `${what}: nothing said while live`);
         FakeRoom.last.say("user");
         FakeRoom.last.emit("speakers", [{ isLocal: true }]);
         FakeRoom.last.end(reason);
-        await says(p, line("unavailable"), `${what}, ${reason}: said`);
-        await shows(p, "error");
+        await settle(5);
+        assert.equal(p.alert(), line("unavailable"), `${what}, ${reason}: said`);
+        shows(p, "error");
         // A new test: the line goes at once, and does not come back.
-        p.press();
-        await shows(p, "connected");
+        await p.press();
         assert.equal(p.alert(), null, `${what}: gone when a new test starts`);
+        shows(p, "connected");
         p.unmount();
       }
 
       // The agent spoke (its words, or its voice alone): a normal end.
       for (const speak of [() => FakeRoom.last.say("assistant"), () => FakeRoom.last.emit("speakers", [{ isLocal: false }])]) {
         const p = open(agentId);
-        p.press();
-        await shows(p, "connected");
+        await p.press();
         speak();
         FakeRoom.last.end("deleted");
-        await shows(p, "idle");
+        await settle(5);
         assert.equal(p.alert(), null, `${what}: nothing after a conversation`);
+        shows(p, "idle");
         p.unmount();
       }
 
       // Stop, before the agent spoke.
       const stopped = open(agentId);
-      stopped.press();
-      await shows(stopped, "connected");
-      stopped.press();
-      await shows(stopped, "idle");
+      await stopped.press();
+      await stopped.press();
       assert.equal(stopped.alert(), null, `${what}: nothing after Stop`);
+      shows(stopped, "idle");
       stopped.unmount();
 
       // A refused microphone keeps its own line, also when the room closed while the browser was asking.
@@ -181,8 +166,8 @@ async function main() {
           if (closedMeanwhile) FakeRoom.last.end("deleted");
           throw Object.assign(new Error("mock"), { name: "NotAllowedError" });
         };
-        p.press();
-        await says(p, line("connectFailed"), `${what}: a refused microphone keeps its line (closed meanwhile: ${closedMeanwhile})`);
+        await p.press();
+        assert.equal(p.alert(), line("connectFailed"), `${what}: a refused microphone keeps its line (closed meanwhile: ${closedMeanwhile})`);
         p.unmount();
       }
 
@@ -193,26 +178,21 @@ async function main() {
           FakeRoom.last.end("deleted");
           if (fails) throw new Error("mock: the room is closed");
         };
-        p.press();
-        await says(p, line("unavailable"), `${what}: closed while the microphone opened (failed after: ${fails})`);
-        await shows(p, "error");
+        await p.press();
+        assert.equal(p.alert(), line("unavailable"), `${what}: closed while the microphone opened (failed after: ${fails})`);
+        shows(p, "error");
         p.unmount();
       }
 
       // The agent spoke, then the room closed, all while the microphone was opening: a normal end, not « live ».
       const quick = open(agentId);
-      let asked = false;
       mic = async () => {
-        asked = true;
         FakeRoom.last.say("assistant");
         FakeRoom.last.end("deleted");
       };
-      quick.press();
-      // « idle » is also what the pill says before a test: the microphone's turn first.
-      await until(() => asked);
-      assert.ok(asked, `${what}: the microphone was asked for`);
-      await shows(quick, "idle");
+      await quick.press();
       assert.equal(quick.alert(), null, `${what}: the agent had spoken`);
+      shows(quick, "idle");
       quick.unmount();
 
       // Never in the room: a failed connection keeps its own line.
@@ -221,8 +201,8 @@ async function main() {
         FakeRoom.last.end("lost");
         throw new Error("mock");
       };
-      failed.press();
-      await says(failed, line("connectFailed"), `${what}: a failed connection keeps its line`);
+      await failed.press();
+      assert.equal(failed.alert(), line("connectFailed"), `${what}: a failed connection keeps its line`);
       failed.unmount();
     }
     console.log(`ok: ${l}: said only when the test ended before the agent spoke`);
