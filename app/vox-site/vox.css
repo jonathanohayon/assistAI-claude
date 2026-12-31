@@ -3542,6 +3542,18 @@
     line-height: var(--vx-lh-body);
     color: var(--vx-on-surface-muted);
   }
+  .vx-wizard__talk {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 16px;
+  }
+  .vx-country__own {
+    margin: 8px 0 4px;
+    font-size: var(--vx-text-body-sm);
+    line-height: var(--vx-lh-body-sm);
+    color: var(--vx-on-surface);
+  }
   .vx-wizard__note {
     margin: 0 0 8px;
     max-width: 34rem;

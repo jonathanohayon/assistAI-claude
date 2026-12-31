@@ -29,7 +29,7 @@ import { NumberCopy } from "./NumberCopy";
 import { NumberReleasedNotice } from "./NumberReleasedNotice";
 import { PausedNext } from "./PausedNext";
 import { Pill } from "./Pill";
-import { voxAgentHref, voxHref, voxResumeHref } from "./routes";
+import { voxAgentHref, voxHref, voxLiveTestHref, voxResumeHref } from "./routes";
 import { TrialDeferredLine } from "./TrialDeferredLine";
 import { TrialReusedLine } from "./TrialReusedLine";
 import { ZoneLine } from "./ZoneLine";
@@ -60,6 +60,7 @@ function AgentCard({
   canTakeNumber = false,
   trialNumberUsed = false,
   callsPaused = false,
+  testCardTitle = null,
 }: {
   agent: VoxAgent;
   locale: VoxLocale;
@@ -72,6 +73,8 @@ function AgentCard({
   trialNumberUsed?: boolean;
   /** The account's calls are refused (the reason and the offer's link are above the list). */
   callsPaused?: boolean;
+  /** The microphone test's card, by its own title; null = no such test on this site. */
+  testCardTitle?: string | null;
 }) {
   const name = agentName(agent, t);
   // VP 04/12: the paused trial released this card's number (detached first, so
@@ -88,6 +91,10 @@ function AgentCard({
   const refused = callsPaused && agent.pill !== "off";
   const paused = released || reusedIdle || refused;
   const numberUsed = trialNumberUsed && agent.setupLine === "no_number";
+  // Without a number an agent can still be talked to at the microphone, where that test is served: a session that may
+  // write (`resume`), calls not refused, an agent switched on. « It already answers » needs its last test to have passed.
+  const canTalk = !!testCardTitle && agent.resume && agent.enabled && !paused;
+  const answers = canTalk && agent.secretSet && agent.lastTestOk === true;
   return (
     <li className="vx-agent" data-agent={agent.id} data-pill={paused ? "paused" : agent.pill}>
       <div className="vx-agent__head">
@@ -104,7 +111,7 @@ function AgentCard({
       {/* M10 (VP 14/12): what the caller gets while the agent is unreachable depends on the role: in "lead"
           Tamara goes on alone (worker src/client-agent.ts:158-161), in "voice" she apologises (brain-mode.ts:299). */}
       {agent.unreachable && !paused ? <p className="vx-agent__warn">{t(`account.agents.unreachableByRole.${agent.mode}`)}</p> : null}
-      {agent.setupLine && !paused ? <p className="vx-agent__warn">{t(numberUsed ? "account.agents.number.used" : `account.agents.setup.${agent.setupLine}`)}</p> : null}
+      {agent.setupLine && !paused ? <p className="vx-agent__warn">{t(numberUsed ? "account.agents.number.used" : answers ? "account.agents.answersByMic" : `account.agents.setup.${agent.setupLine}`)}</p> : null}
       {agent.numberLine === "own" && agent.number ? (
         <NumberCopy e164={agent.number} />
       ) : (
@@ -120,11 +127,20 @@ function AgentCard({
         <p className="vx-agent__open" data-see-plan>
           <TextLink href={voxHref(locale, "billing")}>{t("account.wizard.number.seePlan")}</TextLink>
         </p>
-      ) : agent.resume && !reusedIdle && !callsPaused && !numberUsed ? (
-        <p className="vx-agent__open" data-resume>
-          <TextLink href={voxResumeHref(locale, agent.id)}>{t(canTakeNumber ? "account.agent.numberChoice.choose" : "account.agents.resume")}</TextLink>
-        </p>
-      ) : null}
+      ) : (
+        <>
+          {canTalk ? (
+            <p className="vx-agent__open" data-talk>
+              <TextLink href={voxLiveTestHref(locale, agent.id)}>{testCardTitle}</TextLink>
+            </p>
+          ) : null}
+          {agent.resume && !reusedIdle && !callsPaused && !numberUsed ? (
+            <p className="vx-agent__open" data-resume>
+              <TextLink href={voxResumeHref(locale, agent.id)}>{t(canTakeNumber ? "account.agent.numberChoice.choose" : "account.agents.resume")}</TextLink>
+            </p>
+          ) : null}
+        </>
+      )}
     </li>
   );
 }
@@ -230,6 +246,7 @@ export function AgentList({
   trialDeferred = false,
   supportUrl = null,
   canTakeNumber = [],
+  testCardTitle = null,
   trialNumberUsed = [],
   callsPaused = null,
   number = "included",
@@ -253,6 +270,8 @@ export function AgentList({
   supportUrl?: string | null;
   /** The agents that can take a number now (the server's number-availability): « Choisir un numéro » in place of « Reprendre », same target. */
   canTakeNumber?: readonly string[];
+  /** The microphone test's card title, only where that test exists. */
+  testCardTitle?: string | null;
   /** The agents without a number whose trial has used its one number (the same read). */
   trialNumberUsed?: readonly string[];
   /** Why the account's calls are refused now (the calls' own gate); null = taken, or not known. */
@@ -329,7 +348,7 @@ export function AgentList({
       ) : (
         <ul className="vx-agents" aria-label={t("account.agents.listLabel")}>
           {view.agents.map((a) => (
-            <AgentCard key={a.id} agent={a} locale={locale} timeZone={timeZone} t={t} numberReleased={numberReleased} trialReused={reused || trialDeferred} canTakeNumber={canTakeNumber.includes(a.id)} trialNumberUsed={trialNumberUsed.includes(a.id)} callsPaused={callsPaused !== null} />
+            <AgentCard key={a.id} agent={a} locale={locale} timeZone={timeZone} t={t} numberReleased={numberReleased} trialReused={reused || trialDeferred} canTakeNumber={canTakeNumber.includes(a.id)} testCardTitle={testCardTitle} trialNumberUsed={trialNumberUsed.includes(a.id)} callsPaused={callsPaused !== null} />
           ))}
         </ul>
       )}
