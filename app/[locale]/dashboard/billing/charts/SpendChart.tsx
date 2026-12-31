@@ -14,37 +14,15 @@ import {
 
 import { formatMoney } from "@/lib/money";
 
+import { formatMonth, type SpendCurrency } from "./spend-data";
+
 export interface SpendChartProps {
   data: { date: string; amount: number }[];
-  currency: "EUR" | "ILS";
+  /** The currency these payments were made in. */
+  currency: SpendCurrency;
   title: string;
   emptyLabel: string;
 }
-
-const MONTHS = [
-  "Jan",
-  "Feb",
-  "Mar",
-  "Apr",
-  "May",
-  "Jun",
-  "Jul",
-  "Aug",
-  "Sep",
-  "Oct",
-  "Nov",
-  "Dec",
-] as const;
-
-/** Format an ISO date string to a short "MMM YY" label, e.g. "Jan 26". */
-function formatTick(iso: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  const yy = String(d.getFullYear()).slice(-2);
-  return `${MONTHS[d.getMonth()]} ${yy}`;
-}
-
-const GRADIENT_ID = "spend-chart-gradient";
 
 export default function SpendChart({
   data,
@@ -53,6 +31,7 @@ export default function SpendChart({
   emptyLabel,
 }: SpendChartProps) {
   const locale = useLocale();
+  const gradientId = `spend-chart-gradient-${currency}`;
   const isEmpty = !data || data.length === 0;
 
   return (
@@ -79,7 +58,7 @@ export default function SpendChart({
             margin={{ top: 8, right: 8, left: 0, bottom: 0 }}
           >
             <defs>
-              <linearGradient id={GRADIENT_ID} x1="0" y1="0" x2="0" y2="1">
+              <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
                 <stop offset="0%" stopColor="var(--color-primary)" />
                 <stop offset="100%" stopColor="var(--color-accent)" />
               </linearGradient>
@@ -92,7 +71,7 @@ export default function SpendChart({
             />
             <XAxis
               dataKey="date"
-              tickFormatter={formatTick}
+              tickFormatter={(iso: string) => formatMonth(iso, locale)}
               tickLine={false}
               axisLine={{ stroke: "var(--color-border)" }}
               tick={{ fill: "var(--color-muted-foreground)", fontSize: 12 }}
@@ -113,7 +92,7 @@ export default function SpendChart({
               formatter={(value) =>
                 formatMoney(Number(value), currency, locale)
               }
-              labelFormatter={(label) => formatTick(String(label))}
+              labelFormatter={(label) => formatMonth(String(label), locale)}
               contentStyle={{
                 borderRadius: 12,
                 border: "1px solid var(--color-border)",
@@ -122,7 +101,7 @@ export default function SpendChart({
             />
             <Bar
               dataKey="amount"
-              fill={`url(#${GRADIENT_ID})`}
+              fill={`url(#${gradientId})`}
               radius={[6, 6, 0, 0]}
               maxBarSize={48}
             />
