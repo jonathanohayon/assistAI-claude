@@ -9,7 +9,7 @@ import { and, asc, eq, sql } from "drizzle-orm";
 
 import { userIdOnSite } from "@/lib/auth/account-lookup";
 import { db } from "@/lib/db";
-import { outboundAgents, users } from "@/lib/db/schema";
+import { outboundAgents, users, type OutboundAgent } from "@/lib/db/schema";
 import { CALL_CENTRES_APP_MARK as APP_MARK } from "@/lib/mission/store";
 
 import type { AgentInput } from "./agent-input";
@@ -18,15 +18,21 @@ import { CALL_CENTRES_SITE } from "./site";
 
 const theAgentOf = (accountId: string) => and(eq(outboundAgents.userId, accountId), sql`${outboundAgents.mission} ->> 'app' = ${APP_MARK}`);
 
-/** null = no agent saved yet. */
-export async function readAgent(accountId: string): Promise<Agent | null> {
-  const [row] = await db
+/** The agent's row, for what needs more of it than the app reads. null = no agent saved yet. */
+export async function readAgentRow(accountId: string, from: Pick<typeof db, "select"> = db): Promise<OutboundAgent | null> {
+  const [row] = await from
     .select()
     .from(outboundAgents)
     .where(theAgentOf(accountId))
     .orderBy(asc(outboundAgents.createdAt), asc(outboundAgents.id))
     .limit(1);
-  return row ? agentFromRow(row) : null;
+  return row ?? null;
+}
+
+/** null = no agent saved yet. */
+export async function readAgent(accountId: string): Promise<Agent | null> {
+  const row = await readAgentRow(accountId);
+  return row && agentFromRow(row);
 }
 
 /** The agent as saved, or null when the account is gone. */

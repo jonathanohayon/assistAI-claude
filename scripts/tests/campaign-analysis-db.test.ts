@@ -258,6 +258,26 @@ async function main() {
     assert.equal(llmCalls, 1);
   });
 
+  await test("a campaign of the call-centres app is judged on the rule of its questions, any other on its text", async () => {
+    const sale = "The call is a success when the person has answered the questions and says they are interested.";
+    const question = JSON.stringify([{ key: "area", label: "Area", type: "number", required: true }]);
+    for (const [window, questions, rule] of [
+      ['{"app":"call-centres"}', "[]", "The call is a success when the person says they are interested."],
+      ['{"app":"call-centres"}', question, sale],
+      ["{}", "[]", sale],
+    ] as const) {
+      await reset();
+      tasks.length = 0;
+      await postScenario();
+      await exec(sql`UPDATE campaigns SET success_criteria = ${sale}, call_window = call_window || ${window}::jsonb, extraction_schema = ${questions}::jsonb WHERE id = ${OPEN}`);
+      llmSeen.length = 0;
+      assert.equal(await tasks[0]!(), "written");
+      assert.equal(llmSeen[0]!.successCriteria, rule);
+      const read = JSON.parse((await results(OPEN)).body) as { campaign: { successCriteria: string } };
+      assert.equal(read.campaign.successCriteria, rule, "the results page says the same");
+    }
+  });
+
   await test("the cron response bytes are unchanged", async () => {
     await postScenario();
     tasks.length = 0;

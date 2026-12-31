@@ -20,6 +20,7 @@ import { consumeRateLimit } from "@/lib/rate-limit-db";
 import { testCallLimitOpts, testCallRateLimited } from "@/lib/campaigns/test-call-limit";
 import { testContactVars } from "@/lib/campaigns/test-contact";
 import { siteOnlyRefusal } from "@/lib/api/site-guard";
+import { managedCampaignRefusal, managedCampaignRefusalById } from "@/lib/campaigns/managed-campaign";
 import { managedAgentRefusal } from "@/lib/campaigns/managed-agent";
 import { expiredGraceRefused, SUBSCRIPTION_EXPIRED } from "@/lib/expired-grace-gate";
 
@@ -46,29 +47,31 @@ export async function POST(req: NextRequest, ctx: Ctx) {
   // Site guard (lib/api/site-guard.ts, reception + leads only): any other site's account → 404, before anything else.
   const siteRefusal = await siteOnlyRefusal(r.userId, ["reception", "leads"]);
   if (siteRefusal) return siteRefusal;
+  const { id } = await ctx.params;
+  // One of the call-centres app: said rather than anything about the plan, the trial or the number.
+  const refuse = async (answer: NextResponse) => (await managedCampaignRefusalById(r.userId, id)) ?? answer;
   // Plan gate (same rule as the UI): admins, or plans with outbound_campaigns.
   const planGate = await outboundCampaignsGate();
-  if (planGate) return planGate;
+  if (planGate) return refuse(planGate);
   // An expired subscription past its grace (lib/expired-grace.ts) places
   // nothing, like the dispatcher: 403, no test contact written, no dial.
-  if (await expiredGraceRefused(r.userId)) return NextResponse.json({ error: SUBSCRIPTION_EXPIRED }, { status: 403 });
+  if (await expiredGraceRefused(r.userId)) return refuse(NextResponse.json({ error: SUBSCRIPTION_EXPIRED }, { status: 403 }));
   // The sales trial (over, or its minutes used): the dispatcher's own gate.
   // Whatever CAMPAIGN_DISPATCH says: this call is always real. A gate that
   // can't be read places nothing.
   try {
     const trialRefusal = await salesTrialGate(r.userId);
-    if (trialRefusal) return NextResponse.json({ error: trialRefusal }, { status: 403 });
+    if (trialRefusal) return await refuse(NextResponse.json({ error: trialRefusal }, { status: 403 }));
   } catch (e) {
     return safeErrorResponse({ code: "dial_failed", route: "campaigns/test-call", error: e, userId: r.userId, status: 503 });
   }
 
-  const { id } = await ctx.params;
   const parsed = await parseJsonBody<{ phoneNumber?: string }>(req);
-  if (!parsed.ok) return parsed.response;
+  if (!parsed.ok) return refuse(parsed.response);
   const body = parsed.data;
   const phoneNumber = (body.phoneNumber ?? "").trim();
   if (!E164.test(phoneNumber)) {
-    return NextResponse.json({ error: "invalid_phone" }, { status: 400 });
+    return refuse(NextResponse.json({ error: "invalid_phone" }, { status: 400 }));
   }
 
   const [found] = await db
@@ -79,6 +82,8 @@ export async function POST(req: NextRequest, ctx: Ctx) {
   if (!found)
     return NextResponse.json({ error: "not_found" }, { status: 404 });
   const { campaign, site } = found;
+  const managedCampaign = managedCampaignRefusal(campaign);
+  if (managedCampaign) return managedCampaign;
   const managed = await managedAgentRefusal(campaign.agentId);
   if (managed) return managed;
 
