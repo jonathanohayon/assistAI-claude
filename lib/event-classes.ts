@@ -88,6 +88,7 @@ export const EVENT_CLASSES: Record<string, EventClass> = {
   campaign_analysis_catchup: "admin", // web; W2 admin: cron catch-up bookkeeping
   campaign_analysis_failed: "admin", // web (lib/campaigns/analysis.ts deps.log); W2 admin: our AI analysis step failing (internal detail)
   campaign_archive: "tenant", // web family
+  campaign_brake_lifted: "admin", // web; an admin's own action on a campaign of the call-centres app
   campaign_call_done: "tenant", // web
   campaign_call_progress: "tenant", // web
   campaign_call_refused: "tenant", // web; a call of the call-centres app, refused

@@ -9,6 +9,7 @@ import { accountProductTrials, campaignCalls, campaignContacts, campaigns } from
 
 import { mayPlaceRealCalls } from "./activation";
 import { readAgent } from "./agent";
+import { theCampaignsOf } from "./campaigns";
 import { limitsOf, type Limits } from "./limits";
 import { pathOf, type Path, type PathCampaign } from "./path";
 
@@ -33,12 +34,12 @@ export async function readLimits(accountId: string): Promise<Limits> {
   return limitsOf(trial ?? null, used.seconds, new Date());
 }
 
-/** By creation, then by id: two campaigns of the same instant always read in the same order. */
+/** The app's own only. By creation, then by id: two campaigns of the same instant always read in the same order. */
 async function newestCampaign(accountId: string): Promise<PathCampaign> {
   const [campaign] = await db
     .select({ id: campaigns.id, startedAt: campaigns.startedAt })
     .from(campaigns)
-    .where(eq(campaigns.userId, accountId))
+    .where(theCampaignsOf(accountId))
     .orderBy(desc(campaigns.createdAt), desc(campaigns.id))
     .limit(1);
   if (!campaign) return null;

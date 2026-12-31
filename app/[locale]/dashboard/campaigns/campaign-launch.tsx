@@ -8,7 +8,7 @@ import { useDataFetch } from "@/components/preview/preview-context";
 import { dispatchWording, TONE_CHIP, type DispatchMode } from "@/lib/campaigns/live-view";
 import type { CampaignStats } from "@/lib/campaigns/types";
 
-function CountTile({
+export function CountTile({
   label,
   value,
   tone,

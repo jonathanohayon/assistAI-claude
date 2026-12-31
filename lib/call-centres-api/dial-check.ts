@@ -25,6 +25,7 @@ import { getCampaignGoalFramings } from "@/lib/settings";
 import { afterwards, isTimeout } from "./check-limits";
 import { agentRefusal, opensRight, textsFor, type AgentRefusal, type CallTexts, type TextRefusal } from "./call-texts";
 import { onOwnConnection, type Tx, Undo, Unreached, writer, type Write } from "./own-connection";
+import { isAppCampaignSql } from "./campaign-window";
 import { CALL_CENTRES_SITE } from "./site";
 import { hasSlowChecks } from "./slow-checks";
 
@@ -135,11 +136,13 @@ export async function recordCheck(result: "read" | "unread", write: Write): Prom
   });
 }
 
-/** campaigns.call_window, a key of ours that no screen reads: the ids of its contacts set aside since the last accepted text. A change of the call hours writes the column anew, and the run with it. */
+/** campaigns.call_window, a key of ours that no screen reads: the ids of its contacts set aside since the last accepted text. A change of the call hours from the dashboard writes the column anew, and the run with it. */
 const WRONG_TEXTS = "wrongTexts";
 /** This many contacts in a row: the fault is not theirs. */
 const WRONG_TEXTS_LIMIT = 3;
 const withoutWrongTexts = sql`${campaigns.callWindow} - ${WRONG_TEXTS}::text`;
+/** For a campaign the app made, why it is paused is kept too (./campaign-window.ts). A reason already there stays. */
+const pausedForTexts = sql`CASE WHEN ${isAppCampaignSql()} THEN jsonb_build_object('pausedBecause', 'call_text_wrong') ELSE '{}'::jsonb END || (${withoutWrongTexts})`;
 
 function wrongTextsOf(callWindow: unknown): string[] {
   const ids = (callWindow as Record<string, unknown> | null)?.[WRONG_TEXTS];
@@ -192,7 +195,8 @@ async function endRefused(accountId: string, campaignId: string, contactId: stri
         .where(own);
       return { paused: null };
     }
-    await tx.update(campaigns).set({ ...pause, callWindow: withoutWrongTexts }).where(own);
+    const live = running || campaign.status === "paused";
+    await tx.update(campaigns).set({ ...pause, callWindow: live ? pausedForTexts : withoutWrongTexts }).where(own);
     // A call state = a placed call.
     await tx
       .update(campaignContacts)

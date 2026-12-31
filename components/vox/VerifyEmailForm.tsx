@@ -38,6 +38,9 @@ export const resendMessage = (r: ResendCodeOutcome): Message => ({ tone: "info",
 // lose it nor write it in the web address. Set in the browser only (an effect), gone on a full load.
 let heldEmail = "";
 
+/** Where the keyboard goes once the answer is on the page: the field to correct, or the button just pressed. */
+type Back = { id: "vx-verify-code" | "vx-verify-password" | "vx-verify-confirmation" | "vx-verify-submit" | "vx-verify-resend" };
+
 type FieldError = { field: "password" | "confirmation"; key: "tooShort" | "mismatch" };
 
 /**
@@ -62,6 +65,7 @@ export function VerifyEmailForm({
   const [message, setMessage] = useState<Message | null>(null);
   const [fieldError, setFieldError] = useState<FieldError | null>(null);
   const [pending, setPending] = useState(false);
+  const [back, setBack] = useState<Back | null>(null);
   // One flow per page view: the token never outlives it.
   const [flow] = useState(() =>
     createSignupFlow({ fetch: (u, i) => fetch(u, i), navigate: (u) => window.location.assign(u) }),
@@ -74,6 +78,11 @@ export function VerifyEmailForm({
   useEffect(() => {
     if (step === "password") document.getElementById("vx-verify-password")?.focus();
   }, [step]);
+
+  // A new object per answer: the same refusal twice moves the focus twice.
+  useEffect(() => {
+    if (back) document.getElementById(back.id)?.focus();
+  }, [back]);
 
   const onSubmitCode = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -88,6 +97,7 @@ export function VerifyEmailForm({
       return;
     }
     setMessage({ tone: "error", key: r === "rate_limited" ? "codeLimited" : "invalid" });
+    setBack({ id: r === "rate_limited" ? "vx-verify-submit" : "vx-verify-code" });
   };
 
   const onSubmitPassword = async (e: FormEvent<HTMLFormElement>) => {
@@ -102,12 +112,20 @@ export function VerifyEmailForm({
       return;
     }
     setPending(false);
-    if (r === "too_short") setFieldError({ field: "password", key: "tooShort" });
-    else if (r === "mismatch") setFieldError({ field: "confirmation", key: "mismatch" });
-    else if (r === "setup_expired") {
+    if (r === "too_short") {
+      setFieldError({ field: "password", key: "tooShort" });
+      setBack({ id: "vx-verify-password" });
+    } else if (r === "mismatch") {
+      setFieldError({ field: "confirmation", key: "mismatch" });
+      setBack({ id: "vx-verify-confirmation" });
+    } else if (r === "setup_expired") {
       setStep("code");
       setMessage({ tone: "error", key: "setupExpired" });
-    } else setMessage({ tone: "info", key: r === "rate_limited" ? "retrySoon" : "retryLater" });
+      setBack({ id: "vx-verify-resend" });
+    } else {
+      setMessage({ tone: "info", key: r === "rate_limited" ? "retrySoon" : "retryLater" });
+      setBack({ id: "vx-verify-submit" });
+    }
   };
 
   const onResend = async () => {
@@ -118,6 +136,7 @@ export function VerifyEmailForm({
     setMessage(null);
     setMessage(resendMessage(await resendSignupCode(email.trim(), { fetch: (u, i) => fetch(u, i) })));
     setPending(false);
+    setBack({ id: "vx-verify-resend" });
   };
 
   const notice = message ? <AuthNotice tone={message.tone}>{t(`auth.verify.${message.key}`)}</AuthNotice> : null;
@@ -168,7 +187,7 @@ export function VerifyEmailForm({
         <Field id="vx-verify-confirmation" label={t("auth.fields.passwordConfirmation")} error={errorOf("confirmation")}>
           <Input name="confirmation" type="password" autoComplete="new-password" required />
         </Field>
-        <Button type="submit" className="vx-auth__wide" disabled={pending} aria-busy={pending || undefined}>
+        <Button id="vx-verify-submit" type="submit" className="vx-auth__wide" disabled={pending} aria-busy={pending || undefined}>
           {pending ? t("auth.verify.passwordPending") : t("auth.verify.passwordSubmit")}
         </Button>
       </form>,
@@ -199,11 +218,11 @@ export function VerifyEmailForm({
           required
         />
       </Field>
-      <Button type="submit" className="vx-auth__wide" disabled={pending} aria-busy={pending || undefined}>
+      <Button id="vx-verify-submit" type="submit" className="vx-auth__wide" disabled={pending} aria-busy={pending || undefined}>
         {pending ? t("auth.verify.pending") : t("auth.verify.submit")}
       </Button>
       <p className="vx-auth__line">
-        <button type="button" className="vx-textaction" onClick={onResend} disabled={pending}>
+        <button id="vx-verify-resend" type="button" className="vx-textaction" onClick={onResend} disabled={pending}>
           {t("auth.verify.resend")}
         </button>
       </p>

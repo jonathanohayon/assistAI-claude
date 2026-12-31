@@ -7,6 +7,7 @@ import { parseJsonBody } from "@/lib/api/request-parsing";
 import { safeErrorResponse } from "@/lib/api/safe-error";
 import { resolveTargetUserId } from "@/lib/campaigns/scope";
 import { unverifiedRefusal } from "@/lib/api/verified-gate";
+import { managedCampaignRefusal } from "@/lib/campaigns/managed-campaign";
 import { outboundCampaignsGate } from "@/lib/campaigns/plan-gate";
 import {
   csvOnlyMessage,
@@ -45,12 +46,14 @@ export async function POST(req: NextRequest, ctx: Ctx) {
 
   const { id } = await ctx.params;
   const [campaign] = await db
-    .select({ id: campaigns.id })
+    .select({ callWindow: campaigns.callWindow })
     .from(campaigns)
     .where(and(eq(campaigns.id, id), eq(campaigns.userId, r.userId)))
     .limit(1);
   if (!campaign)
     return NextResponse.json({ error: "not_found" }, { status: 404 });
+  const managed = managedCampaignRefusal(campaign);
+  if (managed) return managed;
 
   const contentType = req.headers.get("content-type") ?? "";
 

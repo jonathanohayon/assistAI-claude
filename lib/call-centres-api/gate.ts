@@ -45,12 +45,13 @@ function errorKind(e: unknown): string {
   return e instanceof Error ? e.constructor.name : typeof e;
 }
 
-export function callCentresRoute(handler: (req: NextRequest) => Promise<NextResponse>) {
-  return async (req: NextRequest): Promise<NextResponse> => {
+/** `Params`: the parts of the route's own address, for a route that has some. */
+export function callCentresRoute<Params extends object = object>(handler: (req: NextRequest, params: Params) => Promise<NextResponse>) {
+  return async (req: NextRequest, ctx?: { params: Promise<Params> }): Promise<NextResponse> => {
     if (!callerKnown(req.headers.get("x-cc-secret"))) return notFound();
     if (!siteOpen(CALL_CENTRES_SITE)) return unavailable();
     try {
-      return await handler(req);
+      return await handler(req, ctx ? await ctx.params : ({} as Params));
     } catch (e) {
       console.error("[call-centres-api] unavailable:", errorKind(e));
       return unavailable();

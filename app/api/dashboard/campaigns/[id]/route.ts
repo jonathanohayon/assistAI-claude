@@ -10,6 +10,7 @@ import {
 } from "@/lib/db/schema";
 import { logEvent } from "@/lib/logger";
 import { resolveTargetUserId } from "@/lib/campaigns/scope";
+import { campaignForBrowser, contactForBrowser, managedCampaignRefusal } from "@/lib/campaigns/managed-campaign";
 import { outboundCampaignsGate } from "@/lib/campaigns/plan-gate";
 import { withoutToolsStore } from "@/lib/tools/store";
 import { withoutMissionStore } from "@/lib/mission/store";
@@ -48,21 +49,22 @@ export async function GET(req: NextRequest, ctx: Ctx) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
   const { id } = await ctx.params;
-  const campaign = await loadOwned(r.userId, id);
-  if (!campaign)
+  const stored = await loadOwned(r.userId, id);
+  if (!stored)
     return NextResponse.json({ error: "not_found" }, { status: 404 });
+  const campaign = campaignForBrowser(stored);
 
   const limit = Math.min(
     Math.max(Number(req.nextUrl.searchParams.get("limit")) || 200, 1),
     1000,
   );
 
-  const contacts = await db
+  const contacts = (await db
     .select()
     .from(campaignContacts)
     .where(eq(campaignContacts.campaignId, id))
     .orderBy(desc(campaignContacts.createdAt))
-    .limit(limit);
+    .limit(limit)).map(contactForBrowser);
 
   const [counts] = await db
     .select({
@@ -124,6 +126,8 @@ export async function PATCH(req: NextRequest, ctx: Ctx) {
   const campaign = await loadOwned(r.userId, id);
   if (!campaign)
     return NextResponse.json({ error: "not_found" }, { status: 404 });
+  const managed = managedCampaignRefusal(campaign);
+  if (managed) return managed;
 
   // body optionnel : tous les champs sont facultatifs (patch partiel).
   const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
@@ -218,6 +222,8 @@ export async function DELETE(req: NextRequest, ctx: Ctx) {
   const campaign = await loadOwned(r.userId, id);
   if (!campaign)
     return NextResponse.json({ error: "not_found" }, { status: 404 });
+  const managed = managedCampaignRefusal(campaign);
+  if (managed) return managed;
 
   await db
     .delete(campaigns)

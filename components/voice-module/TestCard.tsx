@@ -560,13 +560,13 @@ export function TestCardView({
           {callout ? <div className="w-full">{callout}</div> : null}
           <button
             type="button"
-            onClick={live ? model.stop : model.start}
-            disabled={busy || (!live && disabled)}
+            onClick={busy ? undefined : live ? model.stop : model.start}
+            disabled={!busy && !live && disabled}
             aria-label={live ? m.stopAria : over ? m.restartAria : m.startAria}
-            aria-disabled={held || undefined}
+            aria-disabled={busy || held || undefined} // busy: still focusable, so the keyboard stays here
             aria-describedby={held ? captionId : over && callout ? reasonId : undefined}
             data-vm-test-button
-            className={`inline-flex h-24 w-24 items-center justify-center rounded-full text-[var(--vm-accent-ink)] shadow-[var(--vm-test-button-shadow)] ring-4 ring-[var(--vm-ring)]/40 transition-transform duration-300 [--focus-band-width:6px] ${FOCUS} disabled:cursor-not-allowed disabled:opacity-80 ${held ? "cursor-not-allowed opacity-50" : "motion-safe:hover:scale-[1.06] motion-safe:active:scale-95"} ${
+            className={`inline-flex h-24 w-24 items-center justify-center rounded-full text-[var(--vm-accent-ink)] shadow-[var(--vm-test-button-shadow)] ring-4 ring-[var(--vm-ring)]/40 transition-transform duration-300 [--focus-band-width:6px] ${FOCUS} disabled:cursor-not-allowed disabled:opacity-80 ${held ? "cursor-not-allowed opacity-50" : busy ? "cursor-not-allowed opacity-80" : "motion-safe:hover:scale-[1.06] motion-safe:active:scale-95"} ${
               busy ? "bg-[var(--vm-muted)]" : live ? "bg-[var(--vm-danger)]" : "bg-[var(--vm-accent)]"
             }`}
           >
