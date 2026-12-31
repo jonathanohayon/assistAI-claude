@@ -9,11 +9,13 @@ export async function holdingProxy(port: number, counted?: string) {
   let hold: { text: string; side: "statement" | "answer" | "cut" | "reset" | "follow"; held: () => void } | null = null;
   const releases: (() => void)[] = [];
   let connections = 0;
-  let refusing: boolean | "silently" = false;
+  let refusing: boolean | "silently" | "once open" = false;
   let refused = 0;
   let followed: Socket | undefined;
   const server = createServer((client) => {
-    if (refusing) {
+    const thenSilent = refusing === "once open";
+    if (thenSilent) refused++;
+    else if (refusing) {
       refused++;
       client.on("error", () => {});
       if (refusing === "silently") return;
@@ -59,11 +61,15 @@ export async function holdingProxy(port: number, counted?: string) {
       });
       hit.held();
     });
-    up.on("data", (chunk) => pass(client, chunk));
+    up.on("data", (chunk) => {
+      pass(client, chunk);
+      // Ready for its first query: nothing passes from there.
+      if (thenSilent && chunk.includes("Z\0\0\0\x05")) held = true;
+    });
     client.on("error", () => held || up.destroy());
     client.on("close", () => {
       if (counts) connections--;
-      if (!held) up.destroy();
+      if (!held || thenSilent) up.destroy();
     });
     // Held, the client is not told that the database closed.
     up.on("error", () => {});
@@ -78,8 +84,8 @@ export async function holdingProxy(port: number, counted?: string) {
     connections: () => connections,
     /** Closes the one followed, whatever it is doing. */
     cut: (side: "cut" | "reset") => void (side === "cut" ? followed?.end() : followed?.resetAndDestroy()),
-    /** From now on, new connections are refused, or never answered. */
-    refuse: (on: boolean | "silently") => void (refusing = on),
+    /** From now on, new connections are refused, or never answered: from the start, or once open. */
+    refuse: (on: typeof refusing) => void (refusing = on),
     /** How many were. */
     refused: () => refused,
     release: () => releases.splice(0).forEach((go) => go()),

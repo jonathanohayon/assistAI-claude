@@ -21,7 +21,15 @@ const IDLE_S = 5;
 function open() {
   const url = process.env.DATABASE_URL;
   if (!url) throw new Error("DATABASE_URL is not set");
-  const client = postgres(url, { max: 1, prepare: false, idle_timeout: IDLE_S, connect_timeout: OPEN_MS / 1000, onclose: () => drop(own) });
+  const client = postgres(url, {
+    max: 1,
+    prepare: false,
+    // No list types on this connection: a list goes one value at a time.
+    fetch_types: false,
+    idle_timeout: IDLE_S,
+    connect_timeout: OPEN_MS / 1000,
+    onclose: () => drop(own),
+  });
   const own = { db: drizzle(client, { schema }), close: () => void client.end({ timeout: 0 }).catch(() => {}) };
   return own;
 }

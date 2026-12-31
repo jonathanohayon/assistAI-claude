@@ -749,6 +749,26 @@ async function main() {
     assert.equal((await run(sql`SELECT 1 FROM app_settings WHERE key = ${UNREAD_SETTING}`)).length, 0);
     await over();
     await closed();
+
+    // An opening without an answer: the check says so.
+    const more: string[] = [];
+    const note = (e: unknown) => void more.push(String(e));
+    process.on("unhandledRejection", note).on("uncaughtException", note);
+    const h = await campaign(uid, 1);
+    proxy.refuse("once open");
+    const asked = proxy.refused();
+    for (let i = 0; i < 2; i++) {
+      const checked = await comes("the check's answer", markIfAllowed(uid, h.c, async () => []));
+      assert.deepEqual([checked.ok, "why" in checked && checked.why], [false, "closed"]);
+    }
+    assert.deepEqual([(await turn()).called, await states(h.ids), proxy.refused() - asked], [[], ["queued 0 behind"], 3]);
+    proxy.refuse(false);
+    await new Promise((r) => setTimeout(r, 100));
+    process.off("unhandledRejection", note).off("uncaughtException", note);
+    assert.deepEqual(more, [], "and nothing else");
+    assert.deepEqual((await turn()).called, h.ids);
+    await over();
+    await closed();
     console.log("ok: 9. their connection cut or refused: the next check has another, the tries are given back and an admin is told");
   }
 
