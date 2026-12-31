@@ -200,7 +200,8 @@ export type WizardInput = {
   onChanged?: () => void;
 };
 
-export type WizardResume = { id: string; name: string; mode: ConnectorMode; url?: string; lastTestAt?: string | null; lastTestOk?: boolean | null };
+/** `enabled: false` only for an agent its owner switched off. */
+export type WizardResume = { id: string; name: string; mode: ConnectorMode; url?: string; lastTestAt?: string | null; lastTestOk?: boolean | null; enabled?: false };
 
 const freshNumber = (country: string, closed: readonly string[] = []): NumberState => ({
   country,

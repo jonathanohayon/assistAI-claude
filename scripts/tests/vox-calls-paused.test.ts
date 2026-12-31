@@ -19,7 +19,7 @@ import { loadVoxShellAgents } from "../../app/vox-site/[locale]/compte/shell-sou
 import { numberPromise } from "../../components/vox/agents";
 import { NUMBER_GATE_REFUSALS } from "../../lib/connectors/number-cost-kind";
 import { TEST_CARD_MESSAGES } from "../../components/voice-module/test-messages";
-import { voxMessages } from "../../components/vox/i18n";
+import { VOX_MESSAGES, voxMessages } from "../../components/vox/i18n";
 import { VOX_LOCALES, type VoxLocale } from "../../components/vox/locales";
 import { ToastProvider } from "../../components/vox/Toast";
 import { VoxIntlProvider } from "../../components/vox/VoxIntlProvider";
@@ -141,13 +141,40 @@ async function main() {
       // and a number can be chosen afterwards. The card is quoted by its own title.
       const MIC = { ...ENV, VOX_MIC_TEST: "on" };
       const step3 = async (c: CallsPausedCause | null, over: Partial<VoxAccountDeps> = {}) => wrap(l, await renderWizardPage(l, deps(pageOf([bare]), c, { env: MIC, ...over }), bare.id));
-      const line = /<p class="vx-note" data-mic-first="">([\s\S]*?)<\/p>/.exec(await step3(null))?.[1] ?? "";
-      assert.ok(line.includes(`href="/${l}/compte/agents/${bare.id}#vx-live-test"`), `${l}: the link is this agent's page, at the card`);
-      assert.ok(line.includes(TEST_CARD_MESSAGES[l].title), `${l}: the card's own title`);
+      const W = VOX_MESSAGES[l].Vox.account.wizard.number;
+      const line = /<div class="vx-wizard__talk" data-mic-first="">([\s\S]*?)<\/div>/.exec(await step3(null))?.[1] ?? "";
+      assert.ok(line.includes(`<a class="vx-btn vx-btn--secondary" href="/${l}/compte/agents/${bare.id}#vx-live-test"`), `${l}: a button to this agent's page, at the card: ${line}`);
+      assert.ok(line.includes(`>${esc(W.talkFirst)}</a>`) && line.includes(`>${esc(W.talkFirstNote)}</p>`), `${l}: its words`);
+      const before = await step3(null);
+      assert.ok(before.indexOf("data-mic-first") < before.indexOf('data-wizard-split="number"'), `${l}: above the number card`);
+      assert.ok(!wrap(l, await renderWizardPage(l, deps(pageOf([{ ...bare, enabled: false }]), null, { env: MIC }), bare.id)).includes("data-mic-first"), `${l}: switched off → the test would be refused → not offered`);
       assert.ok(!(await step3(cause)).includes("data-mic-first"), `${l} ${cause}: the test would be refused → not said`);
       assert.ok(!(await step3(null, { env: ENV })).includes("data-mic-first"), `${l}: no microphone test on this site → not said`);
       assert.ok(!(await step3(null, { env: { ...MIC, CONNECTOR_NUMBERS: "" } })).includes("data-mic-first"), `${l}: no number to choose → not said`);
       assert.ok(!(await step3(null, { loadNumberStanding: async () => ({ cost: null, refusal: NUMBER_GATE_REFUSALS[0] }) })).includes("data-mic-first"), `${l}: a number would be refused → not said`);
+    }
+
+    // The list's card of an agent without a number: the microphone first, then the number; « it already answers » only
+    // when its last test passed; nothing of it where the test would be refused.
+    {
+      const MIC = { ...ENV, VOX_MIC_TEST: "on" };
+      const passed = { ...bare, secretSet: true, lastTestAt: "2026-12-20T10:00:00.000Z", lastTestOk: true };
+      const A2 = VOX_MESSAGES[l].Vox.account.agents;
+      const at = async (c: ConnectorView, over: Partial<VoxAccountDeps> = {}, cause: CallsPausedCause | null = null) => {
+        const html = card(await list(deps(pageOf([c]), cause, { env: MIC, ...over })), "sans-numero");
+        return { talk: html.indexOf("data-talk"), resume: html.indexOf("data-resume"), answers: html.includes(esc(A2.answersByMic)), old: html.includes(esc(A2.setup.no_number)), html };
+      };
+      const ok = await at(passed);
+      assert.ok(ok.talk > 0 && ok.resume > ok.talk && ok.answers && !ok.old, `${l}: talk, then the number; it already answers`);
+      assert.ok(ok.html.includes(`href="/${l}/compte/agents/${bare.id}#vx-live-test"`) && ok.html.includes(`>${TEST_CARD_MESSAGES[l].title}</a>`), `${l}: the card's own title, at the card`);
+      for (const [why, c] of [["never tested", { ...passed, lastTestAt: null, lastTestOk: null }], ["its last test failed", { ...passed, lastTestOk: false }], ["no secret", { ...passed, secretSet: false }]] as const) {
+        const r = await at(c);
+        assert.ok(r.talk > 0 && !r.answers && r.old, `${l} ${why}: it can be talked to, nothing says it answers`);
+      }
+      for (const [why, r] of [["switched off", await at({ ...passed, enabled: false })], ["no microphone test", await at(passed, { env: ENV })], ["read only", await at(passed, { env: { ...MIC, CONNECTORS_WRITE: "" } })], ...(await Promise.all(CALLS_PAUSED_CAUSES.map(async (k) => [k, await at(passed, {}, k)] as const)))] as const)
+        assert.ok(r.talk < 0 && !r.answers, `${l} ${why}: not offered, not said`);
+      const own = card(await list(deps(pageOf([on]), null, { env: MIC })), "allume");
+      assert.ok(!own.includes("data-talk"), `${l}: an agent with its number: unchanged`);
     }
 
     // Deleting a trial's agent uses its one number up for good: the dialog says so, only when the number really goes.

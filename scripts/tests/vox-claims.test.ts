@@ -305,8 +305,9 @@ const MIC_GATED = [
   "Vox.start.guide.path2.s6Mic",
   "Vox.account.voiceStyle.mic.",
   "Vox.account.voiceStyle.voiceHintMic",
-  // The set-up's last step (AgentWizard `micCardTitle`, null while the switch is off: vox-calls-paused).
-  "Vox.account.wizard.number.micFirst",
+  // The set-up's last step (AgentWizard `micFirst`) and the list's card (AgentList `testCardTitle`), both off with the switch: vox-calls-paused.
+  "Vox.account.wizard.number.talkFirst",
+  "Vox.account.agents.answersByMic",
 ];
 const micOffenders = (tree: unknown): string[] =>
   flat(tree)

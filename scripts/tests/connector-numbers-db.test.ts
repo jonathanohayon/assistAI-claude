@@ -910,6 +910,10 @@ async function main() {
     const wa = draftId(await createDraft(0x50));
     const only = { countries: [{ code: "IL", dialCode: "972", available: true }], defaultCountry: "IL" };
     assert.deepEqual(await C.loadNumberCountries(WORLD), only, "switch off: Israel alone");
+    for (const [zone, missing] of [["Europe/Paris", true], ["Europe/Madrid", true], ["Asia/Jerusalem", false], ["UTC", false], ["nowhere", false]] as const) {
+      await db.execute(sql`UPDATE users SET time_zone = ${zone} WHERE id = ${WORLD}`);
+      assert.deepEqual(await C.loadNumberCountries(WORLD), missing ? { ...only, ownCountryMissing: true } : only, `switch off, ${zone}`);
+    }
     const CLOSED = { status: 400, body: { error: "country_unavailable" } };
     assert.deepEqual(await proposeNum("US", { connectorId: wa }), CLOSED, "switch off: US closed");
     const good = offerTok.issueOffer({ userId: WORLD, connectorId: wa, e164s: [US(1)], terms: { country: "US", type: "local" } })!;
@@ -931,7 +935,8 @@ async function main() {
       defaultCountry: "US",
     });
     await db.execute(sql`UPDATE users SET time_zone = 'Europe/Paris' WHERE id = ${WORLD}`);
-    assert.equal((await C.loadNumberCountries(WORLD)).defaultCountry, "IL", "a closed country is never the default");
+    const paris = await C.loadNumberCountries(WORLD);
+    assert.deepEqual([paris.defaultCountry, paris.ownCountryMissing], ["IL", true], "a closed country is never the default, and it is said");
     await db.execute(sql`UPDATE users SET site = 'reception' WHERE id = ${WORLD}`);
     assert.deepEqual(await C.loadNumberCountries(WORLD), only, "a reception account: Israel alone");
     assert.deepEqual(await proposeNum("US", { connectorId: wa }), CLOSED);

@@ -897,6 +897,7 @@
         "count": "{used, plural, one {# agent} other {# agents}} of {max}",
         "defaultName": "Your agent",
         "mainNumber": "Answers on your main number",
+        "answersByMic": "It already answers by microphone. It needs a number to receive calls.",
         "noNumber": "No number yet",
         "numberReleased": "Number released",
         "paused": "Paused",
@@ -1188,10 +1189,12 @@
         },
         "number": {
           "intro": "Your agent gets its own number. Your callers dial it to talk to it.",
-          "micFirst": "You can talk to your agent at the microphone first, without a number: open <agent>its page</agent>, then \"{card}\". You'll choose the number afterwards.",
+          "talkFirst": "Talk to my agent by microphone",
+          "talkFirstNote": "No number needed. You choose the number afterwards.",
           "countryPick": {
             "label": "Country",
             "help": "Search by name, country code or dialling code.",
+            "ownMissing": "We don't have numbers in your country yet. You can choose one in another country.",
             "soon": "Soon",
             "noMatch": "No country matches.",
             "reasons": {

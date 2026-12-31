@@ -105,7 +105,7 @@ export function voxWizardView(
     if (!a) notFound();
     if (!a.resume) redirect(voxAgentHref(locale, a.id));
     // F1: the stored last test travels with it (the stepper reads it, never navigation).
-    resume = { id: a.id, name: a.name, mode: a.mode, lastTestAt: a.lastTestAt, lastTestOk: a.lastTestOk };
+    resume = { id: a.id, name: a.name, mode: a.mode, lastTestAt: a.lastTestAt, lastTestOk: a.lastTestOk, ...(a.enabled ? {} : { enabled: false as const }) };
   } else if (view.add.kind !== "add") {
     return { kind: "cant_add", add: view.add, existingHref: existingAgentHref(view, locale), paused };
   }

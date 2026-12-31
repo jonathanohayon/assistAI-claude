@@ -10,6 +10,7 @@ import { eq } from "drizzle-orm";
 
 import { db } from "@/lib/db";
 import { appSettings, users } from "@/lib/db/schema";
+import { canonicalTimeZone } from "@/lib/account-timezone";
 import { displayTimeZone } from "@/lib/display-timezone";
 import { logEvent } from "@/lib/logger";
 import type { ProviderKind } from "@/lib/phone/provider";
@@ -198,6 +199,18 @@ export function countryOfZone(zone: string, codes: readonly string[]): string | 
   return null;
 }
 
+/**
+ * A stored zone that is a place, outside every country of `codes`. No zone
+ * stored, one that names no place (UTC), or an engine without the zones of a
+ * country → false: not known, so nothing is said.
+ */
+export function zoneOutside(stored: string | null | undefined, codes: readonly string[]): boolean {
+  const zone = canonicalTimeZone(stored);
+  if (!zone || !zone.includes("/") || zone.startsWith("Etc/")) return false;
+  if (!countryOfZone("Asia/Jerusalem", [ALWAYS_OPEN_COUNTRY])) return false;
+  return countryOfZone(zone, codes) === null;
+}
+
 const ISRAEL_ONLY = (): NumberCountries => ({
   countries: [{ code: ALWAYS_OPEN_COUNTRY, dialCode: DIAL_CODES[ALWAYS_OPEN_COUNTRY], available: true }],
   defaultCountry: ALWAYS_OPEN_COUNTRY,
@@ -209,10 +222,11 @@ const ISRAEL_ONLY = (): NumberCountries => ({
  */
 export async function loadNumberCountries(userId: string): Promise<NumberCountries> {
   try {
-    if (!numberCountryDeps.worldOpen()) return ISRAEL_ONLY();
     const [account] = await db.select({ site: users.site, timeZone: users.timeZone }).from(users).where(eq(users.id, userId)).limit(1);
-    const list = account?.site === "vox" ? await storedList() : null;
-    if (!list) return ISRAEL_ONLY();
+    if (account?.site !== "vox") return ISRAEL_ONLY();
+    const missing = (codes: string[]) => (zoneOutside(account.timeZone, codes) ? { ownCountryMissing: true as const } : {});
+    const list = numberCountryDeps.worldOpen() ? await storedList() : null;
+    if (!list) return { ...ISRAEL_ONLY(), ...missing([ALWAYS_OPEN_COUNTRY]) };
     const countries: NumberCountry[] = [
       ...ISRAEL_ONLY().countries,
       ...list.open.map((o) => ({ code: o.code, dialCode: DIAL_CODES[o.code], available: true as const })),
@@ -220,8 +234,8 @@ export async function loadNumberCountries(userId: string): Promise<NumberCountri
     ].filter((c) => c.dialCode);
     countries.sort((a, b) => (a.code < b.code ? -1 : 1));
     const zone = displayTimeZone({ timeZone: account.timeZone, site: "vox" });
-    const defaultCountry = countryOfZone(zone, countries.filter((c) => c.available).map((c) => c.code)) ?? ALWAYS_OPEN_COUNTRY;
-    return { countries, defaultCountry };
+    const open = countries.filter((c) => c.available).map((c) => c.code);
+    return { countries, defaultCountry: countryOfZone(zone, open) ?? ALWAYS_OPEN_COUNTRY, ...missing(open) };
   } catch (e) {
     console.error("[number-countries] not loaded:", (e as Error)?.name ?? "error");
     return ISRAEL_ONLY();

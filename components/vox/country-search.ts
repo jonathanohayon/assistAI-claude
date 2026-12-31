@@ -10,7 +10,7 @@ import type { VoxLocale } from "./locales";
 
 /** `name` in the page's language; `en` = the English one, searched too. reason null = it can be chosen. */
 export type CountryRow = { code: string; dialCode: string; name: string; en: string; reason: NumberCountryReason | null };
-export type CountryRows = { rows: CountryRow[]; defaultCountry: string };
+export type CountryRows = { rows: CountryRow[]; defaultCountry: string; ownCountryMissing?: true };
 
 const nameIn = (locale: string): ((code: string) => string) => {
   const names = new Intl.DisplayNames([locale], { type: "region" });
@@ -24,7 +24,7 @@ const nameIn = (locale: string): ((code: string) => string) => {
 };
 
 /** The rows to draw, by name. No country to choose → null (no field). */
-export function countryRows({ countries, defaultCountry }: NumberCountries, locale: VoxLocale): CountryRows | null {
+export function countryRows({ countries, defaultCountry, ownCountryMissing }: NumberCountries, locale: VoxLocale): CountryRows | null {
   const own = nameIn(locale);
   const en = nameIn("en");
   const rows = countries.map((c) => ({ code: c.code, dialCode: c.dialCode, name: own(c.code), en: en(c.code), reason: c.available ? null : (NUMBER_COUNTRY_REASONS.find((x) => x === c.reason) ?? "unavailable") }));
@@ -34,7 +34,7 @@ export function countryRows({ countries, defaultCountry }: NumberCountries, loca
   rows.sort((a, b) => order.compare(a.name, b.name));
   // A default that can't be chosen → the launch country, wherever it sits.
   const first = [defaultCountry, WIZARD_COUNTRY].find((code) => open.some((r) => r.code === code));
-  return { rows, defaultCountry: first ?? open[0].code };
+  return { rows, defaultCountry: first ?? open[0].code, ...(ownCountryMissing ? { ownCountryMissing } : {}) };
 }
 
 /** « +972 », and « +1 340 »: a country inside the +1 plan has its area code apart. */
