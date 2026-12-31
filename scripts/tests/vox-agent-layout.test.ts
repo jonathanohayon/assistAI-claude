@@ -189,8 +189,7 @@ const attr = (html: string, name: string) => new RegExp(`${name}="([^"]*)"`).exe
     const m = M(l);
     const html = editor(l, SEEDS.onlinePassed);
     const sw = /<button type="button" role="switch"[\s\S]*?<\/button>/.exec(html)?.[0] ?? "";
-    assert.equal(text(sw).trim(), at(m, "account.agent.switch"), `${l}: on, the switch reads its label alone: it says the state`);
-    assert.match(sw, /aria-checked="true"/);
+    assert.ok(text(sw).includes(at(m, "account.agent.switch")) && text(sw).includes(at(m, "account.agent.switchOn")), `${l}: the switch reads its label + state`);
     assert.equal(at(m, "account.agent.switch"), l === "fr" ? "Agent activé" : "Agent enabled");
     assert.deepEqual([at(m, "account.agent.switchOn"), at(m, "account.agent.switchOff")], l === "fr" ? ["Activé", "Désactivé"] : ["On", "Off"]);
     assert.equal(at(m, "kit.pill.off"), at(m, "account.agent.switchOff"), `${l}: the pill's off word = the switch's`);

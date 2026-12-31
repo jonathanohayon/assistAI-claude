@@ -55,7 +55,6 @@ async function main() {
   const route = await import("../../app/api/dashboard/connectors/route");
   const adminCatalogue = await import("../../app/api/admin/product-catalogue/route");
   const { getConnectorLimits } = await import("../../lib/products");
-  const { SAMPLE_AGENT_URL } = await import("../../lib/sample-agent");
 
   const rows = async <T>(q: ReturnType<typeof sql>) => {
     const r = (await db.execute(q)) as unknown;
@@ -204,13 +203,6 @@ async function main() {
   }
   assert.equal(await tableMd5(), before, "GET wrote nothing");
   console.log("ok: GET gate cases (401 / 403 / tenant / admin), shape, legacy card, no secret");
-
-  // The demo agent's address: said as a flag, the address itself never sent. Any other address: no key.
-  assert.deepEqual(a.body!.connectors.map((c) => "demo" in c), [false, false]);
-  await db.execute(sql`UPDATE connectors SET url = ${SAMPLE_AGENT_URL} WHERE id = ${C1}`);
-  const demo = await get(`?asUserId=${ROWS}`);
-  assert.deepEqual([demo.body!.connectors[0].demo, "demo" in demo.body!.connectors[1], demo.text.includes(SAMPLE_AGENT_URL)], [true, false, false], "the demo agent is flagged");
-  await db.execute(sql`UPDATE connectors SET url = 'https://a.example.com/hook' WHERE id = ${C1}`);
 
   // ── 4. lastCallAt + limits from the stored catalogue ───────────────────
   await db.execute(sql`INSERT INTO calls (user_id, from_number, to_number, duration_seconds, connector_id, created_at) VALUES

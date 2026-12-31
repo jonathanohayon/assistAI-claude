@@ -46,8 +46,6 @@ export type ConnectorView = {
    * (the loader's last call outcome). Present only when such a call exists.
    */
   lastCallReached?: boolean;
-  /** Its address is the demo agent's (lib/sample-agent.ts); absent = its owner's own. The address itself is not sent here. */
-  demo?: true;
   /** Whether a secret is stored. The secret itself is NEVER sent. */
   secretSet: boolean;
   /**

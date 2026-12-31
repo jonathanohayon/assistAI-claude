@@ -13,7 +13,7 @@ import { SIGN_IN_PATH } from "@/lib/auth/sign-in-path";
 import { AuthNotice } from "./AuthPanel";
 import { requestReset, type ForgotOutcome } from "./auth-client";
 import { Button } from "./Button";
-import { EmailField } from "./EmailField";
+import { Field, Input } from "./Field";
 import type { VoxLocale } from "./locales";
 
 export function ForgotPasswordForm({ locale, minutes }: { locale: VoxLocale; minutes: number }) {
@@ -43,7 +43,9 @@ export function ForgotPasswordForm({ locale, minutes }: { locale: VoxLocale; min
   return (
     <form onSubmit={onSubmit} className="vx-auth__form">
       {outcome ? <AuthNotice tone="error">{t(`auth.forgot.errors.${outcome}`)}</AuthNotice> : null}
-      <EmailField id="vx-forgot-email" />
+      <Field id="vx-forgot-email" label={t("auth.fields.email")}>
+        <Input name="email" type="email" autoComplete="email" required />
+      </Field>
       <Button type="submit" className="vx-auth__wide" disabled={pending} aria-busy={pending || undefined}>
         {pending ? t("auth.forgot.pending") : t("auth.forgot.submit")}
       </Button>

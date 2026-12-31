@@ -320,7 +320,7 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, unfinis
         ) : null}
         {choice ? null : addressIntro}
         <div className={contract ? "vx-wizard__split" : undefined} data-wizard-split={contract ? "details" : undefined}>
-        <div className="vx-wizard__main" data-title-said="">
+        <div className="vx-wizard__main">
         <Panel title={stepTitle("details")}>
           <PanelRow label={<label htmlFor={`${ids}-name`}>{t("account.wizard.details.name")}</label>}>
             <Input

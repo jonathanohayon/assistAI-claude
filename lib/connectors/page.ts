@@ -33,7 +33,6 @@ import {
 } from "./price";
 import { deleteReleasesNumberSql } from "./number-claims";
 import { connectorSetupIssue } from "./serving-checks";
-import { isSampleAgentUrl } from "@/lib/sample-agent";
 import type { ConnectorsPageView } from "./types";
 
 /**
@@ -100,7 +99,6 @@ export async function loadConnectorRows(userId: string, env: Env = process.env):
   return rows.map(({ url, secret, phoneNumberId, accountPhoneRowId, deleteReleasesNumber, ...r }) => ({
     ...r,
     secretSet: secret !== null,
-    ...(isSampleAgentUrl(url) ? { demo: true as const } : {}),
     // A numberless connector releases nothing (the EXISTS is false on NULL anyway).
     deleteReleasesNumber: phoneNumberId !== null && deleteReleasesNumber === true,
     // Only an enabled connector can be "setup_incomplete" (off wins).

@@ -539,8 +539,7 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
                 checked={c.enabled}
                 waiting={e.busy}
                 onCheckedChange={(v) => void e.setEnabled(v)}
-                // « Agent activé » says the on state itself
-                stateLabels={{ on: "", off: t("account.agent.switchOff") }}
+                stateLabels={{ on: t("account.agent.switchOn"), off: t("account.agent.switchOff") }}
               />
             ) : undefined
           }

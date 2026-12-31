@@ -12,7 +12,6 @@ import { useActionState } from "react";
 import { AuthNotice } from "./AuthPanel";
 import { AUTH_UNAVAILABLE, type VoxFormAction, type VoxSignInNotice, type VoxSignInState } from "./auth-state";
 import { Button } from "./Button";
-import { EmailField } from "./EmailField";
 import { Field, Input } from "./Field";
 import type { VoxLocale } from "./locales";
 import { voxHref } from "./routes";
@@ -47,7 +46,9 @@ export function SignInForm({
       {closed ? <AuthNotice tone="info">{t("auth.signIn.unavailable")}</AuthNotice> : null}
       {error ? <AuthNotice tone="error">{error}</AuthNotice> : null}
       <input type="hidden" name="callbackUrl" value={callbackUrl} />
-      <EmailField id="vx-signin-email" defaultValue={state.email ?? ""} />
+      <Field id="vx-signin-email" label={t("auth.fields.email")}>
+        <Input name="email" type="email" autoComplete="email" required defaultValue={state.email ?? ""} />
+      </Field>
       <Field id="vx-signin-password" label={t("auth.fields.password")}>
         <Input name="password" type="password" autoComplete="current-password" required />
       </Field>

@@ -112,11 +112,6 @@ function AgentCard({
           {agent.numberLine === "main" ? t("account.agents.mainNumber") : released ? t("account.agents.numberReleased") : t("account.agents.noNumber")}
         </p>
       )}
-      {agent.demo ? (
-        <p className="vx-agent__sub" data-agent-demo="">
-          {t("account.agents.demo")}
-        </p>
-      ) : null}
       <p className="vx-agent__sub">{t(`roles.${agent.mode}`)}</p>
       <p className="vx-agent__sub">
         {agent.lastCallAt ? t("account.agents.lastCall", { when: voxDate(agent.lastCallAt, locale, timeZone) }) : t("account.agents.noCall")}
@@ -137,8 +132,8 @@ function AgentCard({
 /** null = no line. The number is promised only when the account can really take one (numberPromise). */
 function priceLine(add: Extract<VoxAddView, { kind: "add" }>, locale: VoxLocale, t: T, number: NumberPromise): string | null {
   if (number === "none") return null;
-  if (number === "used" || number === "over") return t(`account.agents.number.${number}`);
-  return add.price ? t("account.agents.addPrice", { price: formatConnectorPrice(add.price, locale) }) : t(number === "trial" ? "account.agents.addIncludedTrial" : "account.agents.addIncluded");
+  if (number !== "included") return t(`account.agents.number.${number}`);
+  return add.price ? t("account.agents.addPrice", { price: formatConnectorPrice(add.price, locale) }) : t("account.agents.addIncluded");
 }
 
 /** `button` false: the empty state already carries the add button (next to which this price line sits). */
