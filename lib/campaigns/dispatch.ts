@@ -6,7 +6,9 @@ import { and, eq, sql } from "drizzle-orm";
 
 import { db } from "@/lib/db";
 import { appSettings, campaignContacts } from "@/lib/db/schema";
-import { claimCampaignJobs, claimSkipped } from "@/lib/campaigns/claim";
+import { checkTurn } from "@/lib/call-centres-api/check-turn";
+import { CALL_CENTRES_SITE } from "@/lib/call-centres-api/site";
+import { claimCampaignJobs, claimSkipped, turnPlace, type CampaignJob } from "@/lib/campaigns/claim";
 import { inCallHoursSql, unusableTimezoneSql } from "@/lib/campaigns/call-hours";
 import { dialContact } from "@/lib/campaigns/dial";
 import { isDialOutcomeUnknown } from "@/lib/campaigns/dial-outcome";
@@ -143,6 +145,22 @@ export async function dispatchDueJobs(
   /** A campaign start: only that campaign. Omitted (cron) = every running campaign. */
   scope: { campaignId?: string } = {},
 ): Promise<DispatchResult | GatedDispatchResult> {
+  const checks = checkTurn();
+  try {
+    return await dispatchTurn(checks, limit, source, deps, scope);
+  } finally {
+    // A turn that throws gives back the contacts it checked too.
+    await checks.end();
+  }
+}
+
+async function dispatchTurn(
+  checks: ReturnType<typeof checkTurn>,
+  limit: number,
+  source: DispatchTick["source"],
+  deps: Partial<DispatchDeps>,
+  scope: { campaignId?: string },
+): Promise<DispatchResult | GatedDispatchResult> {
   const d = { ...DEFAULT_DEPS, ...deps };
   // CAMPAIGN_DISPATCH (lib/campaigns/dispatch-mode.ts): in off and dry THIS
   // FUNCTION claims, reaps, changes and dials NOTHING. Off: it writes nothing
@@ -197,8 +215,22 @@ export async function dispatchDueJobs(
   const trialRefusals = new Map<string, DialRefusal | null>();
   const trialLogged = new Set<string>();
 
+  // The call-centres app's contacts are checked just before their call
+  // (lib/call-centres-api/check-turn.ts). The whole order of a turn:
+  //   1. the other sites' contacts, as claimed;
+  //   2. the app's that waited without having been tried, the longest first;
+  //   3. the app's never put behind;
+  //   4. the app's whose check failed; before them, in the same turn, the rest
+  //      of a campaign whose checks timed out.
+  // Those of 2 and 4 are also claimed after everyone else, which their
+  // next_attempt_at says without a column of its own: a date in 1970 is due at
+  // once, no other write gives one, and it tells 2 from 4 and who came first
+  // (lib/campaigns/claim.ts).
+  const isChecked = (job: CampaignJob) => job.site === CALL_CENTRES_SITE;
+  jobs.sort((a, b) => Number(isChecked(a)) - Number(isChecked(b)) || (isChecked(a) ? turnPlace(a) - turnPlace(b) || a.putBehind - b.putBehind : 0));
   for (const job of jobs) {
     bump(job.campaignId, "claimed");
+    if (isChecked(job) && checks.leaves(job)) continue;
     if (!trialRefusals.has(job.userId)) {
       trialRefusals.set(job.userId, (await d.expiredGate(job.userId)) ? SUBSCRIPTION_EXPIRED : await d.salesTrialGate(job.userId));
     }
@@ -246,13 +278,15 @@ export async function dispatchDueJobs(
       // release of stuck calls ends it as 'failed' 90 minutes later. It is
       // never dialled twice. Not covered by a test: the mark has no seam to
       // make it throw after its commit.
-      const markedRows = await db
-        .update(campaignContacts)
-        .set({ status: "calling", callState: "dialing", callStateAt: sql`now()` })
-        .where(and(eq(campaignContacts.id, job.contactId), eq(campaignContacts.status, "claimed")))
-        .returning({ id: campaignContacts.id });
-      if (markedRows.length === 0) continue;
+      const mark = (x: Pick<typeof db, "update">) =>
+        x
+          .update(campaignContacts)
+          .set({ status: "calling", callState: "dialing", callStateAt: sql`now()` })
+          .where(and(eq(campaignContacts.id, job.contactId), eq(campaignContacts.status, "claimed")))
+          .returning({ contactName: campaignContacts.contactName, phoneNumber: campaignContacts.phoneNumber, vars: campaignContacts.vars });
+      if (isChecked(job) ? !(await checks.allows(job, mark)) : (await mark(db)).length === 0) continue;
       marked = true;
+      // The mark is saved before the request leaves.
       await d.dial({
         phoneNumber: job.phoneNumber,
         fromNumber: callerId,
