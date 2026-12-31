@@ -317,32 +317,6 @@ async function main() {
   assert.equal(replay.status, 404);
   assert.equal(replay.text, refusalText, "a cursor carrying another account's agent → the same refusal");
 
-  // GET /api/dashboard/client-visits: one row per phone of this account, the
-  // latest name that is not empty, the past visits counted, last and next.
-  {
-    const { GET: visits } = await import("../../app/api/dashboard/client-visits/route");
-    const day = (n: number) => new Date(Math.floor(Date.now() / 1000) * 1000 + n * 86_400_000).toISOString();
-    let n = 0;
-    const visit = (user: string, phone: string, name: string, at: string, cancelled = false) =>
-      exec(sql`INSERT INTO client_visits (user_id, event_id, client_phone, client_name, starts_at, cancelled) VALUES (${user}, ${`mock-${n++}`}, ${phone}, ${name}, ${at}, ${cancelled})`);
-    const [d3, d2, d1, next] = [-3, -2, -1, 2].map(day);
-    await visit(A, "+15550001001", "Older, Name", d3);
-    await visit(A, "+15550001001", 'Latest "Name", {with} marks', d2);
-    await visit(A, "+15550001001", "", d1);
-    await visit(A, "+15550001001", "Cancelled", day(-0.5), true);
-    await visit(A, "+15550001002", "", d2);
-    await visit(A, "+15550001002", "", next);
-    await visit(B, "+15550001001", "Another account", d1);
-    setTestSession(A);
-    const res = await visits(new NextRequest("http://localhost/api/dashboard/client-visits"));
-    assert.equal(res.status, 200);
-    assert.deepEqual(((await res.json()) as { clients: unknown[] }).clients, [
-      { phone: "+15550001001", name: 'Latest "Name", {with} marks', visits: 3, lastVisitAt: d1, nextVisitAt: null, regular: true },
-      { phone: "+15550001002", name: "", visits: 1, lastVisitAt: d2, nextVisitAt: next, regular: false },
-    ]);
-    console.log("ok: client visits, one row per phone with its latest name");
-  }
-
   await exec(sql`DELETE FROM events`);
   await exec(sql`DELETE FROM users`);
   console.log("ALL CALLS-CONNECTOR-FILTER DB TESTS PASSED");

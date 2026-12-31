@@ -27,8 +27,6 @@ const initDb = (): DrizzleDb => {
   const options = {
     max: 5,
     prepare: false,
-    // No query of the driver's own at each opening: no list is sent or read as one (scripts/tests/db-first-request.test.ts).
-    fetch_types: false,
     backoff: reopenAfter,
     onclose: connectionLost as (id: number) => void,
     watch: connectionWatch(askRunning(postgres, connectionString)),
