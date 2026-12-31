@@ -107,7 +107,7 @@ async function main() {
     // ── 3. The link and the card it opens at ──
     const bare = conn({ numberE164: null });
     const step3 = wrap(l, await renderWizardPage(l, deps(pageOf([bare]), null, { env: { ...ENV, VOX_MIC_TEST: "on" } as typeof ENV }), bare.id));
-    const mic = /data-mic-first="">([\s\S]*?)<\/div>/.exec(step3)?.[1] ?? "";
+    const mic = /data-mic-first="">([\s\S]*?)<\/p>/.exec(step3)?.[1] ?? "";
     assert.ok(mic.includes(`href="/${l}/compte/agents/${bare.id}#${VOX_LIVE_TEST_ANCHOR}"`), `${l}: the link names the card`);
     const card = (anchor?: string) => renderToStaticMarkup(h(TestCard, { locale: l, startTest: async () => Promise.reject(new Error("unused")), ...(anchor ? { anchor } : {}) }));
     const open = /<section[^>]*>/.exec(card(VOX_LIVE_TEST_ANCHOR))![0];

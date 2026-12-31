@@ -161,16 +161,6 @@ void (async () => {
     // Israel alone (the list not read, or the switch off): one row, no empty « Bientôt ».
     const alone = draw("", { defaultCountry: "IL", countries: [open("IL", "972")] });
     assert.ok(alone.includes('data-country-option="IL"') && !alone.includes("data-country-soon"), `${l}: Israel alone, no « Bientôt » heading`);
-    // The customer's own country has no number: one line, described by the field; nothing otherwise.
-    const own = l === "fr" ? fr.Vox.account.wizard.number.countryPick.ownMissing : en.Vox.account.wizard.number.countryPick.ownMissing;
-    const field = (missing?: true) => {
-      const r = countryRows({ ...LIST, ...(missing ? { ownCountryMissing: missing } : {}) }, l)!;
-      return renderToStaticMarkup(h(NextIntlClientProvider, { locale: l, messages: l === "fr" ? fr : en } as never, h(CountryPicker, { id: "c", rows: r.rows, value: "IL", disabled: false, ownMissing: r.ownCountryMissing, onChange: () => {} }))).replace(/&#x27;/g, "'");
-    };
-    const said = /<p class="vx-country__own" id="([^"]+)" data-country-own="missing">([^<]+)<\/p>/.exec(field(true));
-    assert.equal(said?.[2], own, `${l}: said under the field`);
-    assert.ok(field(true).includes(`aria-describedby="${said![1]} `), `${l}: and read with the field`);
-    assert.ok(!field().includes("data-country-own"), `${l}: offered or not known → nothing`);
   }
   console.log("ok: the field, fr and en");
 

@@ -13,5 +13,4 @@ export type NumberCountry =
   | { code: string; dialCode: string; available: true }
   | { code: string; dialCode: string; available: false; reason: NumberCountryReason };
 
-/** `ownCountryMissing`: the account's own country is known and none of its numbers can be taken. Absent = offered, or not known. */
-export type NumberCountries = { countries: NumberCountry[]; defaultCountry: string; ownCountryMissing?: true };
+export type NumberCountries = { countries: NumberCountry[]; defaultCountry: string };

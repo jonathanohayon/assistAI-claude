@@ -33,15 +33,13 @@ function Flag({ code, inList = false }: { code: string; inList?: boolean }) {
 
 const label = (r: CountryRow) => `${r.name} (${dialText(r.dialCode)})`;
 
-export function CountryPicker({ id, rows, value, disabled, ownMissing = false, onChange, initialQuery = null }: {
+export function CountryPicker({ id, rows, value, disabled, onChange, initialQuery = null }: {
   /** The field's id (its label is the caller's). */
   id: string;
   rows: readonly CountryRow[];
   /** The chosen country's code. */
   value: string;
   disabled: boolean;
-  /** The customer's own country is known and has no number to take: said under the field. */
-  ownMissing?: boolean;
   onChange: (code: string) => void;
   /** Tests only: a typed query, the list open. */
   initialQuery?: string | null;
@@ -50,7 +48,6 @@ export function CountryPicker({ id, rows, value, disabled, ownMissing = false, o
   const base = useId();
   const listId = `${base}-list`;
   const helpId = `${base}-help`;
-  const missingId = `${base}-own`;
   /** null = nothing typed: the field shows the chosen country, the list every one. */
   const [query, setQuery] = useState<string | null>(initialQuery);
   const chosen = rows.find((r) => r.code === value);
@@ -106,7 +103,7 @@ export function CountryPicker({ id, rows, value, disabled, ownMissing = false, o
           className="vx-input"
           type="text"
           {...inputProps}
-          aria-describedby={ownMissing ? `${missingId} ${helpId}` : helpId}
+          aria-describedby={helpId}
           disabled={disabled}
           data-typing={query === null ? undefined : ""}
           value={query ?? (chosen ? label(chosen) : "")}
@@ -143,11 +140,6 @@ export function CountryPicker({ id, rows, value, disabled, ownMissing = false, o
           ) : null}
         </div>
       </div>
-      {ownMissing ? (
-        <p className="vx-country__own" id={missingId} data-country-own="missing">
-          {t("ownMissing")}
-        </p>
-      ) : null}
       <p className="vx-field__help" id={helpId}>
         {t("help")}
       </p>

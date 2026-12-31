@@ -897,7 +897,6 @@
         "count": "{used, plural, one {# agent} other {# agents}} sur {max}",
         "defaultName": "Votre agent",
         "mainNumber": "Répond sur votre numéro principal",
-        "answersByMic": "Il répond déjà au micro. Il lui faut un numéro pour recevoir des appels.",
         "noNumber": "Pas encore de numéro",
         "numberReleased": "Numéro libéré",
         "paused": "En pause",
@@ -1189,12 +1188,10 @@
         },
         "number": {
           "intro": "Votre agent reçoit son propre numéro. Vos appelants le composent pour lui parler.",
-          "talkFirst": "Parler à mon agent au micro",
-          "talkFirstNote": "Sans numéro. Vous choisirez le numéro ensuite.",
+          "micFirst": "Vous pouvez d'abord parler à votre agent au micro, sans numéro : ouvrez <agent>sa page</agent>, puis « {card} ». Vous choisirez le numéro ensuite.",
           "countryPick": {
             "label": "Pays",
             "help": "Cherchez par nom, par code du pays ou par indicatif.",
-            "ownMissing": "Nous n'avons pas encore de numéro dans votre pays. Vous pouvez en choisir un dans un autre pays.",
             "soon": "Bientôt",
             "noMatch": "Aucun pays ne correspond.",
             "reasons": {
