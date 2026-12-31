@@ -47,6 +47,7 @@ const quietly = async <T>(run: () => Promise<T>): Promise<T> => {
 
 async function main() {
   const kit = await campaignsKit();
+  const { newWindow } = await import("../../lib/call-centres-api/campaign-window");
   const { db, sql, call } = kit;
   const get = (path: string, account: string | null = ONE) => call("GET", path, account);
   const ids = async (path: string, account = ONE) => {
@@ -139,6 +140,12 @@ async function main() {
       "limit=2&state=", "limit=2&state=archived", "limit=2&state=draft&state=draft", "limit=2&cursor=", "limit=2&cursor=x", `limit=2&cursor=${id(8)}`, `limit=2&cursor=${id(9)}`,
       `limit=2&cursor=${id(1)}&cursor=${id(1)}`,
     ]) assert.deepEqual(await get(`campaigns?${query}`), refused("invalid_request", 400), query);
+    // The longest page there is, and one more campaign.
+    await kit.wipe();
+    await db.execute(sql`INSERT INTO campaigns (id, user_id, name, status, call_window)
+      SELECT ('00000000-0000-4000-a000-' || lpad(n::text, 12, '0'))::uuid, ${ONE}, 'Mock', 'paused', ${JSON.stringify(newWindow({ days: HOURS.days, windows: HOURS.windows }))}::jsonb FROM generate_series(1, 201) AS n`);
+    const longest = await ids("campaigns?limit=200");
+    assert.deepEqual([longest.ids.length, longest.total], [200, 201]);
     console.log("ok: pages of every size, in one order; what can't be asked for");
   }
 
@@ -481,6 +488,10 @@ async function main() {
     assert.deepEqual([over.state, over.endedBecause, over.finishedAt, over.progress], ["finished", "owner", during.finishedAt, { callableTotal: 2, called: 1, done: 0, remaining: 2, held: 0, inCall: 0 }]);
   }
 
+  // A page's campaigns are the only list of ids there is.
+  assert.ok(kit.values.queries > 1_000);
+  assert.ok(kit.values.most >= 200 && kit.values.most < 250, `${kit.values.most} values`);
+  console.log(`ok: ${kit.values.queries} queries, none with an undefined value, ${kit.values.most} values at most in one`);
   assert.deepEqual(ambient.reads, [], "the browser session and the ambient headers are not read");
   console.log("ALL CALL-CENTRES CAMPAIGNS DB TESTS PASSED");
 }

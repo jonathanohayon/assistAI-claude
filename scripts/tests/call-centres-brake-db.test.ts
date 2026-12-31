@@ -48,7 +48,7 @@ async function main() {
     ambient.session = { user: { id: viewer } };
     const target = new URL("https://app.example.com/x");
     if (viewer !== account) target.searchParams.set("asUserId", account);
-    const res = await route[method](new NextRequest(target, { method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }), { params: Promise.resolve({ id: cid }) });
+    const res = await kit.watch(() => route[method](new NextRequest(target, { method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }), { params: Promise.resolve({ id: cid }) }));
     const text = await res.text();
     if (viewer !== ADMIN || method !== "GET") assert.ok(!text.includes(ADMIN), "pausedByAdmin says it all");
     assert.ok(!text.includes('"brake"'));
@@ -159,6 +159,18 @@ async function main() {
     assert.deepEqual(events.map((e) => [e.event, e.metadata.campaignId]), [["campaign_pause", id(1)], ["campaign_pause", id(2)], ["campaign_brake_lifted", id(1)], ["campaign_complete", id(3)], ["campaign_brake_lifted", id(3)]]);
     assert.ok(!JSON.stringify(events).includes(ADMIN));
     console.log("ok: an admin's pause holds the account's campaigns until an admin lifts it");
+  }
+
+  // ── However many run ───────────────────────────────────────────────────
+  {
+    await kit.wipe();
+    await kit.plant(ONE, mock(1, "running"));
+    await db.execute(sql`INSERT INTO campaigns (user_id, name, status, call_window) SELECT ${ONE}, 'Mock', 'running', call_window FROM campaigns, generate_series(1, 300)`);
+    kit.values.most = 0;
+    assert.equal((await act(id(1), ADMIN, "pause")).status, 200);
+    assert.deepEqual([...(await db.execute(sql`SELECT status, count(*)::int AS n FROM campaigns GROUP BY status`))], [{ status: "paused", n: 301 }]);
+    assert.ok(kit.values.most > 0 && kit.values.most < 30, `${kit.values.most} values`);
+    console.log(`ok: 301 campaigns paused at once, ${kit.values.most} values at most in a query`);
   }
 
   // ── 4. One change at a time for an account ─────────────────────────────

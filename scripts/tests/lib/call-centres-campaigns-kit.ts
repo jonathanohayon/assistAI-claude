@@ -51,6 +51,29 @@ export async function campaignsKit() {
   const { mayPlaceRealCalls } = await import("../../../lib/call-centres-api/activation");
   assert.equal(mayPlaceRealCalls(ONE), false);
 
+  // The values each query of the app carries: how many at most, and none undefined.
+  type Dialect = { sqlToQuery: (...args: unknown[]) => { sql: string; params: unknown[] } };
+  const dialect = Object.getPrototypeOf((db as unknown as { dialect: Dialect }).dialect) as Dialect;
+  const values = { most: 0, queries: 0, watched: 0 };
+  const toQuery = dialect.sqlToQuery;
+  dialect.sqlToQuery = function (...args) {
+    const query = toQuery.apply(this, args);
+    if (values.watched > 0) {
+      values.queries++;
+      values.most = Math.max(values.most, query.params.length);
+      assert.ok(!query.params.includes(undefined), `an undefined value: ${query.sql.slice(0, 200)}`);
+    }
+    return query;
+  };
+  const watch = async <T>(run: () => Promise<T>): Promise<T> => {
+    values.watched++;
+    try {
+      return await run();
+    } finally {
+      values.watched--;
+    }
+  };
+
   type Handler = (req: InstanceType<typeof NextRequest>, ctx: { params: Promise<{ id: string }> }) => Promise<Response>;
   type Route = Partial<Record<"GET" | "POST", Handler>>;
   const list: Route = await import("../../../app/api/internal/call-centres/v1/campaigns/route");
@@ -73,14 +96,14 @@ export async function campaignsKit() {
     const route = !campaignId ? list : what === "shared-contacts" ? shared : what === "state" ? state : one;
     const handler = route[method];
     assert.ok(handler, `no route for ${method} ${path}`);
-    const res = await handler(
+    const res = await watch(() => handler(
       new NextRequest(target, {
         method,
         headers: { "x-cc-secret": SECRET, ...(account ? { "x-cc-session": token(account) } : {}), ...headers },
         ...(body === undefined || method === "GET" ? {} : { body: typeof body === "string" ? body : JSON.stringify(body) }),
       }),
       { params: Promise.resolve({ id: decodeURIComponent(campaignId) }) },
-    );
+    ));
     assert.equal(res.headers.get("cache-control"), "no-store");
     const text = await res.text();
     return { status: res.status, json: text ? (JSON.parse(text) as Row) : {} };
@@ -135,6 +158,6 @@ export async function campaignsKit() {
   const wipe = () => db.execute(sql`DELETE FROM campaigns`);
   const storedRow = async (cid: string) => JSON.stringify((await db.execute(sql`SELECT * FROM campaigns WHERE id = ${cid}`))[0] ?? null);
 
-  return { db, sql, call, setAgent, outdate, plant, wipe, newPhone, storedRow };
+  return { db, sql, call, setAgent, outdate, plant, wipe, newPhone, storedRow, watch, values };
 }
 export type Kit = Awaited<ReturnType<typeof campaignsKit>>;
