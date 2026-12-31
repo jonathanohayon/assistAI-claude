@@ -245,7 +245,7 @@ for (const p of ["app/api/dashboard/config/route.ts", "app/api/admin/configs/[us
   );
   assert.ok(!spreads.includes("...withoutToolsStore("), `${p}: no row spread keeps the record`);
   // The route records the save, kept out of `updates` (the event is unchanged).
-  assert.match(s, /const confirmations = contactConfirmationsWrite\((current|currentRow), updates\);/);
+  assert.match(s, /const confirmations = held \? contactConfirmationsWrite\(held, updates\) : \{\};/);
   assert.match(s, /\.set\(\{ \.\.\.updates, \.\.\.confirmations \}\)/);
   assert.doesNotMatch(s, /updates\.contactConfirmations|Object\.assign\(updates, confirmations\)/);
 }

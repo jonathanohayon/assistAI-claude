@@ -21,7 +21,7 @@ import { effectiveRealtimeProvider, parseRealtimeProvider } from "@/lib/realtime
 import { ownerWhatsappInvalid } from "@/lib/owner-whatsapp";
 import { ownerWhatsappToSave } from "@/lib/owner-whatsapp-load";
 import { parseTransferNumber } from "@/lib/transfer-number";
-import { legacyTransferWriteUpdates } from "@/lib/tools/legacy-sync";
+import { heldSettings, legacyTransferWriteUpdates } from "@/lib/tools/legacy-sync";
 import { withoutToolsStore } from "@/lib/tools/store";
 import { playsRecordedGreeting } from "@/lib/opener-engine";
 import { voiceChoiceFor } from "@/lib/voice/choice-load";
@@ -133,8 +133,6 @@ export async function PUT(req: NextRequest, ctx: Ctx) {
     const tn = parseTransferNumber(body.transferNumber);
     if (!tn.ok) return NextResponse.json({ error: tn.error }, { status: 400 });
     updates.transferNumber = tn.value;
-    // Tools T3: nothing stays parked; a stored `tools` is refreshed.
-    Object.assign(updates, await legacyTransferWriteUpdates(userId, tn.value));
   }
   if ("aiDisclosureEnabled" in body) {
     updates.aiDisclosureEnabled = body.aiDisclosureEnabled !== false;
@@ -186,14 +184,18 @@ export async function PUT(req: NextRequest, ctx: Ctx) {
   const languageRefusal = await engineLanguageSaveRefusal(userId, currentRow, stateAfter(currentRow, updates), true);
   if (languageRefusal) return NextResponse.json(languageRefusal.body, { status: languageRefusal.status });
 
-  // Verified numbers (N1), same rule as the tenant route: an admin SAVING a
-  // new value records it unconfirmed too (vouching is a separate action,
-  // lib/contact-confirmation-store.ts). Kept out of `updates` (event unchanged).
-  const confirmations = contactConfirmationsWrite(currentRow, updates);
-
   // An engine switch moves the account's connector voices too, in the same
   // transaction (lib/connectors/voice-engine-switch.ts).
   const updated = await db.transaction(async (tx) => {
+    const held = await heldSettings(tx, userId);
+    // Tools T3: a transfer number leaves nothing parked; a stored `tools` is refreshed.
+    if (held && updates.transferNumber !== undefined) {
+      Object.assign(updates, await legacyTransferWriteUpdates(tx, userId, held, updates.transferNumber));
+    }
+    // Verified numbers (N1), same rule as the tenant route: an admin SAVING a
+    // new value records it unconfirmed too (vouching is a separate action,
+    // lib/contact-confirmation-store.ts). Kept out of `updates` (event unchanged).
+    const confirmations = held ? contactConfirmationsWrite(held, updates) : {};
     const [row] = await tx
       .update(agentConfigs)
       .set({ ...updates, ...confirmations })
