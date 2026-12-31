@@ -8,7 +8,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { checkBuilt, patched, patchPostgres, REVISION, VERSION } from "../patch-postgres.mjs";
+import { BEFORE, checkBuilt, NEW, patched, patchPostgres, REVISION, VERSION } from "../patch-postgres.mjs";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const FILES = ["src/connection.js", "src/index.js", "cjs/src/connection.js", "cjs/src/index.js"];
@@ -31,7 +31,19 @@ test("the installed driver takes the changes; a second run changes nothing", () 
     for (const [i, text] of once.entries()) assert.equal(text.split(REVISION).length, 2, FILES[i]);
     patchPostgres(copy);
     assert.deepEqual(read(), once);
-    // An earlier set of changes: refused, and nothing written.
+    // The set before this one: brought to the same files.
+    for (const [i, f] of FILES.entries()) {
+      let text = once[i].replace(REVISION, BEFORE);
+      for (const [from, to] of NEW[path.basename(f) as keyof typeof NEW]) {
+        assert.equal(text.split(to).length, 2, f);
+        text = text.replace(to, () => from);
+      }
+      writeFileSync(path.join(copy, f), text);
+    }
+    assert.notDeepEqual(read(), once);
+    patchPostgres(copy);
+    assert.deepEqual(read(), once);
+    // Any other: refused, and nothing written.
     writeFileSync(path.join(copy, FILES[1]), once[1].replace(REVISION, "connections-renewed-0"));
     const earlier = read();
     assert.throws(() => patchPostgres(copy), /npm ci/);
