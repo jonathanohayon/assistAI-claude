@@ -9,23 +9,41 @@ import { columnsAfterLegacyTransferWrite, currentReceptionistTools } from "@/lib
 
 const jsonb = (v: unknown) => sql`${JSON.stringify(v)}::jsonb`;
 
+/** The transaction a config save runs in. */
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
 /**
- * Extra agent_configs updates for a legacy transferNumber write: nothing
- * stays parked, and a stored `tools` is refreshed. {} when the value is the
- * one already served (an OFF transfer switch stays OFF).
+ * The account's settings a config save reads before it writes them, the row
+ * held (FOR UPDATE) until the save ends. Undefined: no settings row.
  */
-export async function legacyTransferWriteUpdates(userId: string, transferNumber: string) {
-  const [row] = await db
+export async function heldSettings(tx: Tx, userId: string) {
+  const [row] = await tx
     .select({
       toolsConfig: agentConfigs.toolsConfig,
+      ownerWhatsapp: agentConfigs.ownerWhatsapp,
       transferNumber: agentConfigs.transferNumber,
       transferNumberParked: agentConfigs.transferNumberParked,
+      contactConfirmations: agentConfigs.contactConfirmations,
     })
     .from(agentConfigs)
     .where(eq(agentConfigs.userId, userId))
-    .limit(1);
-  if (!row) return {};
-  const next = columnsAfterLegacyTransferWrite(row, await getTileToggles(userId), transferNumber);
+    .for("update");
+  return row;
+}
+
+/**
+ * Extra agent_configs updates for a legacy transferNumber write: nothing
+ * stays parked, and a stored `tools` is refreshed. {} when the value is the
+ * one already served (an OFF transfer switch stays OFF). `row`: heldSettings,
+ * in the transaction that writes them.
+ */
+export async function legacyTransferWriteUpdates(
+  tx: Tx,
+  userId: string,
+  row: Pick<NonNullable<Awaited<ReturnType<typeof heldSettings>>>, "toolsConfig" | "transferNumber" | "transferNumberParked">,
+  transferNumber: string,
+) {
+  const next = columnsAfterLegacyTransferWrite(row, await getTileToggles(userId, tx), transferNumber);
   if (!next) return {};
   return {
     transferNumberParked: null,
