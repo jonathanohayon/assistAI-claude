@@ -128,7 +128,7 @@
         "submit": "Verify",
         "pending": "Verifying…",
         "resend": "Get a new code",
-        "resent": "If an account is waiting for verification, a new code is on its way by e-mail. Only one code a minute: wait a little before asking again.",
+        "resent": "If an account is waiting for verification, a new code has been sent. Otherwise, try again later.",
         "rateLimited": "Too many requests from this connection. Please try again later.",
         "expires": "The code is valid for {minutes} minutes. Check your spam folder too.",
         "invalid": "This code is not valid or has expired. Check the address and the code, or ask for a new code.",

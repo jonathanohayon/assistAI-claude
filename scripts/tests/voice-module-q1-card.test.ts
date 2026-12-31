@@ -109,7 +109,7 @@ const boxOf = (h: string) => /data-vm-test-box[^>]*>(.*?)<\/div><\/div><\/div><\
 
 // ── states ───────────────────────────────────────────────────────────────────
 
-test("phases: onPhase mic → « Autorisation du micro » (button aria-disabled, its caption); connecting → « Connexion… »; then live", async () => {
+test("phases: onPhase mic → « Autorisation du micro » (button disabled, its caption); connecting → « Connexion… »; then live", async () => {
   let opts: VoiceTestStartOptions | undefined;
   let resolve!: (s: VoiceTestSession) => void;
   const { m, html } = mountCard({ locale: "fr", startTest: (_d, o) => ((opts = o), new Promise((r) => (resolve = r))) });
@@ -122,9 +122,7 @@ test("phases: onPhase mic → « Autorisation du micro » (button aria-disabled,
   let h = html();
   assert.equal(m.result.phase, "mic");
   assert.equal(pill(h), "Autorisation du micro");
-  const waiting = /<button[^>]*data-vm-test-button[^>]*>/.exec(h)![0];
-  assert.match(waiting, /aria-disabled="true"/);
-  assert.doesNotMatch(waiting, / disabled=""/, "still focusable: the keyboard keeps its place");
+  assert.match(h, /data-vm-test-button[^>]*disabled=""|disabled=""[^>]*data-vm-test-button/);
   assert.match(h, /data-vm-test-caption[^>]*>Autorisez le micro dans la fenêtre du navigateur\.</);
   opts!.onPhase!("connecting");
   await settle();

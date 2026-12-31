@@ -714,7 +714,7 @@ async function main() {
 
   // ── 8. Resend: the neutral sentence, a calm 429 ────────────────────────────
   assert.deepEqual(await resendNeutral(resendSignupCode), [], "resend: neutral");
-  const VP_SENTENCE = "Si un compte attend une vérification, un nouveau code arrive par e-mail. Un seul code par minute : attendez un peu avant d'en redemander un.";
+  const VP_SENTENCE = "Si un compte attend une vérification, un nouveau code a été envoyé. Réessayez plus tard sinon.";
   assert.equal(messages("fr").VerifyEmail.resendNeutral, VP_SENTENCE);
   assert.equal(VOX_MESSAGES.fr.Vox.auth.verify.resent, VP_SENTENCE);
   for (const l of RECEPTION_LOCALES) assert.ok(messages(l).VerifyEmail.resendNeutral && messages(l).VerifyEmail.resendRateLimited, `${l}: resend sentences`);

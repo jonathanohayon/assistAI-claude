@@ -611,7 +611,7 @@
     "codeLimited": "Trop de tentatives pour le moment. Réessayez plus tard avec un nouveau code.",
     "notReceived": "Pas reçu ?",
     "resendButton": "Recevoir un nouveau code",
-    "resendNeutral": "Si un compte attend une vérification, un nouveau code arrive par e-mail. Un seul code par minute : attendez un peu avant d'en redemander un.",
+    "resendNeutral": "Si un compte attend une vérification, un nouveau code a été envoyé. Réessayez plus tard sinon.",
     "resendRateLimited": "Trop de demandes depuis cette connexion. Réessayez plus tard.",
     "passwordTitle": "Choisissez votre mot de passe",
     "passwordLede": "Vous avez {minutes} minutes pour choisir votre mot de passe.",

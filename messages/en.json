@@ -611,7 +611,7 @@
     "codeLimited": "Too many tries for now. Try again later with a new code.",
     "notReceived": "Didn't receive it?",
     "resendButton": "Get a new code",
-    "resendNeutral": "If an account is waiting for verification, a new code is on its way by email. Only one code a minute: wait a little before asking again.",
+    "resendNeutral": "If an account is waiting for verification, a new code has been sent. Otherwise, try again later.",
     "resendRateLimited": "Too many requests from this connection. Please try again later.",
     "passwordTitle": "Choose your password",
     "passwordLede": "You have {minutes} minutes to choose your password.",
