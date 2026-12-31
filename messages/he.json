@@ -511,9 +511,6 @@
   "LocaleSwitcher": {
     "label": "שפה"
   },
-  "CurrencySwitcher": {
-    "label": "מטבע"
-  },
   "Signup": {
     "formuleChoisie": "תוכנית נבחרת",
     "recommendBadge": "★ מומלץ",
