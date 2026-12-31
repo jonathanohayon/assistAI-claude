@@ -69,6 +69,7 @@ async function main() {
     for (const kind of Object.keys(REFUSED)) for (let i = 0; i < 2; i++) await own([refused(one, kind), marked(one, false), marked(one, true)], `1. ${kind}, ${how}`);
     for (const kind of Object.keys(REFUSED)) {
       await own([refused(one, kind)], `1. ${kind} alone, ${how}`);
+      await own([refused(one, kind), refused(one, kind)], `1. ${kind} twice together, ${how}`);
       await own([marked(one, true)], `1. after ${kind} alone, ${how}`);
     }
     for (const kind of Object.keys(REFUSED))
