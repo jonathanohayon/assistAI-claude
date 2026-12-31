@@ -20,6 +20,8 @@ const mock = (n: number, state: Planted["state"], waiting = 0): Planted => ({
   id: id(n), state, name: `Mock ${n}`, callingHours: { timeZone: "Europe/Paris", days: [1, 2], windows: [{ startMinute: 600, endMinute: 780 }] }, tries: 2, captureFields: [],
   progress: { callableTotal: waiting, called: 0, done: 0, remaining: waiting, held: 0, inCall: 0 },
 });
+/** All a browser gets of a campaign's window. */
+const FOUR = ["days", "endHour", "startHour", "timezone"];
 const MANAGED = { status: 409, json: { error: "managed_in_app" } };
 
 async function main() {
@@ -71,7 +73,7 @@ async function main() {
       const [shown] = (await ask(list, "GET", "", viewer)).json.campaigns as Row[];
       const alone = (await ask(one, "GET", id(1), viewer)).json.campaign as Row;
       for (const c of [shown, alone]) {
-        assert.deepEqual([c.managedInApp, c.pausedByAdmin, (c.callWindow as Row).app], [true, true, "call-centres"]);
+        assert.deepEqual([c.managedInApp, c.pausedByAdmin], [true, true]);
       }
       if (viewer === ADMIN) assert.equal((await ask(live, "GET", id(1), viewer)).status, 200);
       for (const action of ["start", "complete", "archive"]) assert.deepEqual(await act(id(1), viewer, action), MANAGED, `${action}, ${state}`);
@@ -165,7 +167,7 @@ async function main() {
       }
       assert.fail(what);
     };
-    for (const [what, run, code] of [
+    const CHANGES = [
       ["a launch", () => call("POST", `campaigns/${id(1)}/state`, ONE, { action: "start" }), 409],
       ["a resumption", () => call("POST", `campaigns/${id(3)}/state`, ONE, { action: "resume" }), 409],
       ["a creation", () => call("POST", "campaigns", ONE, { campaign: settings, requestId: id(9) }), 200],
@@ -173,7 +175,8 @@ async function main() {
       ["a pause", () => act(id(2), ONE, "pause"), 200],
       ["an admin's pause", () => act(id(2), ADMIN, "pause"), 200],
       ["its lift", () => act(id(3), ADMIN, "lift"), 200],
-    ] as const) {
+    ] as const;
+    for (const [what, run, code] of CHANGES) {
       await kit.wipe();
       for (const [n, state] of [[1, "draft"], [2, "running"], [3, "paused"]] as const) await kit.plant(ONE, mock(n, state));
       let ended = false;
@@ -189,6 +192,21 @@ async function main() {
       assert.equal((await done!).status, code, what);
     }
     console.log("ok: a pause, its lift, a launch and a change wait for each other");
+
+    // For longer than the limit: each says so, and nothing is changed.
+    await kit.wipe();
+    for (const [n, state] of [[1, "draft"], [2, "running"], [3, "paused"]] as const) await kit.plant(ONE, mock(n, state));
+    const before = await everything();
+    const spoken = console.error;
+    console.error = () => {};
+    await db.transaction(async (tx) => {
+      await tx.execute(sql`SELECT id FROM users WHERE id = ${ONE} FOR NO KEY UPDATE`);
+      const late = new Promise<never>((_, reject) => setTimeout(() => reject(new Error("one of them still waits")), 10_000).unref());
+      const answers = await Promise.race([Promise.all(CHANGES.map(([, run]) => run())), late]);
+      for (const [i, answer] of answers.entries()) assert.deepEqual(answer, { status: 503, json: { error: "unavailable" } }, CHANGES[i][0]);
+    }).finally(() => (console.error = spoken));
+    assert.equal(await everything(), before);
+    console.log("ok: each of them waits a limited time");
   }
 
   // ── 5. The shared dialler ──────────────────────────────────────────────
@@ -292,8 +310,18 @@ async function main() {
         assert.ok(text.includes("Mock 1"), `answer ${i} is about it`);
         for (const key of [...Object.keys(kept), "brake"]) assert.ok(!text.includes(`"${key}"`), `answer ${i}: ${key}`);
       }
-      const shown = ((await ask(one, "GET", id(1), ONE)).json.campaign as Row).callWindow as Row;
-      assert.deepEqual(Object.keys(shown).sort(), ["app", "days", "endHour", "hours", "respectDnc", "startHour", "timezone"]);
+      // The dashboard's list, page and live page, and what a pause and its lift answer.
+      const browser = [
+        ...[ONE, ADMIN].flatMap((viewer) => [async () => ((await ask(list, "GET", "", viewer)).json.campaigns as Row[])[0], async () => (await ask(one, "GET", id(1), viewer)).json.campaign]),
+        async () => (await ask(live, "GET", id(1), ADMIN)).json.campaign,
+        ...["pause", "lift"].map((action) => async () => (await act(id(1), ADMIN, action)).json.campaign),
+      ];
+      for (const [i, read] of browser.entries()) assert.deepEqual(Object.keys(((await read()) as Row).callWindow as Row).sort(), FOUR, `answer ${i}`);
+      // The app's own: each field of its hours by its name too.
+      await db.execute(sql`UPDATE campaigns SET call_window = jsonb_set(jsonb_set(call_window, '{hours,more}', '1'), '{hours,windows,0,more}', '1')`);
+      for (const read of [async () => ((await call("GET", "campaigns?limit=5", ONE)).json.items as Row[])[0], async () => (await call("GET", `campaigns/${id(1)}`, ONE)).json.campaign as Row]) {
+        assert.deepEqual((await read()).callingHours, { timeZone: "Europe/Paris", days: [3], windows: [{ startMinute: 600, endMinute: 780 }] });
+      }
       const { wrongTexts, slowChecks, another, hours } = (await stored(1)).call_window;
       assert.deepEqual([{ wrongTexts, slowChecks, another }, (hours as Row).days], [kept, [3]]);
     }

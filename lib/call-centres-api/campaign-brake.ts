@@ -5,29 +5,22 @@
 // none can be resumed until an admin lifts it, which leaves them all paused.
 // The account's row is locked first, as for any change of a campaign's state.
 
-import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
+import { and, asc, eq, ne, sql } from "drizzle-orm";
 
-import { db } from "@/lib/db";
 import { campaigns, type Campaign as Row } from "@/lib/db/schema";
 import { logEvent } from "@/lib/logger";
 
 import { theCampaign, theCampaignsOf } from "./campaigns";
-import { lockAccount, lockCampaign } from "./campaign-writes";
+import { inTransaction, lockAccount, lockCampaign } from "./campaign-writes";
 
 /** null = no such campaign. "invalid_transition" = nothing to pause in the state it is in. */
 export async function pauseFromDashboard(accountId: string, id: string, adminId: string | null): Promise<Row | "invalid_transition" | null> {
-  const done = await db.transaction(async (tx) => {
+  const done = await inTransaction(async (tx) => {
     const held = (await lockAccount(tx, accountId)) ? await lockCampaign(tx, accountId, id) : null;
     if (!held) return null;
     if (held.status !== "running" && !(adminId && held.status === "paused")) return "invalid_transition";
-    const others = adminId
-      ? await tx
-          .select({ id: campaigns.id })
-          .from(campaigns)
-          .where(and(theCampaignsOf(accountId), ne(campaigns.id, id), eq(campaigns.status, "running")))
-          .orderBy(asc(campaigns.id))
-          .for("no key update")
-      : [];
+    const others = and(theCampaignsOf(accountId), ne(campaigns.id, id), eq(campaigns.status, "running"));
+    if (adminId) await tx.select({ id: campaigns.id }).from(campaigns).where(others).orderBy(asc(campaigns.id)).for("no key update");
     // One already on stays as it was put. Written over the stored value, whatever it holds.
     const brake = JSON.stringify({ brake: { by: adminId, at: new Date().toISOString() } });
     const [paused] = await tx
@@ -35,13 +28,8 @@ export async function pauseFromDashboard(accountId: string, id: string, adminId:
       .set({ status: "paused", updatedAt: sql`now()`, ...(adminId ? { callWindow: sql`${brake}::jsonb || ${campaigns.callWindow}` } : {}) })
       .where(theCampaign(accountId, id))
       .returning();
-    if (others.length > 0) {
-      await tx
-        .update(campaigns)
-        .set({ status: "paused", updatedAt: sql`now()` })
-        .where(and(theCampaignsOf(accountId), inArray(campaigns.id, others.map((other) => other.id))));
-    }
-    return { paused, stopped: [...(held.status === "running" ? [id] : []), ...others.map((other) => other.id)] };
+    const alsoPaused = adminId ? await tx.update(campaigns).set({ status: "paused", updatedAt: sql`now()` }).where(others).returning({ id: campaigns.id }) : [];
+    return { paused, stopped: [...(held.status === "running" ? [id] : []), ...alsoPaused.map((other) => other.id).sort()] };
   });
   if (!done || typeof done === "string") return done;
   for (const campaignId of done.stopped) {
@@ -52,7 +40,7 @@ export async function pauseFromDashboard(accountId: string, id: string, adminId:
 
 /** The campaign is not resumed. null = no such campaign. */
 export async function liftBrake(accountId: string, id: string): Promise<Row | null> {
-  const row = await db.transaction(async (tx) => {
+  const row = await inTransaction(async (tx) => {
     const held = (await lockAccount(tx, accountId)) ? await lockCampaign(tx, accountId, id) : null;
     if (!held) return null;
     const [lifted] = await tx

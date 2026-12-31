@@ -71,7 +71,7 @@ export function settingsOf(row: Row): CampaignInput {
   const { days, windows } = windowOf(row).hours;
   return {
     name: row.name,
-    callingHours: { timeZone: CALL_CENTRES_TIME_ZONE, days, windows },
+    callingHours: { timeZone: CALL_CENTRES_TIME_ZONE, days, windows: windows.map(({ startMinute, endMinute }) => ({ startMinute, endMinute })) },
     tries: Math.min(row.retryRules.maxAttempts, MAX_TRIES),
     captureFields: questionsOf(row.extractionSchema),
   };

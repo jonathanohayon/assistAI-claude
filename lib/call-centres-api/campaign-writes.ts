@@ -1,7 +1,8 @@
 // What the call-centres app changes in its campaigns. SERVER-ONLY.
 //
 // Every write locks the account's row first, then the campaign: the order of
-// every other write to a campaign. Nothing here starts a call.
+// every other write to a campaign. A lock not free in time ends the write with
+// nothing changed. Nothing here starts a call.
 
 import { eq, sql } from "drizzle-orm";
 
@@ -13,6 +14,7 @@ import { logEvent } from "@/lib/logger";
 
 import { readAgentRow } from "./agent";
 import { agentFromRow } from "./agent-row";
+import { limitWaits } from "./check-limits";
 import { changedSettings, checkCampaignInput, editRefusal, type CampaignRefusal } from "./campaign-input";
 import { columnFields, goalOf, settingsOf, stateOf, type Campaign, type CampaignState } from "./campaign-row";
 import { newWindow, withWindow, windowOf } from "./campaign-window";
@@ -21,6 +23,13 @@ import { CALL_CENTRES_SITE } from "./site";
 
 export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 export type Written<Refusal extends string> = { ok: true; campaign: Campaign } | { ok: false; code: Refusal };
+
+/** Every write of a campaign of the app goes through here: its waits are limited. */
+export const inTransaction = <T>(work: (tx: Tx) => Promise<T>): Promise<T> =>
+  db.transaction(async (tx) => {
+    await limitWaits(tx);
+    return work(tx);
+  });
 
 /** False when the account is gone. The other writes of its campaigns then wait for `tx` to end. */
 export async function lockAccount(tx: Tx, accountId: string): Promise<boolean> {
@@ -49,7 +58,7 @@ export async function createCampaign(
   input: Record<string, unknown>,
 ): Promise<Written<CampaignRefusal | "invalid_request" | "signed_out">> {
   const id = requestId.toLowerCase();
-  const made = await db.transaction(async (tx) => {
+  const made = await inTransaction(async (tx) => {
     if (!(await lockAccount(tx, accountId))) return "signed_out";
     const [used] = await tx.select({ id: campaigns.id }).from(campaigns).where(eq(campaigns.id, id));
     if (used) return (await lockCampaign(tx, accountId, id)) ?? "invalid_request";
@@ -87,7 +96,7 @@ export async function updateCampaign(
   id: string,
   input: Record<string, unknown>,
 ): Promise<Written<CampaignRefusal | "not_found" | "pause_to_edit" | "not_editable" | "signed_out">> {
-  const saved = await db.transaction(async (tx) => {
+  const saved = await inTransaction(async (tx) => {
     if (!(await lockAccount(tx, accountId))) return "signed_out";
     const held = await lockCampaign(tx, accountId, id);
     if (!held) return "not_found";
@@ -127,7 +136,7 @@ export async function changeCampaignState(
   id: string,
   action: CampaignAction,
 ): Promise<Written<"not_found" | "invalid_transition" | "activation_needed" | "signed_out">> {
-  const paused = await db.transaction(async (tx) => {
+  const paused = await inTransaction(async (tx) => {
     if (!(await lockAccount(tx, accountId))) return "signed_out";
     const held = await lockCampaign(tx, accountId, id);
     if (!held) return "not_found";
