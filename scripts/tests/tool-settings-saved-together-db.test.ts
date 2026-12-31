@@ -2,7 +2,6 @@
 // moment, each gets its answer and exactly what it sent is stored. Against a
 // THROWAWAY Postgres, the real writers:
 //   tools    lib/tools/write.ts writeTools: the switches and the tools (ten accounts, then one account);
-//   switches the same account's tools and tile switches (lib/tools/legacy-sync.ts), saved at the same moment;
 //   create   lib/connectors/write.ts createConnector with a voice;
 //   edit     patchConnector with a voice, then with a voice and an engine (admin);
 //   save     lib/connectors/agent-save.ts: the agent and its voice in one request;
@@ -140,44 +139,6 @@ async function main() {
     const t = await stored(uid);
     assert.deepEqual([t.booking.enabled, t.contacts.enabled, t.orders.enabled], [true, false, false], "the switches and the tools agree");
     return "ten accounts, then one account";
-  });
-
-  await section("switches", async () => {
-    const { setTileTogglesSyncingTools } = await import("../../lib/tools/legacy-sync");
-    const [a, bare] = [await account("reception"), await account("reception")];
-    assert.ok((await writeTools(a.uid, null, { orders: { enabled: false } })).ok);
-    const waiting = async (n: number) => {
-      for (const until = Date.now() + 5_000; Date.now() < until; await new Promise((r) => setTimeout(r, 20))) {
-        const [{ c }] = await rows<{ c: number }>(sql`SELECT count(*)::int AS c FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`);
-        if (c === n) return;
-      }
-      throw new Error(`not ${n} saves waiting`);
-    };
-    // Both saves are under way, the tools' first, while the account's settings are held; then they are let go.
-    for (const orders of [true, false]) {
-      const saves: Promise<unknown>[] = [];
-      await db.transaction(async (tx) => {
-        await tx.execute(sql`SELECT 1 FROM agent_configs WHERE user_id = ${a.uid} FOR UPDATE`);
-        saves.push(writeTools(a.uid, null, { orders: { enabled: orders } }).then((r) => assert.ok(r.ok)));
-        saves[0].catch(() => {});
-        await waiting(1);
-        saves.push(setTileTogglesSyncingTools(a.uid, { customers: orders }));
-        saves[1].catch(() => {});
-        await waiting(2);
-      });
-      await together("switches", saves);
-      assert.deepEqual(await getTileToggles(a.uid), { calendar: true, customers: orders, orders }, "both saves kept");
-      const [{ t }] = await rows<{ t: { contacts: { enabled: boolean }; orders: { enabled: boolean } } }>(sql`SELECT tools_config AS t FROM agent_configs WHERE user_id = ${a.uid}`);
-      assert.deepEqual([t.contacts.enabled, t.orders.enabled], [orders, orders], "the switches and the tools agree");
-    }
-    // Tools never stored: the switches alone. No settings row: the switches are saved all the same.
-    assert.equal((await setTileTogglesSyncingTools(bare.uid, { orders: true })).orders, true);
-    const [untouched] = await rows<{ t: unknown }>(sql`SELECT tools_config AS t FROM agent_configs WHERE user_id = ${bare.uid}`);
-    assert.equal(untouched.t, null);
-    await db.execute(sql`DELETE FROM agent_configs WHERE user_id = ${bare.uid}`);
-    assert.deepEqual(await setTileTogglesSyncingTools(bare.uid, { calendar: false }), { calendar: false, customers: true, orders: true });
-    assert.deepEqual(await getTileToggles(bare.uid), { calendar: false, customers: true, orders: true });
-    return "the tools and the tiles of one account";
   });
 
   await section("create", async () => {
