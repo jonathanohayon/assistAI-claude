@@ -178,7 +178,7 @@ export function Tile({
       {active && (
         <span
           aria-hidden
-          className="absolute right-3 top-3 h-2 w-2 rounded-full bg-[#0e7490] motion-safe:animate-pulse"
+          className="absolute end-3 top-3 h-2 w-2 rounded-full bg-[#0e7490] motion-safe:animate-pulse"
         />
       )}
     </button>

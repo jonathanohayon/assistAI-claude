@@ -13,7 +13,7 @@
  */
 
 import { useTranslations } from "next-intl";
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { Switch } from "@/components/bricks/Switch";
 import { ConnectGoogleLink } from "@/components/ConnectGoogleLink";
@@ -49,35 +49,48 @@ type TileId = "calendar" | "customers" | "orders";
 
 type Toggles = { calendar: boolean; customers: boolean; orders: boolean };
 
-/** Switch on/off d'une capacité agent (style aligné sur les toggles notifs). */
+/** Switch on/off d'une capacité agent (style aligné sur les toggles notifs). `error`: the last change was not saved. */
 function AgentToggle({
+  id,
   on,
   busy,
+  error,
   onChange,
   label,
   aria,
 }: {
+  id: string;
   on: boolean;
   busy: boolean;
+  error: string | null;
   onChange: (v: boolean) => void;
   label: string;
   aria: string;
 }) {
   return (
-    <div className="flex items-center justify-between gap-2 rounded-xl border border-[var(--color-border)] bg-white px-3 py-2">
-      <span
-        className={`text-[11px] font-medium ${
-          on ? "text-[#0e7490]" : "text-[var(--color-muted-foreground)]"
-        }`}
-      >
-        {label}
-      </span>
-      <Switch
-        checked={on}
-        onCheckedChange={(next) => onChange(next)}
-        aria-label={aria}
-        disabled={busy}
-      />
+    <div className="flex flex-col gap-1">
+      <div className="flex items-center justify-between gap-2 rounded-xl border border-[var(--color-border)] bg-white px-3 py-2">
+        <span
+          className={`text-[11px] font-medium ${
+            on ? "text-[#0e7490]" : "text-[var(--color-muted-foreground)]"
+          }`}
+        >
+          {label}
+        </span>
+        {/* Never disabled while it saves: a disabled button would lose the keyboard. */}
+        <Switch
+          checked={on}
+          onCheckedChange={(next) => onChange(next)}
+          aria-label={aria}
+          aria-describedby={error ? `${id}-error` : undefined}
+          busy={busy}
+        />
+      </div>
+      {error && (
+        <p id={`${id}-error`} role="alert" className="px-1 text-xs text-red-700">
+          {error}
+        </p>
+      )}
     </div>
   );
 }
@@ -126,6 +139,7 @@ export function CrmClient({
   isAdmin: boolean;
 }) {
   const t = useTranslations("DashboardCrm");
+  const tSave = useTranslations("Bricks");
 
   const showCalendar = hasCalendar || isAdmin;
   const showCrm = hasCrm || isAdmin;
@@ -133,7 +147,10 @@ export function CrmClient({
   // Toggles "capacité agent" par tuile (calendar/customers/orders). Pilotent
   // les tools + le prompt côté worker via /api/agent/config.
   const [toggles, setToggles] = useState<Toggles | null>(null);
-  const [, startToggle] = useTransition();
+  // The switch shows what was saved: `saving` while the server answers, `unsaved` when it did not take the change.
+  const inFlight = useRef(new Set<keyof Toggles>());
+  const [saving, setSaving] = useState<Partial<Toggles>>({});
+  const [unsaved, setUnsaved] = useState<Partial<Toggles>>({});
   useEffect(() => {
     fetch("/api/dashboard/tile-toggles", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
@@ -141,19 +158,28 @@ export function CrmClient({
       .catch(() => {});
   }, []);
 
-  const setToggle = (key: keyof Toggles, value: boolean) => {
-    setToggles((prev) => (prev ? { ...prev, [key]: value } : prev));
-    startToggle(async () => {
-      try {
-        await fetch("/api/dashboard/tile-toggles", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ [key]: value }),
-        });
-      } catch {
-        /* revert silencieux ignoré — l'état optimiste reste, refetch au reload */
-      }
-    });
+  const setToggle = async (key: keyof Toggles, value: boolean) => {
+    // One save at a time per switch: a press during the save does nothing.
+    if (inFlight.current.has(key)) return;
+    inFlight.current.add(key);
+    const show = (on: boolean) => setToggles((prev) => (prev ? { ...prev, [key]: on } : prev));
+    show(value);
+    setSaving((s) => ({ ...s, [key]: true }));
+    setUnsaved((s) => ({ ...s, [key]: false }));
+    // The value the server says it holds; null: no 200, or an answer that does not say.
+    const saved = await fetch("/api/dashboard/tile-toggles", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ [key]: value }),
+    })
+      .then(async (r) => (r.status === 200 ? ((await r.json()) as { toggles?: Partial<Toggles> })?.toggles?.[key] : null))
+      .catch(() => null);
+    const known = typeof saved === "boolean";
+    // This switch only: another one's save may still be on its way.
+    show(known ? saved : !value);
+    setUnsaved((s) => ({ ...s, [key]: !known }));
+    setSaving((s) => ({ ...s, [key]: false }));
+    inFlight.current.delete(key);
   };
 
   const toggleKeyFor = (id: TileId): keyof Toggles =>
@@ -285,9 +311,11 @@ export function CrmClient({
               />
               {toggles && (
                 <AgentToggle
+                  id={`crm-${key}`}
                   on={on}
-                  busy={false}
-                  onChange={(v) => setToggle(key, v)}
+                  busy={saving[key] === true}
+                  error={unsaved[key] ? tSave("developerModeSaveError") : null}
+                  onChange={(v) => void setToggle(key, v)}
                   label={on ? t("agentEnabledLabel") : t("agentDisabledLabel")}
                   aria={t("agentToggleAria")}
                 />
