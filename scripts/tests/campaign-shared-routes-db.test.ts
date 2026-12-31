@@ -1,8 +1,8 @@
 // The dashboard's campaign routes, for campaigns made in the dashboard: each
-// answer in full, status and body, for a reception account and a leads one,
-// asked by its owner and by an admin acting for it. The routes also know the
-// campaigns of the call-centres app (scripts/tests/call-centres-brake-db.test.ts):
-// nothing here may change with them.
+// answer in full, status and body, for an account of each site, asked by its
+// owner and by an admin acting for it. The routes also know the campaigns of
+// the call-centres app (scripts/tests/call-centres-brake-db.test.ts): nothing
+// here may change with them.
 // Plain `npm test` skips it. Run it with:  bash scripts/campaign-shared-routes-db.sh
 // Only a 127.0.0.1/localhost URL is accepted. Mock data only (example.com).
 
@@ -27,7 +27,7 @@ globalThis.fetch = (async () => {
 Object.assign(process.env, { DATABASE_URL: url, AUTH_SECRET: "db-test-secret-not-a-real-one", SITES_LIVE: "leads" });
 
 const id = (n: number) => `00000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
-const [RECEPTION, LEADS, ADMIN] = [0xb01, 0xb02, 0xb03].map(id);
+const [RECEPTION, LEADS, ADMIN, VOX] = [0xb01, 0xb02, 0xb03, 0xb04].map(id);
 const WINDOW = { timezone: "Europe/Paris", days: [1, 2, 3], startHour: 9, endHour: 17, respectDnc: true };
 const NUMBER = "+33199000000";
 
@@ -47,6 +47,7 @@ async function main() {
   await db.execute(sql`INSERT INTO users (id, email, password_hash, role, email_verified, site, locale, subscription_plan, subscription_status) VALUES
     (${RECEPTION}, 'one@example.com', 'x', 'user', true, 'reception', 'he', 'premium', 'active'),
     (${LEADS}, 'two@example.com', 'x', 'user', true, 'leads', 'fr', 'premium', 'active'),
+    (${VOX}, 'three@example.com', 'x', 'user', true, 'vox', 'fr', 'premium', 'active'),
     (${ADMIN}, 'admin@example.com', 'x', 'admin', true, 'reception', 'fr', 'premium', 'active')`);
   // What lets the leads account use campaigns; no reception account can today, but for an admin.
   await db.execute(sql`INSERT INTO account_product_trials (user_id, product, started_at, ends_at, minutes_included) VALUES (${LEADS}, 'sales', now() - interval '1 day', now() + interval '5 days', 30)`);
@@ -61,7 +62,8 @@ async function main() {
       new NextRequest(target, { method, headers, ...(body === undefined ? {} : { body: typeof body === "string" ? body : JSON.stringify(body) }) }),
       { params: Promise.resolve({ id: cid }) },
     );
-    return { status: res.status, json: JSON.parse(await res.text()) as Row };
+    const text = await res.text();
+    return { status: res.status, json: (text ? JSON.parse(text) : {}) as Row };
   };
   /** A campaign as every answer spells it: its row's columns, one by one, and nothing else. */
   const expected = async (cid: string) => {
@@ -76,7 +78,7 @@ async function main() {
   const STATS = { total: 1, queued: 1, inFlight: 0, done: 0, connected: 0 };
 
   let n = 0;
-  for (const [site, uid] of [["reception", RECEPTION], ["leads", LEADS]] as const) {
+  for (const [site, uid] of [["reception", RECEPTION], ["leads", LEADS], ["vox", VOX]] as const) {
     for (const who of [ADMIN, uid]) {
       [account, viewer] = [uid, who];
       await db.execute(sql`DELETE FROM campaigns`);
@@ -99,9 +101,9 @@ async function main() {
         assert.deepEqual((seen.json.campaign as Row).callWindow, WINDOW);
       } else assert.equal((await ask(live, "GET", cid)).status, 403);
 
-      if (site === "reception" && who !== ADMIN) {
+      if (site !== "leads" && who !== ADMIN) {
         const before = await expected(cid);
-        const closed = { status: 403, json: { error: "plan_feature_required", feature: "outbound_campaigns" } };
+        const closed = site === "vox" ? { status: 404, json: {} } : { status: 403, json: { error: "plan_feature_required", feature: "outbound_campaigns" } };
         for (const [route, method, body] of [[one, "PATCH", { name: "x" }], [one, "DELETE", undefined], [status, "POST", { action: "pause" }], [status, "POST", { action: "lift" }], [contacts, "POST", {}], [importing, "POST", {}], [testCall, "POST", {}]] as const) {
           assert.deepEqual(await ask(route, method, cid, body), closed, say);
         }

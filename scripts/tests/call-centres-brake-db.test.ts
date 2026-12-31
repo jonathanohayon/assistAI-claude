@@ -374,6 +374,24 @@ async function main() {
       assert.deepEqual(await inApp(1), ["paused", n === 1 ? "paused_by_tamara" : "another_paused_by_tamara"]);
     }
     console.log("ok: an admin's pause during a turn: the contact waits");
+
+    // Paused by a turn, for its agent: its owner reads why, while it is so.
+    for (const [spoil, because, logged] of [
+      [() => kit.setAgent(ONE, null), "agent_missing", "no_app_agent"],
+      [() => kit.outdate(ONE), "agent_outdated", "agent_not_up_to_date"],
+    ] as const) {
+      await db.execute(sql`DELETE FROM events`);
+      assert.deepEqual(await turn(spoil), WAITS, because);
+      assert.equal((await stored(1)).status, "paused");
+      const [event] = await db.execute(sql`SELECT metadata FROM events WHERE event = 'campaign_pause'`);
+      assert.deepEqual(event.metadata, { campaignId: id(1), action: "pause", status: "paused", reason: logged });
+      const listed = (await call("GET", "campaigns?limit=5", ONE)).json.items as Row[];
+      assert.deepEqual([await inApp(1), listed.find((c) => c.id === id(1))!.pausedBecause], [["paused", because], because]);
+      assert.deepEqual(await inApp(2), ["running", null], "the other one still runs");
+      await kit.setAgent(ONE, {});
+      assert.deepEqual(await inApp(1), ["paused", null]);
+    }
+    console.log("ok: paused by a turn, for its agent: the app's answers say why");
   }
 
   // ── 8. A test call: the app's campaign is said first ───────────────────
