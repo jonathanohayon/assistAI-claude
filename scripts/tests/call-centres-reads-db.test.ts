@@ -49,6 +49,7 @@ async function main() {
   const { OPTIONS } = await import("../../lib/call-centres-api/options");
   const { saveAgent } = await import("../../lib/call-centres-api/agent");
   const { checkAgentInput } = await import("../../lib/call-centres-api/agent-input");
+  const { newWindow } = await import("../../lib/call-centres-api/campaign-window");
   const { testContactVars } = await import("../../lib/campaigns/test-contact");
   const { salesTrialGate } = await import("../../lib/campaigns/sales-trial-gate");
   const { VOICES } = await import("../../lib/call-centres-api/voices");
@@ -124,9 +125,10 @@ async function main() {
     return { start, end };
   };
   let next = 0xd000;
-  const campaign = async (uid: string, createdAt: string, over: { id?: string; status?: string; startedAt?: string } = {}) => {
+  const campaign = async (uid: string, createdAt: string, over: { id?: string; status?: string; startedAt?: string; ours?: false } = {}) => {
     const cid = over.id ?? id(next++);
-    await db.execute(sql`INSERT INTO campaigns (id, user_id, name, status, started_at, created_at) VALUES (${cid}, ${uid}, 'Mock', ${over.status ?? "draft"}, ${over.startedAt ?? null}, ${createdAt})`);
+    const window = over.ours === false ? { timezone: "Europe/Paris", days: [1], startHour: 9, endHour: 18, respectDnc: true } : newWindow({ days: [1], windows: [] });
+    await db.execute(sql`INSERT INTO campaigns (id, user_id, name, status, started_at, created_at, call_window) VALUES (${cid}, ${uid}, 'Mock', ${over.status ?? "draft"}, ${over.startedAt ?? null}, ${createdAt}, ${JSON.stringify(window)}::jsonb)`);
     return cid;
   };
   const contact = async (uid: string, cid: string, status = "queued", attempts = 0, vars: object = {}) => {
@@ -251,6 +253,10 @@ async function main() {
     assert.ok(await saveAgent(ONE, agent.value));
     assert.deepEqual(await path(ONE), [null, "done", "recommended", "open", "activation_needed"]);
     assert.equal((await path(TWO))[1], "open", "another account's agent");
+
+    // Nor is a campaign without the app's mark.
+    await campaign(ONE, "2026-12-09T10:00:00Z", { status: "running", startedAt: ago(DAY), ours: false });
+    assert.deepEqual(await path(ONE), [null, "done", "recommended", "open", "activation_needed"]);
 
     // Several campaigns made in the same instant: the greatest id, however they were added.
     const instant = "2026-12-01T10:00:00.123456Z";

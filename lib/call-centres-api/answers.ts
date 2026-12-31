@@ -13,6 +13,8 @@ export function answer(body: Record<string, unknown>, status = 200, headers: Rec
 
 /** The caller is not known: an empty 404, whatever the reason. */
 export const notFound = () => new NextResponse(null, { status: 404, headers: NO_STORE });
+/** The caller is known, what it asks for is not there. */
+export const nothingThere = () => answer({ error: "not_found" }, 404);
 export const invalidRequest = () => answer({ error: "invalid_request" }, 400);
 export const invalidCredentials = () => answer({ error: "invalid_credentials" }, 401);
 export const signedOut = () => answer({ error: "signed_out" }, 401);

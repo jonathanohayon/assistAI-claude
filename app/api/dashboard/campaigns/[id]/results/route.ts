@@ -1,6 +1,7 @@
 import { and, desc, eq } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
 
+import { successRuleOf } from "@/lib/call-centres-api/success-rule";
 import { db } from "@/lib/db";
 import { campaignCalls, campaigns } from "@/lib/db/schema";
 import { isAnalysisPending } from "@/lib/campaigns/analysis";
@@ -54,7 +55,7 @@ export async function GET(req: NextRequest, ctx: Ctx) {
   // sentiment null, summary "" (as before its analysis). analyzedNow stays in
   // the shape and is always 0; pendingAnalysis counts the calls still
   // waiting for their analysis.
-  const successCriteria = campaign.successCriteria || "";
+  const successCriteria = successRuleOf(campaign) || "";
   const now = new Date();
   const pendingAnalysis = rows.filter((c) => isAnalysisPending(c, now)).length;
 
