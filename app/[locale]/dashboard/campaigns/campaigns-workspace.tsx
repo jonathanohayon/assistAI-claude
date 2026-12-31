@@ -33,7 +33,6 @@ import { CampaignSetupStep } from "./campaign-setup-step";
 import { ContactsImportStep } from "./contacts-import-step";
 import { CampaignContactsList } from "./campaign-contacts-list";
 import { CampaignLaunch } from "./campaign-launch";
-import { ManagedCampaign } from "./managed-campaign";
 import { CampaignLiveConsole } from "./campaign-live-console";
 import {
   isDraftDirty,
@@ -273,8 +272,7 @@ export function CampaignsWorkspace({
     setActiveStatus(c.status);
     setSaveError(null);
     setCaptureSaveCheck(0);
-    // One of the call-centres app has its last step only: the others change it.
-    setTab(c.managedInApp ? "launch" : "setup");
+    setTab("setup");
     setView("editor");
   };
 
@@ -427,9 +425,7 @@ export function CampaignsWorkspace({
   if (!open || !mounted) return null;
 
   const savedCampaign = !!draft.id;
-  const current = list.find((c) => c.id === draft.id);
-  const currentStats = current?.stats;
-  const managed = current?.managedInApp === true;
+  const currentStats = list.find((c) => c.id === draft.id)?.stats;
   const stepIdx = STEPS.findIndex((s) => s.key === tab);
   const stepLabel = t(
     tab === "setup"
@@ -509,7 +505,7 @@ export function CampaignsWorkspace({
                   </svg>
                 </button>
               )}
-              {view === "editor" && savedCampaign && draft.id && !preview && !managed && (
+              {view === "editor" && savedCampaign && draft.id && !preview && (
                 <button
                   onClick={() =>
                     deleteCampaign({ id: draft.id!, name: draft.name })
@@ -541,7 +537,7 @@ export function CampaignsWorkspace({
             {view === "editor" && (
               <div className="relative mt-3 flex items-center border-t border-white/15 pt-3">
                 {STEPS.map((s, i) => {
-                  const locked = managed ? s.key !== "launch" : s.key !== "setup" && !savedCampaign;
+                  const locked = s.key !== "setup" && !savedCampaign;
                   const active = tab === s.key;
                   const done =
                     !active &&
@@ -665,21 +661,7 @@ export function CampaignsWorkspace({
               </>
             )}
 
-            {view === "editor" && tab === "launch" && draft.id && managed && (
-              <ManagedCampaign
-                campaignId={draft.id}
-                asUserId={asUserId}
-                isAdmin={isAdmin}
-                status={activeStatus}
-                pausedByAdmin={current?.pausedByAdmin === true}
-                stats={currentStats}
-                onChanged={(status) => {
-                  setActiveStatus(status);
-                  void loadList();
-                }}
-              />
-            )}
-            {view === "editor" && tab === "launch" && draft.id && !managed && (
+            {view === "editor" && tab === "launch" && draft.id && (
               <CampaignLaunch
                 campaignId={draft.id}
                 asUserId={asUserId}
@@ -697,7 +679,7 @@ export function CampaignsWorkspace({
             </fieldset>
 
             {/* Admin-only live console: renders nothing on 403 (tenants); never in a preview. */}
-            {view === "editor" && tab === "launch" && draft.id && !managed && activeStatus !== "draft" && !preview && (
+            {view === "editor" && tab === "launch" && draft.id && activeStatus !== "draft" && !preview && (
               <div className="mt-4">
                 <CampaignLiveConsole
                   key={`${draft.id}:${savedRev}`}

@@ -23,7 +23,6 @@ import {
   planCallWindow,
 } from "@/lib/campaigns/validate";
 import { planCreateExtractionSchema } from "@/lib/campaigns/extraction-cap";
-import { campaignForBrowser } from "@/lib/campaigns/managed-campaign";
 import { siteOnlyRefusal } from "@/lib/api/site-guard";
 import { isCallCentresAppAgent, MANAGED_IN_APP } from "@/lib/mission/store";
 
@@ -84,7 +83,7 @@ export async function GET(req: NextRequest) {
     const total = s?.total ?? 0;
     const connected = s?.connected ?? 0;
     return {
-      ...campaignForBrowser(c),
+      ...c,
       stats: {
         total,
         queued: s?.queued ?? 0,

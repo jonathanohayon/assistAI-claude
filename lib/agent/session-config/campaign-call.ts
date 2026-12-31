@@ -8,7 +8,6 @@ import { outboundKnowledgeParts } from "@/lib/knowledge/render";
 import { effectiveOutboundDisclosure, outboundGreetingWithDisclosure } from "@/lib/persona/outbound-disclosure";
 import { effectiveSpokenLanguages } from "@/lib/persona/languages";
 import type { campaignContacts, campaigns, outboundAgents } from "@/lib/db/schema";
-import { successRuleOf } from "@/lib/call-centres-api/success-rule";
 import { buildCampaignGreeting } from "@/lib/campaigns/prompt";
 import { campaignGoalFields, missionFromCampaign } from "@/lib/mission/adapters";
 
@@ -28,7 +27,7 @@ export function campaignCall({ campaign, agent, contact, accountSheet, framings 
   const agentKnowledge = outboundKnowledgeParts(knowledgeFromOutbound(agent ?? null));
   // Mission (M1): the campaign's goal through the Mission contract —
   // identical instructions (route snapshots).
-  const goal = campaignGoalFields(missionFromCampaign({ ...campaign, successCriteria: successRuleOf(campaign) }));
+  const goal = campaignGoalFields(missionFromCampaign(campaign));
   const persona = agent
     ? {
         agentName: agent.agentName,

@@ -7,7 +7,6 @@ import { logEvent } from "@/lib/logger";
 import { parseJsonBody } from "@/lib/api/request-parsing";
 import { resolveTargetUserId } from "@/lib/campaigns/scope";
 import { unverifiedRefusal } from "@/lib/api/verified-gate";
-import { managedCampaignRefusal } from "@/lib/campaigns/managed-campaign";
 import { outboundCampaignsGate } from "@/lib/campaigns/plan-gate";
 import { MAX_CONTACTS_PER_IMPORT } from "@/lib/campaigns/constants";
 import { validateContacts, type RawContact } from "@/lib/campaigns/validate";
@@ -37,14 +36,12 @@ export async function POST(req: NextRequest, ctx: Ctx) {
 
   const { id } = await ctx.params;
   const [campaign] = await db
-    .select({ callWindow: campaigns.callWindow })
+    .select({ id: campaigns.id })
     .from(campaigns)
     .where(and(eq(campaigns.id, id), eq(campaigns.userId, r.userId)))
     .limit(1);
   if (!campaign)
     return NextResponse.json({ error: "not_found" }, { status: 404 });
-  const managed = managedCampaignRefusal(campaign);
-  if (managed) return managed;
 
   const parsed = await parseJsonBody<{ contacts?: RawContact[] }>(req);
   if (!parsed.ok) return parsed.response;

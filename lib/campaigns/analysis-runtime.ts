@@ -14,9 +14,8 @@ import { and, eq, sql } from "drizzle-orm";
 import { after } from "next/server";
 
 import { alertAdmins } from "@/lib/alerts";
-import { successRuleOf } from "@/lib/call-centres-api/success-rule";
 import { db } from "@/lib/db";
-import { campaignCalls, type Campaign } from "@/lib/db/schema";
+import { campaignCalls } from "@/lib/db/schema";
 import { logEvent } from "@/lib/logger";
 import { analyzeCampaignCall } from "@/lib/campaigns/analyze";
 import {
@@ -94,7 +93,7 @@ async function claimRows(limit: number, w: AnalysisWindow, onlyId?: string): Pro
        AND cc.id = p.id
        AND ${claimable("cc", w.staleBeforeIso)}
     RETURNING cc.id, cc.campaign_id, cc.user_id, cc.transcript, cc.analysis_claim,
-              p.prev AS previous_claim, c.objective, c.success_criteria, c.call_window, c.extraction_schema, ag.language
+              p.prev AS previous_claim, c.objective, c.success_criteria, ag.language
   `)) as Rows;
   return rowsOf(r).map((row) => ({
     claim: json(row.analysis_claim) as AnalysisClaim,
@@ -105,11 +104,7 @@ async function claimRows(limit: number, w: AnalysisWindow, onlyId?: string): Pro
       userId: String(row.user_id),
       transcript: (json(row.transcript) ?? []) as AnalysisInput["transcript"],
       objective: String(row.objective ?? ""),
-      successCriteria: successRuleOf({
-        successCriteria: String(row.success_criteria ?? ""),
-        callWindow: json(row.call_window) as Campaign["callWindow"],
-        extractionSchema: (json(row.extraction_schema) ?? []) as Campaign["extractionSchema"],
-      }),
+      successCriteria: String(row.success_criteria ?? ""),
       language: typeof row.language === "string" ? row.language : null,
     },
   }));

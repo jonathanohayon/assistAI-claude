@@ -123,18 +123,18 @@ export type AgentCheck = { ok: true; value: AgentInput } | { ok: false; refusal:
 const refuse = (code: Exclude<AgentRefusal["code"], "question_invalid">): AgentCheck => ({ ok: false, refusal: { code } });
 
 /** A text the database keeps exactly: no NUL character, no half of a surrogate pair. */
-export const isText = (v: unknown): v is string => typeof v === "string" && !v.includes("\0") && !/\p{Surrogate}/u.test(v);
+const isText = (v: unknown): v is string => typeof v === "string" && !v.includes("\0") && !/\p{Surrogate}/u.test(v);
 const isTextUpTo = (v: unknown, max: number): v is string => isText(v) && v.length <= max;
-export const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === "object" && !Array.isArray(v);
+const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === "object" && !Array.isArray(v);
 const isBlank = (s: string) => s.trim() === "";
-export const isWhole = (v: unknown, { min, max }: { min: number; max: number }): v is number =>
+const isWhole = (v: unknown, { min, max }: { min: number; max: number }): v is number =>
   typeof v === "number" && Number.isInteger(v) && v >= min && v <= max;
 const isOneOf = <T extends string>(v: unknown, list: readonly T[]): v is T => (list as readonly unknown[]).includes(v);
 
 const QUESTION_KEY = /^[a-z][a-z0-9_]{0,59}$/;
 
 /** The question, or null when it is not valid. `seen`: the keys sent before it. */
-export function readQuestion(q: unknown, seen: ReadonlySet<string>): AgentQuestionInput | null {
+function readQuestion(q: unknown, seen: ReadonlySet<string>): AgentQuestionInput | null {
   if (!isObject(q)) return null;
   const { key, label, type, options, required } = q;
   if (key !== undefined && (typeof key !== "string" || !QUESTION_KEY.test(key) || seen.has(key))) return null;

@@ -39,10 +39,6 @@ export type CampaignDTO = {
   updatedAt: string;
   startedAt: string | null;
   completedAt: string | null;
-  /** Made in the call-centres app: shown here, and paused here, no more. */
-  managedInApp?: true;
-  /** Of such a campaign: an admin paused it, and only an admin lets it be resumed. */
-  pausedByAdmin?: boolean;
 };
 
 export type CampaignListItem = CampaignDTO & { stats: CampaignStats };

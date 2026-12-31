@@ -128,9 +128,6 @@ export const ALLOW_LISTED: readonly AllowListedRoute[] = [
   { path: "/api/internal/call-centres/v1/auth/forgot-password", methods: ["POST"], reason: "server to server (x-cc-secret): sends a reset link to an address, the same answer for every one" },
   { path: "/api/internal/call-centres/v1/auth/reset-password", methods: ["POST"], reason: "server to server (x-cc-secret): the reset token is the credential" },
   { path: "/api/internal/call-centres/v1/agent", methods: ["POST"], reason: "server to server (x-cc-secret) + its own signed session, whose account is checked verified on every call" },
-  { path: "/api/internal/call-centres/v1/campaigns", methods: ["POST"], reason: "server to server (x-cc-secret) + its own signed session, whose account is checked verified on every call" },
-  { path: "/api/internal/call-centres/v1/campaigns/[id]", methods: ["POST"], reason: "server to server (x-cc-secret) + its own signed session, whose account is checked verified on every call" },
-  { path: "/api/internal/call-centres/v1/campaigns/[id]/state", methods: ["POST"], reason: "server to server (x-cc-secret) + its own signed session, whose account is checked verified on every call" },
   // ── Admin (role-gated) ──
   { path: "/api/admin/campaign-framings", methods: ["PUT"], reason: ADMIN_ROLE },
   { path: "/api/admin/configs/[userId]", methods: ["PUT"], reason: ADMIN_ROLE },

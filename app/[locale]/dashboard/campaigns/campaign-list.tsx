@@ -151,7 +151,7 @@ export function CampaignList({
                       <path d="M3 3v18h18M7 14l3-3 3 3 5-6" />
                     </svg>
                   </button>
-                  {!preview && !c.managedInApp && (
+                  {!preview && (
                   <button
                     type="button"
                     onClick={(e) => {

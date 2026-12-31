@@ -12,7 +12,6 @@ import { dispatchDueJobs } from "@/lib/campaigns/dispatch";
 import type { DispatchMode } from "@/lib/campaigns/dispatch-mode";
 import type { CampaignStatus } from "@/lib/campaigns/constants";
 import { siteOnlyRefusal } from "@/lib/api/site-guard";
-import { LIFT_ACTION, liftManagedCampaign, managedCampaignAction } from "@/lib/campaigns/managed-campaign";
 import { managedAgentRefusal } from "@/lib/campaigns/managed-agent";
 import { notTestContactSql } from "@/lib/campaigns/test-contact";
 import { EVENT_FAMILIES, familyEvent } from "@/lib/event-classes";
@@ -55,10 +54,6 @@ export async function POST(req: NextRequest, ctx: Ctx) {
   if (!parsed.ok) return parsed.response;
   const body = parsed.data;
   const action = body.action ?? "";
-  if (action === LIFT_ACTION) {
-    const lifted = await liftManagedCampaign(r.userId, id);
-    if (lifted) return lifted;
-  }
   const rule = isCampaignAction(action) ? TRANSITIONS[action] : undefined;
   if (!rule || !isCampaignAction(action))
     return NextResponse.json({ error: "invalid_action" }, { status: 400 });
@@ -70,8 +65,6 @@ export async function POST(req: NextRequest, ctx: Ctx) {
     .limit(1);
   if (!campaign)
     return NextResponse.json({ error: "not_found" }, { status: 404 });
-  const managedAnswer = await managedCampaignAction(r.userId, campaign, action);
-  if (managedAnswer) return managedAnswer;
 
   if (!rule.from.includes(campaign.status as CampaignStatus))
     return NextResponse.json(
