@@ -2601,8 +2601,6 @@
   .vx-infotip__btn {
     /* focus scrolling (Tab) leaves room under the « i » for its note (info-tip-place.ts scrolls the rest) */
     scroll-margin-block-end: var(--vx-space-14);
-    /* and clear of the narrow screens' sticky top bar (.vx-app__bar) */
-    scroll-margin-block-start: calc(var(--vx-hit) + var(--vx-space-6));
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -5868,6 +5866,16 @@
   }
   .vx-app__icon {
     flex: none;
+  }
+  /* A control reached with Tab stops below the bar, never under it (the bar is there below 900 px only). */
+  @media (max-width: 56.249rem) {
+    html:has(.vx-app__bar) {
+      scroll-padding-block-start: calc(var(--vx-hit) + var(--vx-space-6));
+    }
+    .vx-agent-test,
+    .vm-test[id] {
+      scroll-margin-block-start: 0;
+    }
   }
   .vx-app__bar {
     position: sticky;

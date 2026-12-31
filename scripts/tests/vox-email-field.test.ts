@@ -40,6 +40,7 @@ async function main() {
     for (const n of [1, 2]) {
       let bubble = true;
       await act(async () => props().onInvalid({ preventDefault: () => void (bubble = false) }));
+      await new Promise((r) => setTimeout(r, 5));
       assert.equal(bubble, false, `${l}: the browser's bubble is not shown`);
       assert.deepEqual(said(), [OURS], `${l}: our sentence, once`);
       assert.equal(focused, n, `${l}: the keyboard on the field, each time`);

@@ -12,7 +12,10 @@ export function EmailField({ id, onChange, ...rest }: { id: string } & Omit<Inpu
   /** A new object per refusal: the same one twice moves the keyboard twice. */
   const [refused, setRefused] = useState<object | null>(null);
   useEffect(() => {
-    if (refused) document.getElementById(id)?.focus();
+    if (!refused) return;
+    // After the browser's own move: with another field empty too, it goes to that one. This field comes first in each form.
+    const later = setTimeout(() => document.getElementById(id)?.focus(), 0);
+    return () => clearTimeout(later);
   }, [refused, id]);
   return (
     <Field id={id} label={t("auth.fields.email")} error={refused ? t("auth.fields.emailInvalid") : undefined}>

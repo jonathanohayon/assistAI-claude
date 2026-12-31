@@ -42,6 +42,8 @@ export type PlaceOptions = {
   /** How far the page can still scroll down (0: the end of the page, or a re-place that must not scroll). */
   scrollRoom: number;
   gutter?: number;
+  /** The highest the « i » may be scrolled to (below a sticky top bar); the gutter when less or absent. */
+  top?: number;
 };
 
 /** The viewport gutter (vox's 16 px side margin at 390). */
@@ -56,6 +58,7 @@ export const infoTipMin = (h: number) => Math.min(INFO_TIP_MIN_VISIBLE, h);
 
 export function placeInfoTip(anchor: Box, pop: { width: number; height: number }, viewport: { width: number; height: number }, opts: PlaceOptions): Placement {
   const gutter = opts.gutter ?? INFO_TIP_GUTTER;
+  const top = Math.max(gutter, opts.top ?? 0);
   const maxWidth = Math.max(0, viewport.width - 2 * gutter);
   const width = Math.min(pop.width, maxWidth);
   // Along the line: start on the button, then clamped into [gutter, vw - gutter - width].
@@ -75,12 +78,12 @@ export function placeInfoTip(anchor: Box, pop: { width: number; height: number }
   };
 
   // 2. Keyboard / tap (VP 14/12, second decision): scroll to show the WHOLE note when the page can.
-  // The target room below = its natural height, capped so the « i » stays on screen (its top at the
-  // gutter at least); MIN stays the floor when the page cannot scroll that far.
+  // The target room below = its natural height, capped so the « i » stays on screen (its top at
+  // `top` at least); MIN stays the floor when the page cannot scroll that far.
   if (opts.source !== "hover") {
-    const target = Math.min(pop.height, viewport.height - gutter - anchor.height - INFO_TIP_GAP - gutter);
+    const target = Math.min(pop.height, viewport.height - top - anchor.height - INFO_TIP_GAP - gutter);
     const need = Math.max(0, Math.ceil(target - roomBelow(anchor.y)));
-    const canScroll = Math.min(Math.max(0, opts.scrollRoom), Math.max(0, anchor.y - gutter));
+    const canScroll = Math.min(Math.max(0, opts.scrollRoom), Math.max(0, anchor.y - top));
     const scroll = Math.min(need, canScroll);
     if (roomBelow(anchor.y - scroll) >= min) return below(scroll);
   }
