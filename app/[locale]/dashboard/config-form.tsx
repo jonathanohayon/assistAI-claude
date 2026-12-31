@@ -652,7 +652,7 @@ export function ConfigForm({
       setFocusInvalidTick((n) => n + 1);
       return;
     }
-    startTransition(async () => {
+    const save = async () => {
       // 1. The company sheet (account-level), when it changed. A refused
       //    sheet stops the save: nothing else is sent, issues shown inline.
       const changes = sheetPatch(sheetBase, sheet);
@@ -665,8 +665,10 @@ export function ConfigForm({
         });
         const sdata = (await sres.json().catch(() => null)) as { companySheet?: CompanySheet; fields?: string[]; error?: string; cap?: number } | null;
         if (!sres.ok || !sdata?.companySheet) {
-          setIssues(sheetSaveIssues(sdata, sheet));
-          setError(tKnowledge("issuesTitle"));
+          // The title ends on a colon: only with a list under it.
+          const found = sheetSaveIssues(sdata, sheet);
+          setIssues(found);
+          setError(found.length > 0 ? tKnowledge("issuesTitle") : t("errSaveFailed"));
           setFocusInvalidTick((n) => n + 1);
           return;
         }
@@ -783,7 +785,8 @@ export function ConfigForm({
               ? t("aiDisclosureTooLong", { max: 200 })
               : data?.error === "invalid_transfer_number"
                 ? t("transferInvalid")
-                : (data?.error ?? t("errSaveFailed")),
+                : // Any other code: our sentence, never the code.
+                  t("errSaveFailed"),
         );
         return;
       }
@@ -829,7 +832,9 @@ export function ConfigForm({
       // de setup reflète l'état fraîchement sauvegardé (ex: numéro WhatsApp
       // renseigné → étape "Recap WhatsApp" passe au vert sans reload manuel).
       router.refresh();
-    });
+    };
+    // A lost connection during any step: said in the dock, the form stays as typed.
+    startTransition(() => save().catch(() => setError(t("errSaveFailed"))));
   };
 
   // ─── TILES — métadata + summary dynamiques ───────────────────────────
