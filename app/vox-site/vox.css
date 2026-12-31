@@ -413,6 +413,12 @@
       scroll-behavior: smooth;
     }
   }
+  /* The account's sticky top bar (.vx-app__bar, below 900 px only): a control reached with Tab stops below it. */
+  @media (max-width: 56.249rem) {
+    html:has(.vx-app__bar) {
+      scroll-padding-block-start: calc(var(--vx-hit) + var(--vx-space-6));
+    }
+  }
   body {
     margin: 0;
     background: var(--vx-surface);
@@ -5867,11 +5873,8 @@
   .vx-app__icon {
     flex: none;
   }
-  /* A control reached with Tab stops below the bar, never under it (the bar is there below 900 px only). */
+  /* The page's scroll padding (Base) already clears the bar. */
   @media (max-width: 56.249rem) {
-    html:has(.vx-app__bar) {
-      scroll-padding-block-start: calc(var(--vx-hit) + var(--vx-space-6));
-    }
     .vx-agent-test,
     .vm-test[id] {
       scroll-margin-block-start: 0;
