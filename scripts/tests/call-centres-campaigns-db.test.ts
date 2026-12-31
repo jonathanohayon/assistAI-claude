@@ -383,6 +383,22 @@ async function main() {
     assert.equal(kept.status, 200);
     const { name, tries, callingHours, captureFields } = kept.json.campaign as Row;
     assert.deepEqual({ name, tries, callingHours, captureFields }, longest);
+
+    // A name is counted as it is sent, by its length in JavaScript: 160 pass, one more is refused.
+    const change = (sent: string) => post(`campaigns/${id(5)}`, { campaign: { ...longest, name: sent } });
+    for (const [i, sent] of [` ${"x".repeat(158)} `, " ".repeat(159) + "x", "\u{1f642}".repeat(80)].entries()) {
+      const made = await post("campaigns", { campaign: { ...settings, name: sent }, requestId: id(0x51 + i) });
+      for (const { status, json } of [made, await change(sent)]) assert.deepEqual([status, (json.campaign as Row).name], [200, sent]);
+      const before = [await kit.storedRow(id(5)), await count()];
+      for (const more of [`${sent} `, ` ${sent}`]) {
+        assert.equal(more.length, 161);
+        assert.deepEqual(await post("campaigns", { campaign: { ...settings, name: more }, requestId: id(0x50) }), refused("invalid_campaign", 400));
+        assert.deepEqual(await change(more), refused("invalid_campaign", 400));
+      }
+      assert.deepEqual([await kit.storedRow(id(5)), await count()], before);
+    }
+    for (const blank of ["", " ", "\n\t "]) assert.deepEqual(await change(blank), refused("invalid_campaign", 400));
+    console.log("ok: a name of 160 as it is sent, no more");
     console.log(`ok: ${cases.length} settings refused, for a new one and for a change; the longest one kept`);
   }
 

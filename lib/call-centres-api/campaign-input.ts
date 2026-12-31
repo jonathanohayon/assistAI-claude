@@ -10,6 +10,7 @@ import { CALL_CENTRES_TIME_ZONE } from "./site";
 
 /** The largest request body read, in bytes: the longest valid campaign is far under it. */
 export const MAX_CAMPAIGN_BODY_BYTES = 256 * 1024;
+/** Of the name as it is sent, the spaces around it included. */
 const NAME_MAX = 160;
 const DAY = { min: 0, max: 6 };
 const MINUTE = { min: 0, max: 24 * 60 };
@@ -51,7 +52,7 @@ function hoursRefusal({ days, windows }: CampaignHours): CampaignRefusal | null 
 export function checkCampaignInput(input: Record<string, unknown>, finished: CampaignHours | null = null): CampaignCheck {
   const refuse = (code: CampaignRefusal): CampaignCheck => ({ ok: false, code });
   const { name, callingHours, tries, captureFields } = input;
-  if (!isText(name) || name.trim() === "" || name.trim().length > NAME_MAX) return refuse("invalid_campaign");
+  if (!isText(name) || name.trim() === "" || name.length > NAME_MAX) return refuse("invalid_campaign");
   if (!isWhole(tries, { min: 1, max: MAX_TRIES }) || !isObject(callingHours) || !Array.isArray(captureFields)) return refuse("invalid_campaign");
   if (callingHours.timeZone !== CALL_CENTRES_TIME_ZONE) return refuse("invalid_time_zone");
   const hours = readHours(callingHours);
