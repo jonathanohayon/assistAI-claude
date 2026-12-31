@@ -414,13 +414,30 @@ async function main() {
     const test = (cid: string, phoneNumber: string) => ask(testCall, "POST", cid, ONE, { phoneNumber });
     assert.deepEqual([await test(id(1), "x"), await test(id(2), "x"), await test("not-an-id", "x")], [MANAGED, { status: 400, json: { error: "invalid_phone" } }, { status: 400, json: { error: "invalid_phone" } }]);
     assert.deepEqual(await test(id(1), "+33199000009"), MANAGED);
-    await db.execute(sql`UPDATE account_product_trials SET ends_at = now() - interval '1 hour' WHERE user_id = ${ONE}`);
-    for (const viewer of [ONE, ADMIN]) {
-      const over = async (cid: string) => ask(testCall, "POST", cid, viewer, { phoneNumber: "+33199000009" });
-      assert.equal((await over(id(2))).status, 403);
-      assert.deepEqual(await over(id(1)), MANAGED);
+    assert.deepEqual([(await ask(testCall, "POST", id(2), ONE)).status, await ask(testCall, "POST", id(1), ONE)], [400, MANAGED], "no body");
+    // Each reason the account itself is refused for: the campaign beside gets it, the app's never does.
+    const SALES = JSON.stringify({ base: "sales", addons: [] });
+    const account = async (over: { status?: string; paidDaysAgo?: number; products?: string; trialDays?: number }) => {
+      await db.execute(sql`UPDATE users SET subscription_status = ${over.status ?? "trialing"}, products = ${over.products ?? null}::jsonb,
+        paid_until = now() - make_interval(days => ${over.paidDaysAgo ?? null}::int) WHERE id = ${ONE}`);
+      await db.execute(sql`UPDATE account_product_trials SET ends_at = now() + make_interval(days => ${over.trialDays ?? 5}::int) WHERE user_id = ${ONE}`);
+    };
+    for (const [error, over, viewers] of [
+      ["plan_feature_required", { trialDays: 0 }, [ONE]], // an admin has no plan to hold
+      ["sales_trial_ended", { trialDays: 0, products: SALES }, [ONE, ADMIN]],
+      ["subscription_expired", { status: "expired", paidDaysAgo: 4, products: SALES }, [ONE, ADMIN]],
+    ] as const) {
+      await account(over);
+      const before = await everything();
+      for (const viewer of viewers) {
+        const refused = (cid: string) => ask(testCall, "POST", cid, viewer, { phoneNumber: "+33199000009" });
+        const beside = await refused(id(2));
+        assert.deepEqual([beside.status, beside.json.error], [403, error]);
+        assert.deepEqual(await refused(id(1)), MANAGED, error);
+      }
+      assert.equal(await everything(), before, error);
     }
-    await db.execute(sql`UPDATE account_product_trials SET ends_at = now() + interval '5 days' WHERE user_id = ${ONE}`);
+    await account({});
     console.log("ok: a test call on one of the app's campaigns is refused as such, whatever else holds");
   }
 
