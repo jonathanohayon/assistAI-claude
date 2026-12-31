@@ -127,6 +127,7 @@ export async function campaignsKit() {
         phoneNumber: over.phones?.[callableTotal - 1 - i] ?? newPhone(),
         attempts: i < called ? 1 : 0,
         status: i >= callableTotal - remaining ? "queued" : i < inCall ? "calling" : i < called ? "completed" : "skipped",
+        ...(i < inCall && i < callableTotal - remaining ? { callState: "in_call", callStateAt: new Date() } : {}),
       })),
     );
   }

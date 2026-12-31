@@ -137,12 +137,13 @@ async function main() {
 
     // Contacts: the owner's own test calls are in no count.
     const add = (status: string, attempts: number, vars = "{}") =>
-      db.execute(sql`INSERT INTO campaign_contacts (campaign_id, user_id, phone_number, status, attempts, vars) VALUES (${id(1)}, ${ONE}, ${kit.newPhone()}, ${status}, ${attempts}, ${vars}::jsonb)`);
+      db.execute(sql`INSERT INTO campaign_contacts (campaign_id, user_id, phone_number, status, attempts, vars, call_state, call_state_at)
+        VALUES (${id(1)}, ${ONE}, ${kit.newPhone()}, ${status}, ${attempts}, ${vars}::jsonb, ${status === "calling" ? "ringing" : ""}, now())`);
     for (const status of ["queued", "claimed", "calling", "completed", "failed", "no_answer", "voicemail", "busy"]) await add(status, status === "queued" ? 0 : 1);
     await add("queued", 1);
     await add("skipped", 0);
     await add("calling", 1, '{"__test":"true"}');
-    assert.deepEqual((await one(1)).progress, { callableTotal: 10, called: 8, done: 6, remaining: 2, held: 0, inCall: 2 });
+    assert.deepEqual((await one(1)).progress, { callableTotal: 10, called: 7, done: 6, remaining: 3, held: 0, inCall: 1 });
 
     // Each reason, and which one is said when several hold.
     const window = (over: Row) => db.execute(sql`UPDATE campaigns SET call_window = (call_window - 'pausedBecause' - 'brake') || ${JSON.stringify(over)}::jsonb WHERE id = ${id(1)}`);
@@ -185,6 +186,84 @@ async function main() {
       assert.equal((await get(`campaigns/${id(1)}`)).status, 200);
     }
     console.log("ok: one campaign: its contacts, its reasons, a stored value that can't be read");
+  }
+
+  // ── A contact's calls, at the moment of the read ───────────────────────
+  {
+    const { NO_RESULT, noResultSql } = await import("../../lib/call-centres-api/contact-state");
+    const { runCampaignRelease } = await import("../../lib/campaigns/release");
+    assert.equal(NO_RESULT, "no_result");
+    await kit.wipe();
+    await kit.setAgent(ONE, {});
+    let last = 0;
+    const contact = async (over: { status: string; attempts?: number; state?: string; minutes?: number }) => {
+      const cid = id(0x900 + ++last);
+      await db.execute(sql`INSERT INTO campaign_contacts (id, campaign_id, user_id, phone_number, status, attempts, call_state, call_state_at) VALUES
+        (${cid}, ${id(1)}, ${ONE}, ${kit.newPhone()}, ${over.status}, ${over.attempts ?? 1}, ${over.state ?? ""}, now() - make_interval(mins => ${over.minutes ?? 0}::int))`);
+      return cid;
+    };
+    const withoutResult = async () =>
+      ((await db.execute(sql`SELECT id FROM campaign_contacts WHERE ${noResultSql("campaign_contacts")} ORDER BY id`)) as unknown as { id: string }[]).map((c) => c.id);
+    const agree = async (progress: Row) => {
+      for (const c of [(await get("campaigns?limit=5")).json.items as Row[], [await one(1)]]) assert.deepEqual(c[0].progress, progress);
+    };
+    const release = () => runCampaignRelease({ mode: "on", log: () => {} });
+
+    for (const state of ["running", "paused", "finished"] as const) {
+      await kit.wipe();
+      await kit.plant(ONE, mock(1, { state }));
+      // Claimed: it still waits.
+      await contact({ status: "claimed" });
+      await agree({ callableTotal: 1, called: 0, done: 0, remaining: 1, held: 0, inCall: 0 });
+      await contact({ status: "claimed", attempts: 2 });
+      await agree({ callableTotal: 2, called: 1, done: 0, remaining: 2, held: 0, inCall: 0 });
+      // In progress for 89 minutes, then for 91.
+      const old = await contact({ status: "calling", state: "in_call", minutes: 89 });
+      await agree({ callableTotal: 3, called: 2, done: 0, remaining: 2, held: 0, inCall: 1 });
+      assert.deepEqual(await withoutResult(), []);
+      await db.execute(sql`UPDATE campaign_contacts SET call_state_at = now() - interval '91 minutes' WHERE id = ${old}`);
+      const after = { callableTotal: 3, called: 2, done: 1, remaining: 2, held: 0, inCall: 0 };
+      await agree(after);
+      assert.deepEqual(await withoutResult(), [old]);
+      // The same once released.
+      await release();
+      assert.deepEqual((await db.execute(sql`SELECT status FROM campaign_contacts WHERE id = ${old}`))[0], { status: "failed" });
+      await agree(after);
+      assert.deepEqual(await withoutResult(), [old]);
+    }
+
+    // Beside it, each other way to end: none has this reason.
+    await kit.wipe();
+    await kit.plant(ONE, mock(1, { state: "running" }));
+    const resultRoute = (await import("../../app/api/agent/campaign-result/route")) as unknown as { POST: (req: Request) => Promise<Response> };
+    const { NextRequest } = await import("next/server");
+    process.env.INTERNAL_SECRET = "mock-internal-secret";
+    const tell = async (contactId: string, outcome: string) => {
+      const res = await resultRoute.POST(
+        new NextRequest("https://app.example.com/x", {
+          method: "POST",
+          headers: { "x-internal-secret": "mock-internal-secret" },
+          body: JSON.stringify({ campaignId: id(1), contactId, outcome, transcript: [], durationSeconds: 0 }),
+        }),
+      );
+      assert.equal(res.status, 200);
+    };
+    const failed = await contact({ status: "calling", state: "ringing" });
+    await tell(failed, "failed");
+    await contact({ status: "failed" }); // without a call state
+    await contact({ status: "failed", state: "not_placed" });
+    for (const status of ["completed", "no_answer", "busy", "voicemail", "skipped"]) await contact({ status, state: "ended" });
+    assert.deepEqual(await withoutResult(), []);
+    // A first call nobody answered has its result; the second one has none.
+    const second = await contact({ status: "calling", state: "ringing" });
+    await tell(second, "no_answer");
+    await db.execute(sql`UPDATE campaign_contacts SET status = 'calling', attempts = 2, call_state = 'dialing', call_state_at = now() - interval '91 minutes' WHERE id = ${second}`);
+    await release();
+    assert.deepEqual(await withoutResult(), [second]);
+    // Its result comes after all: the reason goes.
+    await tell(second, "failed");
+    assert.deepEqual(await withoutResult(), []);
+    console.log("ok: in a call, waiting, or without a result: the same at every read, released or not");
   }
 
   // ── 5. A creation ──────────────────────────────────────────────────────

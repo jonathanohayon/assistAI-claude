@@ -16,6 +16,7 @@ import { agentRefusal } from "./call-texts";
 import { pausedBecauseOf } from "./campaign-pause";
 import { campaignFromRow, NO_PROGRESS, statusesOf, type Campaign, type CampaignState, type Progress } from "./campaign-row";
 import { isAppCampaignSql, isBrakedSql } from "./campaign-window";
+import { inCallSql, triesSql, waitingSql } from "./contact-state";
 
 export const theCampaignsOf = (accountId: string) => and(eq(campaigns.userId, accountId), isAppCampaignSql());
 export const theCampaign = (accountId: string, id: string) => and(eq(campaigns.id, id), theCampaignsOf(accountId));
@@ -25,17 +26,19 @@ export async function hasAppCampaign(accountId: string, id: string): Promise<boo
   return known !== undefined;
 }
 
+const CONTACT = "campaign_contacts";
+
 /** Its contacts counted once each. The owner's own test calls are not among them. */
 async function progressOf(ids: string[]): Promise<Map<string, Progress>> {
   if (ids.length === 0) return new Map();
-  const { status, attempts, campaignId } = campaignContacts;
+  const { campaignId } = campaignContacts;
   const rows = await db
     .select({
       campaignId,
       callableTotal: sql<number>`count(*)::int`,
-      called: sql<number>`count(*) FILTER (WHERE ${attempts} > 0)::int`,
-      remaining: sql<number>`count(*) FILTER (WHERE ${status} = 'queued')::int`,
-      inCall: sql<number>`count(*) FILTER (WHERE ${status} IN ('claimed', 'calling'))::int`,
+      called: sql<number>`count(*) FILTER (WHERE ${triesSql(CONTACT)} > 0)::int`,
+      remaining: sql<number>`count(*) FILTER (WHERE ${waitingSql(CONTACT)})::int`,
+      inCall: sql<number>`count(*) FILTER (WHERE ${inCallSql(CONTACT)})::int`,
     })
     .from(campaignContacts)
     .where(and(inArray(campaignId, ids), notTestContactSql()))
@@ -116,7 +119,7 @@ export async function readSharedContacts(accountId: string, id: string): Promise
   const waiting = db
     .selectDistinct({ phoneNumber: campaignContacts.phoneNumber })
     .from(campaignContacts)
-    .where(and(eq(campaignContacts.campaignId, id), eq(campaignContacts.status, "queued"), notTestContactSql()));
+    .where(and(eq(campaignContacts.campaignId, id), waitingSql(CONTACT), notTestContactSql()));
   return db
     .select({ campaignId: campaigns.id, name: campaigns.name, count: sql<number>`count(DISTINCT ${campaignContacts.phoneNumber})::int` })
     .from(campaigns)

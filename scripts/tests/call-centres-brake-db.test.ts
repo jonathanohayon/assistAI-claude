@@ -237,7 +237,7 @@ async function main() {
     await setAside(ONE, id(1), a);
     await setAside(ONE, id(1), b);
     const progress = async () => ((await call("GET", `campaigns/${id(1)}`, ONE)).json.campaign as Row).progress;
-    assert.deepEqual(await progress(), { callableTotal: 5, called: 1, done: 2, remaining: 2, held: 0, inCall: 1 });
+    assert.deepEqual(await progress(), { callableTotal: 5, called: 0, done: 2, remaining: 3, held: 0, inCall: 0 });
     assert.equal((await call("POST", `campaigns/${id(1)}/state`, ONE, { action: "pause" })).status, 200);
     assert.deepEqual(await inApp(1), ["paused", null]);
     assert.equal((await change(4)).status, 200);
