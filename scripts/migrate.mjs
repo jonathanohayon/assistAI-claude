@@ -33,7 +33,7 @@ if (!url) {
 }
 
 const MIGRATIONS_FOLDER = "./drizzle";
-const client = postgres(url, { max: 1, prepare: false, fetch_types: false });
+const client = postgres(url, { max: 1, prepare: false });
 // The applied-migration log (scripts/lib/migrate-log.mjs) is FAIL-OPEN: any
 // error in it prints one "[migrate] log unavailable" line and never changes
 // the migration, its failure path or the exit code.
@@ -84,7 +84,7 @@ try {
 if (process.env.ADMIN_EMAIL && process.env.ADMIN_PASSWORD) {
   try {
     const { default: bcrypt } = await import("bcryptjs");
-    const sql = postgres(url, { max: 1, prepare: false, fetch_types: false });
+    const sql = postgres(url, { max: 1, prepare: false });
     try {
       const email = process.env.ADMIN_EMAIL.trim().toLowerCase();
       // SITE2: the admin account lives on the reception site; same lookup
