@@ -49,6 +49,9 @@ export function CheckInbox({
   const [notice, setNotice] = useState<Notice | null>(null);
   const [fieldError, setFieldError] = useState<FieldError | null>(null);
   const [pending, setPending] = useState(false);
+  // Where the keyboard goes once the answer is on the page: the field to correct, or the button just pressed
+  // (disabled while it waits, it lost the focus). A new object per answer: the same one twice moves it twice.
+  const [back, setBack] = useState<{ id: string } | null>(null);
   const emailRef = useRef<HTMLInputElement>(null);
   const codeRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
@@ -61,6 +64,9 @@ export function CheckInbox({
   useEffect(() => {
     if (step === "password") passwordRef.current?.focus();
   }, [step]);
+  useEffect(() => {
+    if (back) document.getElementById(back.id)?.focus();
+  }, [back]);
 
   const submitCode = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -76,6 +82,7 @@ export function CheckInbox({
     }
     setNotice({ tone: "error", key: r === "rate_limited" ? "codeLimited" : "errInvalidCode" });
     codeRef.current?.select();
+    setBack({ id: r === "rate_limited" ? "signup-code-submit" : "signup-code" });
   };
 
   const submitPassword = async (e: FormEvent<HTMLFormElement>) => {
@@ -100,9 +107,11 @@ export function CheckInbox({
     } else if (r === "setup_expired") {
       setStep("code");
       setNotice({ tone: "error", key: "setupExpired" });
+      setBack({ id: "signup-resend" });
     } else {
       // Step 2 stays, the token kept: a 429 → « dans quelques minutes », else « plus tard ».
       setNotice({ tone: "info", key: r === "rate_limited" ? "retrySoon" : "retryLater" });
+      setBack({ id: "signup-password-submit" });
     }
   };
 
@@ -114,6 +123,7 @@ export function CheckInbox({
     const r = await resendSignupCode(email.trim(), { fetch: (u, i) => fetch(u, i) });
     setNotice({ tone: "info", key: r === "rate_limited" ? "resendRateLimited" : "resendNeutral" });
     setPending(false);
+    setBack({ id: "signup-resend" });
   };
 
   const noticeLine = notice ? (
@@ -176,6 +186,7 @@ export function CheckInbox({
                 {/* dir="ltr": a code reads left to right, in Hebrew too. */}
                 <input
                   ref={codeRef}
+                  id="signup-code"
                   name="code"
                   type="text"
                   required
@@ -191,13 +202,13 @@ export function CheckInbox({
                 </span>
               </label>
 
-              <button type="submit" disabled={pending} aria-busy={pending || undefined} className={SUBMIT}>
+              <button type="submit" id="signup-code-submit" disabled={pending} aria-busy={pending || undefined} className={SUBMIT}>
                 {pending ? t("verifying") : t("submitButton")}
               </button>
 
               <p className="flex flex-wrap items-center justify-center gap-x-1.5 text-xs text-[var(--color-muted-foreground)]">
                 <span>{t("notReceived")}</span>
-                <button type="button" onClick={resend} disabled={pending} className={TEXT_LINK}>
+                <button type="button" id="signup-resend" onClick={resend} disabled={pending} className={TEXT_LINK}>
                   {t("resendButton")}
                 </button>
               </p>
@@ -251,7 +262,7 @@ export function CheckInbox({
                 {errorOf("confirmation")}
               </label>
 
-              <button type="submit" disabled={pending} aria-busy={pending || undefined} className={SUBMIT}>
+              <button type="submit" id="signup-password-submit" disabled={pending} aria-busy={pending || undefined} className={SUBMIT}>
                 {pending ? t("passwordPending") : t("passwordSubmit")}
               </button>
             </form>
