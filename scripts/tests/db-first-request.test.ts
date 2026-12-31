@@ -51,7 +51,7 @@ async function main() {
   assert.equal(asked.length, 2);
   assert.match(asked[0], /the site asks/);
   assert.match(asked[1], /begin/);
-  assert.equal(left.length, 0, "every answer has its reader");
+  assert.equal(left.length, 0, "nothing is left over");
   console.log("ok: 1. the first request on a connection is ours, and its answer comes to us");
 
   // 2. The same for the migrations' connections.
@@ -77,8 +77,8 @@ async function main() {
     "lib/connectors/page.ts": 1, // [1]: calls-is-test-db
     "lib/events/orphan-scrub-run.ts": 3, // in a condition: orphan-events-scrub-db
   };
-  const LIST = /\barray_agg\s*\(|\b(?:any|all)\s*\(\s*\$\{|\bunnest\s*\(|\bARRAY\[|'\{\}'::\w+\[\]|\bsql\.param\s*\(|\bstring_to_array\s*\(/gi;
-  assert.equal("x = ANY(${ids}) array_agg(a) unnest(b)".match(LIST)?.length, 3);
+  const LIST = /\barray_agg\s*\(|\b(?:any|all)\s*\(\s*\$\{|\bunnest\s*\(|\bARRAY\[|'\{\}'::\w+\[\]|\bsql\.param\s*\(|\bsql\.array\s*\(|\b(?:string|regexp_split)_to_array\s*\(|\bregexp_match\s*\(/gi;
+  assert.equal("x = ANY(${ids}) array_agg(a) unnest(b) sql.array(c) regexp_match(d, e) regexp_split_to_array(f, g)".match(LIST)?.length, 6);
   const found: Record<string, number> = {};
   const { execFileSync } = await import("node:child_process");
   for (const file of execFileSync("git", ["ls-files", "-co", "--exclude-standard", "app", "lib"], { encoding: "utf8" }).split("\n")) {
