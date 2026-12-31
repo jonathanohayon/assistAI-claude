@@ -413,6 +413,12 @@
       scroll-behavior: smooth;
     }
   }
+  /* The account's sticky top bar (.vx-app__bar, below 900 px only): a control reached with Tab stops below it. */
+  @media (max-width: 56.249rem) {
+    html:has(.vx-app__bar) {
+      scroll-padding-block-start: calc(var(--vx-hit) + var(--vx-space-6));
+    }
+  }
   body {
     margin: 0;
     background: var(--vx-surface);
@@ -3536,6 +3542,12 @@
     gap: 4px;
     line-height: var(--vx-lh-snug);
   }
+  /* Below 900 px the step's name is said by the stepper and the heading just above: the card's own is not shown (it still names the card). */
+  @media (max-width: 56.249rem) {
+    .vx-wizard__main[data-title-said] > .vx-panel > .vx-panel__head {
+      display: none;
+    }
+  }
   .vx-wizard__intro {
     margin: 0;
     max-width: 40rem;
@@ -5861,6 +5873,13 @@
   .vx-app__icon {
     flex: none;
   }
+  /* The page's scroll padding (Base) already clears the bar. */
+  @media (max-width: 56.249rem) {
+    .vx-agent-test,
+    .vm-test[id] {
+      scroll-margin-block-start: 0;
+    }
+  }
   .vx-app__bar {
     position: sticky;
     inset-block-start: 0;
@@ -6107,7 +6126,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: var(--vx-text-body-sm);
+    font-size: var(--vx-text-caption);
     font-weight: var(--vx-weight-semibold);
   }
   /* (a) the plan line never clips: it wraps */

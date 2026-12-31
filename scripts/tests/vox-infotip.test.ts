@@ -149,6 +149,8 @@ async function main() {
       const tall = { width: 352, height: 2000 };
       const p = placeInfoTip(A(bottomY), tall, vp, { source: "focus", scrollRoom: 5000 });
       assert.equal(bottomY - p.scrollBy, G, "a too-tall note: the « i » ends at the top gutter, still on screen");
+      const bar = placeInfoTip(A(bottomY), tall, vp, { source: "focus", scrollRoom: 5000, top: 68 });
+      assert.deepEqual([bar.side, bottomY - bar.scrollBy], ["below", 68], "with a sticky top bar: the « i » ends below it");
       assert.equal(p.maxHeight, vp.height - 2 * G - 28 - INFO_TIP_GAP, "a too-tall note: all the room below the « i » (it scrolls inside)");
     }
     // The page can scroll only part of the way: MIN is the floor (below if the partial scroll gives MIN, else up).

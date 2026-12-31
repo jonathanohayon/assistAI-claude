@@ -25,6 +25,7 @@ import type { CheckInboxProps } from "@/lib/auth/check-inbox";
 
 import { AuthNotice, AuthPanel } from "./AuthPanel";
 import { Button, TextLink } from "./Button";
+import { EmailField } from "./EmailField";
 import { Field, Input } from "./Field";
 import { PageHead } from "./Section";
 
@@ -198,16 +199,7 @@ export function VerifyEmailForm({
     <PageHead label={t("auth.rail")} title={t("auth.verify.h1")} lede={t("auth.verify.lede", { digits })} />,
     <form key="code" onSubmit={onSubmitCode} className="vx-auth__form">
       {notice}
-      <Field id="vx-verify-email" label={t("auth.fields.email")}>
-        <Input
-          name="email"
-          type="email"
-          autoComplete="email"
-          required
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-        />
-      </Field>
+      <EmailField id="vx-verify-email" value={email} onChange={(e) => setEmail(e.target.value)} />
       <Field id="vx-verify-code" label={t("auth.fields.code")} help={t("auth.fields.codeHelp", { digits })}>
         <Input
           name="code"

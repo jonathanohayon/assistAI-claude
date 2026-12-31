@@ -21,7 +21,7 @@ export function Switch({
   checked?: boolean;
   defaultChecked?: boolean;
   onCheckedChange?: (next: boolean) => void;
-  /** Words for the two states; default "Activé" / "Désactivé". */
+  /** Words for the two states; default "Activé" / "Désactivé". "" where the label already says it. */
   stateLabels?: { on: string; off: string };
   disabled?: boolean;
   /** Its own change is running: no effect meanwhile, but the keyboard's focus stays (Button.tsx). */
@@ -32,6 +32,7 @@ export function Switch({
   const [inner, setInner] = useState(defaultChecked);
   const on = checked ?? inner;
   const words = stateLabels ?? { on: t("switchOn"), off: t("switchOff") };
+  const word = on ? words.on : words.off;
   return (
     <button
       type="button"
@@ -50,9 +51,11 @@ export function Switch({
     >
       <span className="vx-switch__track" aria-hidden="true" />
       <span>{label}</span>
-      <span className="vx-switch__state" aria-hidden="true">
-        {on ? words.on : words.off}
-      </span>
+      {word ? (
+        <span className="vx-switch__state" aria-hidden="true">
+          {word}
+        </span>
+      ) : null}
     </button>
   );
 }

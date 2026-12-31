@@ -111,7 +111,9 @@ export function InfoTip({ content, topic }: { content: InfoTipContent; topic: st
       return { x: b.x, y: b.y, width: b.width, height: b.height };
     };
     const scrollRoom = mayScroll ? Math.max(0, doc.scrollHeight - (window.scrollY + window.innerHeight)) : 0;
-    let p = placeInfoTip(box(), pop, viewport, { source, scrollRoom });
+    // The page's own scroll padding: the room its sticky top bar takes (vox.css; none on wide screens).
+    const top = parseFloat(getComputedStyle(doc).scrollPaddingTop) || 0;
+    let p = placeInfoTip(box(), pop, viewport, { source, scrollRoom, top });
     if (p.scrollBy > 0) {
       // Just enough for the note's minimum below the « i »; instant (vox has no scroll-motion token, and
       // reduced motion asks for none). Then placed from the « i »'s real box: if the page moved less

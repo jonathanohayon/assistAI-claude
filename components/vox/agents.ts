@@ -33,6 +33,8 @@ export type VoxAgent = {
   /** The picture its owner chose (lib/connectors/avatars.ts); absent = the initial. */
   avatar?: string;
   derived: boolean;
+  /** Still the demo agent (its address is the demo's). */
+  demo?: true;
   /** E.164 of the agent's own number; null for the derived card (main number) or no number yet. */
   number: string | null;
   numberLine: "own" | "main" | "none";
@@ -72,6 +74,7 @@ export function voxAgentOf(c: ConnectorView): VoxAgent {
     name: c.name,
     ...(c.avatar ? { avatar: c.avatar } : {}),
     derived: c.derived,
+    ...(c.demo ? { demo: c.demo } : {}),
     number: numberLine === "own" ? c.numberE164 : null,
     numberLine,
     mainNumber: c.derived ? c.numberE164 : null,
@@ -159,16 +162,17 @@ export function voxAgentsView(page: ConnectorsPageView, access: VoxAccess, ready
  *   used     = the trial's one number is already used (the claim gate's word);
  *   none     = nothing: a subscription past its grace, a returning / deferred account (its own line speaks), or a
  *              trial whose minutes are used up (the claim gate does not look at them; no call would be taken);
- *   included = anything else, as before (a paid account, a trial whose number is free, or not known).
+ *   trial    = a running trial whose number is free, or not known: « inclus dans l'essai »;
+ *   included = a paid account, as before.
  */
-export type NumberPromise = "included" | "used" | "over" | "none";
+export type NumberPromise = "included" | "trial" | "used" | "over" | "none";
 export function numberPromise(a: { inTrial: boolean; callsPaused: CallsPausedCause | null; refusal: NumberGateRefusal | null; ownLine: boolean }): NumberPromise {
   if (a.callsPaused === "expired") return "none";
   if (!a.inTrial) return "included";
   if (a.ownLine) return "none";
   if (a.callsPaused === "trial") return "over";
   if (a.refusal === "number_entitlement_trial_used") return "used";
-  return a.callsPaused === "minutes" ? "none" : "included";
+  return a.callsPaused === "minutes" ? "none" : "trial";
 }
 
 /**
