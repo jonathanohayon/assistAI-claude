@@ -34,7 +34,7 @@ export type Campaign = CampaignInput & {
   startedAt: string | null;
   finishedAt: string | null;
   pausedBecause: string | null;
-  endedBecause: null;
+  endedBecause: string | null;
 };
 
 type Field = Row["extractionSchema"][number];
@@ -90,6 +90,6 @@ export function campaignFromRow(row: Row, now: { agent: Goal | null; progress: P
     startedAt: row.startedAt?.toISOString() ?? null,
     finishedAt: row.completedAt?.toISOString() ?? null,
     pausedBecause: now.pausedBecause,
-    endedBecause: null,
+    endedBecause: state === "finished" ? (windowOf(row).endedBecause ?? null) : null,
   };
 }

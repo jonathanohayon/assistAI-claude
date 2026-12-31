@@ -1,6 +1,6 @@
 // Calls are not open: no campaign of the call-centres app is started, resumed
 // or called.
-//   1. what the code may write: such a campaign is only ever paused;
+//   1. what the code may write: such a campaign is only ever paused or ended;
 //   2. every action of the app and of the dashboard, for every kind of
 //      account, whatever CAMPAIGN_DISPATCH says;
 //   3. forced to run in the database: at every hour of a week, the real cron
@@ -19,21 +19,24 @@ const CLOSED = "calls are not open (scripts/tests/call-centres-calls-closed-db.t
 const codeOf = (file: string) => readFileSync(file, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/.*$/gm, "$1");
 
 // ── 1. What the code may write ───────────────────────────────────────────
-/** What is wrong in the writes to campaigns of `code`: any state given but "paused". */
+/** What is wrong in the writes to campaigns of `code`: any state given but these, and a running one wherever it is spelled. */
+const MAY_WRITE = ['"paused"', '"completed"'];
 function opens(code: string): string[] {
   const wrong: string[] = [];
   for (const [, verb, written] of code.matchAll(/\.(update|insert)\(\s*campaigns\s*\)([\s\S]*?)(?=\.where\(|\.returning\(|\.onConflict|;)/g)) {
-    for (const [, state] of written.matchAll(/(?<![.\w])status\b\s*:?\s*([^,}\n]*)/g)) if (verb === "insert" || state.trim() !== '"paused"') wrong.push(`${verb}: ${state.trim()}`);
+    for (const [, state] of written.matchAll(/(?<![.\w])status\b\s*:?\s*([^,}\n]*)/g)) if (verb === "insert" || !MAY_WRITE.includes(state.trim())) wrong.push(`${verb}: ${state.trim()}`);
   }
   if (/\b(UPDATE|INTO)\s+("?campaigns"?|\$\{\s*campaigns\s*\})(?!\w)/i.test(code)) wrong.push("raw SQL");
+  if (/(?<![.\w])status\b\s*:\s*["'`]running/.test(code)) wrong.push("running");
   return wrong;
 }
 for (const text of [
-  'db.update(campaigns).set({ status: "running" }).where(x)',
+  'db.update(campaigns).set({ status: "archived" }).where(x)',
   "db.update(campaigns).set({ name, status: next }).where(x)",
   "db.update(campaigns).set({ status }).where(x)",
   'db.insert(campaigns).values({ status: "paused" }).returning()',
   "sql`UPDATE campaigns SET status = 'running'`",
+  'const next = { status: "running" }; db.update(campaigns).set({ ...next }).where(x)',
 ]) assert.equal(opens(text).length, 1, text);
 assert.deepEqual(opens('db.update(campaigns).set({ ...(a.status === "running" ? { status: "paused" } : {}) }).where(eq(campaigns.status, "running"))'), []);
 {
@@ -42,7 +45,7 @@ assert.deepEqual(opens('db.update(campaigns).set({ ...(a.status === "running" ? 
   const writers = files.filter((file) => /\.(update|insert)\(\s*campaigns\s*\)/.test(codeOf(file)));
   assert.ok(writers.length >= 3, "the writers are found");
   for (const file of [...files, "lib/campaigns/managed-campaign.ts"]) assert.deepEqual(opens(codeOf(file)), [], `${file}: ${CLOSED}`);
-  console.log("ok: the app's campaigns are only ever paused");
+  console.log("ok: the app's campaigns are only ever paused or ended");
 }
 
 const url = process.env.CALL_CENTRES_CALLS_CLOSED_DB_URL;
@@ -107,7 +110,7 @@ async function main() {
           return route[method](new NextRequest(target, { method, body: JSON.stringify(body) }), { params: Promise.resolve({ id: id(1) }) });
         };
         const actions: [string, boolean, () => Promise<{ status: number }>][] = [
-          ...["start", "resume", "confirm", "pause"].map((action) => [`app: ${action}`, action !== "pause", () => call("POST", `campaigns/${id(1)}/state`, account, { action })] as [string, boolean, () => Promise<{ status: number }>]),
+          ...["start", "resume", "confirm", "pause", "finish"].map((action) => [`app: ${action}`, !/pause|finish/.test(action), () => call("POST", `campaigns/${id(1)}/state`, account, { action })] as [string, boolean, () => Promise<{ status: number }>]),
           ["app: a change", false, () => call("POST", `campaigns/${id(1)}`, account, { campaign: settings })],
           ["app: a creation", false, () => call("POST", "campaigns", account, { campaign: settings, requestId: id(9) })],
           ...[account, ADMIN].flatMap((viewer) => {

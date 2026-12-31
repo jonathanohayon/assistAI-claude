@@ -6,7 +6,7 @@ import { callCentresRoute, readJsonObject } from "@/lib/call-centres-api/gate";
 import { isUuid } from "@/lib/uuid";
 
 // POST /api/internal/call-centres/v1/campaigns/{id}/state   (x-cc-secret, x-cc-session, x-cc-expected-account)
-// Body: { action }: start, pause, resume or confirm.
+// Body: { action }: start, pause, resume, confirm or finish.
 // 200 { campaign } · 400 invalid_request · 401 signed_out · 404 not_found ·
 // 409 account_changed, invalid_transition, then activation_needed.
 export const POST = callCentresRoute(async (req, { id }: { id: string }) => {

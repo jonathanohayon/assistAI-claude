@@ -35,7 +35,7 @@ export function mockEnv(url: string): Ambient {
 
 /** A row planted from what the app reads of it. `now`: beside what the row says. */
 export type Planted = Pick<Campaign, "id" | "state" | "name" | "callingHours" | "tries" | "captureFields" | "progress"> &
-  Partial<Pick<Campaign, "createdAt" | "successRule" | "startedAt" | "finishedAt" | "pausedBecause">>;
+  Partial<Pick<Campaign, "createdAt" | "successRule" | "startedAt" | "finishedAt" | "pausedBecause" | "endedBecause">>;
 
 export async function campaignsKit() {
   const { NextRequest } = await import("next/server");
@@ -112,7 +112,7 @@ export async function campaignsKit() {
       successCriteria: c.successRule ?? "",
       extractionSchema: columnFields(c.captureFields),
       retryRules: { maxAttempts: c.tries, retryOn: ["no_answer", "busy", "voicemail"], backoffMinutes: 60 },
-      callWindow: { ...newWindow({ days, windows }), ...over.window } as (typeof campaigns.$inferInsert)["callWindow"],
+      callWindow: { ...newWindow({ days, windows }), ...(c.endedBecause ? { endedBecause: c.endedBecause } : {}), ...over.window } as (typeof campaigns.$inferInsert)["callWindow"],
       ...(c.createdAt ? { createdAt: new Date(c.createdAt) } : {}),
       startedAt: c.startedAt ? new Date(c.startedAt) : null,
       completedAt: c.finishedAt ? new Date(c.finishedAt) : null,

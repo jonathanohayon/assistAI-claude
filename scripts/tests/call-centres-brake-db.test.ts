@@ -146,12 +146,17 @@ async function main() {
     const lifted = await act(id(1), ADMIN, "lift");
     assert.deepEqual([lifted.status, (lifted.json.campaign as Row).status, (lifted.json.campaign as Row).pausedByAdmin], [200, "paused", false]);
     assert.deepEqual(await inApp(1), ["paused", "another_paused_by_tamara"], "3 is still held");
-    await act(id(3), ADMIN, "lift");
-    for (const n of [1, 2, 3]) assert.deepEqual(await inApp(n), ["paused", null]);
+    // Ended by its owner, 3 still holds the others, until an admin lifts it.
+    assert.equal((await call("POST", `campaigns/${id(3)}/state`, ONE, { action: "finish" })).status, 200);
+    assert.deepEqual([await inApp(1), await inApp(3)], [["paused", "another_paused_by_tamara"], ["finished", null]]);
+    assert.deepEqual(await act(id(3), ONE, "lift"), { status: 403, json: { error: "Forbidden" } });
+    const free = await act(id(3), ADMIN, "lift");
+    assert.deepEqual([free.status, (free.json.campaign as Row).status, (free.json.campaign as Row).pausedByAdmin], [200, "completed", false]);
+    assert.deepEqual([await inApp(1), await inApp(2), await inApp(3)], [["paused", null], ["paused", null], ["finished", null]]);
     assert.equal(await apart(), others);
 
     const events = (await db.execute(sql`SELECT event, user_id, metadata FROM events WHERE event LIKE 'campaign_%' ORDER BY created_at`)) as unknown as { event: string; user_id: string; metadata: Row }[];
-    assert.deepEqual(events.map((e) => [e.event, e.metadata.campaignId]), [["campaign_pause", id(1)], ["campaign_pause", id(2)], ["campaign_brake_lifted", id(1)], ["campaign_brake_lifted", id(3)]]);
+    assert.deepEqual(events.map((e) => [e.event, e.metadata.campaignId]), [["campaign_pause", id(1)], ["campaign_pause", id(2)], ["campaign_brake_lifted", id(1)], ["campaign_complete", id(3)], ["campaign_brake_lifted", id(3)]]);
     assert.ok(!JSON.stringify(events).includes(ADMIN));
     console.log("ok: an admin's pause holds the account's campaigns until an admin lifts it");
   }
@@ -170,6 +175,7 @@ async function main() {
     const CHANGES = [
       ["a launch", () => call("POST", `campaigns/${id(1)}/state`, ONE, { action: "start" }), 409],
       ["a resumption", () => call("POST", `campaigns/${id(3)}/state`, ONE, { action: "resume" }), 409],
+      ["an end", () => call("POST", `campaigns/${id(3)}/state`, ONE, { action: "finish" }), 200],
       ["a creation", () => call("POST", "campaigns", ONE, { campaign: settings, requestId: id(9) }), 200],
       ["a change", () => call("POST", `campaigns/${id(1)}`, ONE, { campaign: settings }), 200],
       ["a pause", () => act(id(2), ONE, "pause"), 200],

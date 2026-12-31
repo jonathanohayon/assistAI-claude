@@ -3,6 +3,7 @@
 //   app              the mark: a campaign without it is not the app's;
 //   hours            the app's days and windows, in minutes;
 //   pausedBecause    why it is paused, when a reason was written;
+//   endedBecause     "owner" when its owner ended it before the last call;
 //   brake            there while an admin holds it (./campaign-brake.ts):
 //                    no answer repeats what it holds;
 //   wrongTexts, slowChecks
@@ -29,6 +30,7 @@ export type AppWindow = typeof NO_SHARED_HOURS & {
   app: typeof CALL_CENTRES_APP_MARK;
   hours: CampaignHours;
   pausedBecause?: string;
+  endedBecause?: string;
   brake?: Brake;
 };
 
@@ -54,7 +56,7 @@ export function windowOf(campaign: Pick<Campaign, "callWindow">): AppWindow {
     days.every((d) => isWhole(d, 6)) &&
     Array.isArray(windows) &&
     windows.every((one) => isWhole(one?.startMinute, 1440) && isWhole(one?.endMinute, 1440)) &&
-    (w.pausedBecause === undefined || typeof w.pausedBecause === "string");
+    [w.pausedBecause, w.endedBecause].every((why) => why === undefined || typeof why === "string");
   if (!readable) throw new Error("unreadable campaign hours");
   return w as AppWindow;
 }

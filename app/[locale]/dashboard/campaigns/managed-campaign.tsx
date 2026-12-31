@@ -13,10 +13,11 @@ import { CountTile } from "./campaign-launch";
 
 type Action = "pause" | "lift";
 
-/** The one button there is, or none. An admin acting for the account also holds a paused campaign, and lifts it. */
+/** The one button there is, or none. An admin acting for the account also holds a paused campaign, and lifts it, even once it is over: it holds the others too. */
 export function managedAction({ status, pausedByAdmin, forCustomer }: { status: string; pausedByAdmin: boolean; forCustomer: boolean }): { action: Action; label: "pauseCta" | "campaignBrakeCta" | "campaignLiftCta" } | null {
+  if (forCustomer && pausedByAdmin && status !== "running") return { action: "lift", label: "campaignLiftCta" };
   if (status !== "running" && status !== "paused") return null;
-  if (forCustomer) return pausedByAdmin && status === "paused" ? { action: "lift", label: "campaignLiftCta" } : { action: "pause", label: "campaignBrakeCta" };
+  if (forCustomer) return { action: "pause", label: "campaignBrakeCta" };
   return status === "running" ? { action: "pause", label: "pauseCta" } : null;
 }
 
@@ -68,7 +69,7 @@ export function ManagedCampaign({
       <div className="rounded-2xl border border-[#e2e8f0] bg-white px-5 py-4">
         <p className="text-[14px] font-bold text-[#18181b]">{t("campaignManagedTitle")}</p>
         <p className="mt-1 text-[13px] text-[#475569]">{t("campaignManagedBody")}</p>
-        {pausedByAdmin && (
+        {pausedByAdmin && status === "paused" && (
           <p role="status" className="mt-3 rounded-xl border border-[#fde68a] bg-[#fffbeb] px-3 py-2 text-[12px] font-semibold text-[#92400e]">
             {t("campaignPausedByAdmin")}
           </p>

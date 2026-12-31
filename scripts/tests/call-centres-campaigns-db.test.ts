@@ -13,9 +13,9 @@ import { plantGiven, replay, type Shared } from "./lib/call-centres-campaigns-re
 
 // Checked without a database too: the examples are the app's own, unchanged.
 const text = readFileSync(new URL("./fixtures/call-centres-campaigns.json", import.meta.url));
-assert.equal(createHash("sha256").update(text).digest("hex"), "06fba0afb75e35e18af229104f7bc0f0a9ff86df1079eec1a762b2b0f1a644c9");
+assert.equal(createHash("sha256").update(text).digest("hex"), "6e9a80a8df082f0904df9ca536794bb485301f96023f0862f0a319dccc59f2dc");
 const SHARED = JSON.parse(text.toString("utf8")) as Shared;
-assert.deepEqual([SHARED.examples.length, SHARED.later.length], [95, 9]);
+assert.deepEqual([SHARED.examples.length, SHARED.later.length], [122, 11]);
 
 const url = process.env.CALL_CENTRES_CAMPAIGNS_DB_URL;
 if (!url) {
@@ -302,7 +302,7 @@ async function main() {
     const unmarked = await kit.storedRow(id(4));
     assert.deepEqual(await post("campaigns", { campaign: settings, requestId: id(4) }), refused("invalid_request", 400));
     assert.deepEqual(await post(`campaigns/${id(4)}`, { campaign: settings }), refused("not_found", 404));
-    for (const action of ["start", "pause", "resume", "confirm"]) assert.deepEqual(await post(`campaigns/${id(4)}/state`, { action }), refused("not_found", 404));
+    for (const action of ["start", "pause", "resume", "confirm", "finish"]) assert.deepEqual(await post(`campaigns/${id(4)}/state`, { action }), refused("not_found", 404));
     assert.equal(await kit.storedRow(id(4)), unmarked);
     console.log("ok: one creation per id, whoever asks and however often; what its row holds");
   }
@@ -400,7 +400,7 @@ async function main() {
 
   // ── 8. The actions ─────────────────────────────────────────────────────
   {
-    const FROM = { start: "draft", resume: "paused", confirm: "running", pause: "running" } as const;
+    const FROM = { start: "draft", resume: "paused", confirm: "running", pause: "running", finish: "paused" } as const;
     for (const state of ["draft", "running", "paused", "finished"] as const) {
       for (const [action, from] of Object.entries(FROM)) {
         await kit.wipe();
@@ -409,8 +409,8 @@ async function main() {
         await kit.plant(ONE, mock(1, { state }), { window: { brake: { by: RECEPTION, at: "2026-12-03T09:00:00.000Z" } } });
         const before = await kit.storedRow(id(1));
         const got = await post(`campaigns/${id(1)}/state`, { action });
-        if (action === "pause" && state === "running") {
-          assert.deepEqual([got.status, (got.json.campaign as Row).state], [200, "paused"]);
+        if ((action === "pause" || action === "finish") && state === from) {
+          assert.deepEqual([got.status, (got.json.campaign as Row).state], [200, action === "pause" ? "paused" : "finished"]);
           continue;
         }
         assert.deepEqual(got, refused(state === from ? "activation_needed" : "invalid_transition", 409), `${action} from ${state}`);
@@ -419,6 +419,30 @@ async function main() {
     }
     for (const action of [undefined, null, "", "START", "lift", "toString", ["start"]]) assert.deepEqual(await post(`campaigns/${id(1)}/state`, { action }), refused("invalid_request", 400));
     console.log("ok: each action from each state");
+
+    // Ended by its owner, whatever was kept beside its hours.
+    await kit.wipe();
+    await db.execute(sql`DELETE FROM events`);
+    const kept = { pausedBecause: "account_stopped", wrongTexts: ["x"], slowChecks: [["y", 1, true]] };
+    await kit.plant(ONE, mock(1, { state: "paused", startedAt: "2026-11-03T10:00:00.000Z" }), { window: kept });
+    const [before] = await db.execute(sql`SELECT * FROM campaigns WHERE id = ${id(1)}`);
+    // Several at once: it ends once.
+    const answers = await Promise.all(Array.from({ length: 4 }, () => post(`campaigns/${id(1)}/state`, { action: "finish" })));
+    assert.deepEqual(answers.map((a) => a.status).sort(), [200, 409, 409, 409]);
+    for (const a of answers) if (a.status === 409) assert.deepEqual(a, refused("invalid_transition", 409));
+    const [after] = await db.execute(sql`SELECT * FROM campaigns WHERE id = ${id(1)}`);
+    const ended = answers.find((a) => a.status === 200)!.json.campaign as Row;
+    assert.deepEqual([ended.state, ended.endedBecause, ended.pausedBecause, ended.finishedAt], ["finished", "owner", null, new Date(String(after.completed_at)).toISOString()]);
+    assert.ok(Math.abs(Date.now() - Date.parse(String(ended.finishedAt))) < 60_000);
+    assert.deepEqual(after, { ...before, status: "completed", completed_at: after.completed_at, updated_at: after.updated_at, call_window: { ...(before.call_window as Row), endedBecause: "owner" } });
+    assert.deepEqual((await db.execute(sql`SELECT event, metadata FROM events WHERE event LIKE 'campaign_%'`)).map((e) => [e.event, e.metadata]), [
+      ["campaign_complete", { campaignId: id(1), action: "complete", status: "completed" }],
+    ]);
+    // Renamed, it stays so; one that ended by itself has no reason.
+    assert.equal(((await post(`campaigns/${id(1)}`, { campaign: { ...settings, captureFields: [], name: "Autre" } })).json.campaign as Row).endedBecause, "owner");
+    await kit.plant(ONE, mock(2, { state: "finished" }));
+    assert.equal((await one(2)).endedBecause, null);
+    console.log("ok: a paused campaign ended by its owner");
   }
 
   assert.deepEqual(ambient.reads, [], "the browser session and the ambient headers are not read");

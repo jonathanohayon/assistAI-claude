@@ -19,7 +19,7 @@ async function main() {
   const HOLD = "campaignBrakeCta";
   const LIFT = "campaignLiftCta";
   for (const [status, pausedByAdmin, owner, admin] of [
-    ["draft", false, null, null], ["running", false, PAUSE, HOLD], ["paused", false, null, HOLD], ["paused", true, null, LIFT], ["completed", false, null, null], ["archived", true, null, null],
+    ["draft", false, null, null], ["running", false, PAUSE, HOLD], ["paused", false, null, HOLD], ["paused", true, null, LIFT], ["completed", false, null, null], ["completed", true, null, LIFT], ["archived", true, null, LIFT],
   ] as const) {
     assert.equal(managedAction({ status, pausedByAdmin, forCustomer: false })?.label ?? null, owner, `${status}, its owner`);
     assert.equal(managedAction({ status, pausedByAdmin, forCustomer: true })?.label ?? null, admin, `${status}, an admin`);

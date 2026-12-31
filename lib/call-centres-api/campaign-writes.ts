@@ -10,6 +10,7 @@ import { userIdOnSite } from "@/lib/auth/account-lookup";
 import { DEFAULT_RETRY_RULES, type RetryRules } from "@/lib/campaigns/constants";
 import { db } from "@/lib/db";
 import { campaigns, users, type Campaign as Row } from "@/lib/db/schema";
+import { familyEvent } from "@/lib/event-classes";
 import { logEvent } from "@/lib/logger";
 
 import { readAgentRow } from "./agent";
@@ -126,32 +127,42 @@ export async function updateCampaign(
 }
 
 /** Each action, and the state it is for. */
-const ACTION_FROM = { start: "draft", resume: "paused", confirm: "running", pause: "running" } as const satisfies Record<string, CampaignState>;
+const ACTION_FROM = { start: "draft", resume: "paused", confirm: "running", pause: "running", finish: "paused" } as const satisfies Record<string, CampaignState>;
 export type CampaignAction = keyof typeof ACTION_FROM;
 export const isCampaignAction = (v: unknown): v is CampaignAction => typeof v === "string" && Object.hasOwn(ACTION_FROM, v);
 
-/** The only action that writes. */
+/** What is logged of the actions that write. */
+const DONE = {
+  pause: { message: "Campaign paused", logged: { action: "pause", status: "paused" } },
+  finish: { message: "Campaign ended by its owner", logged: { action: "complete", status: "completed" } },
+} as const;
+const endedByOwner = sql`${campaigns.callWindow} || jsonb_build_object('endedBecause', 'owner')`;
+
 export async function changeCampaignState(
   accountId: string,
   id: string,
   action: CampaignAction,
 ): Promise<Written<"not_found" | "invalid_transition" | "activation_needed" | "signed_out">> {
-  const paused = await inTransaction(async (tx) => {
+  const changed = await inTransaction(async (tx) => {
     if (!(await lockAccount(tx, accountId))) return "signed_out";
     const held = await lockCampaign(tx, accountId, id);
     if (!held) return "not_found";
     if (stateOf(held) !== ACTION_FROM[action]) return "invalid_transition";
-    if (action !== "pause") return "activation_needed";
-    const [row] = await tx.update(campaigns).set({ status: "paused", updatedAt: sql`now()` }).where(theCampaign(accountId, id)).returning();
-    return row;
+    if (action !== "pause" && action !== "finish") return "activation_needed";
+    // One finished keeps what an admin put on it (./campaign-brake.ts), which holds the account's other campaigns too.
+    const [row] = await tx
+      .update(campaigns)
+      .set(
+        action === "pause"
+          ? { status: "paused", updatedAt: sql`now()` }
+          : { status: "completed", completedAt: sql`now()`, updatedAt: sql`now()`, callWindow: endedByOwner },
+      )
+      .where(theCampaign(accountId, id))
+      .returning();
+    return { row, ...DONE[action] };
   });
-  if (typeof paused === "string") return { ok: false, code: paused };
-  await logEvent({
-    source: "web",
-    event: "campaign_pause",
-    message: "Campaign paused",
-    userId: accountId,
-    metadata: { campaignId: id.toLowerCase(), action: "pause", status: "paused" },
-  });
-  return written(accountId, paused);
+  if (typeof changed === "string") return { ok: false, code: changed };
+  const { row, message, logged } = changed;
+  await logEvent({ source: "web", event: familyEvent("campaign", logged.action), message, userId: accountId, metadata: { campaignId: id.toLowerCase(), ...logged } });
+  return written(accountId, row);
 }
