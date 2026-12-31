@@ -69,6 +69,26 @@ async function main() {
     for (const column of Object.values(getTableColumns(table as InstanceType<typeof PgTable>))) assert.doesNotMatch(column.getSQLType(), /\[\d*\]$/, column.name);
   }
   console.log("ok: 3. no column of the schema is a list");
+  // 4. The lists our SQL makes stay in the database: one element is read, or
+  // none. A new one is added here once a test reads what comes back.
+  const LISTS: Record<string, number> = {
+    "app/api/dashboard/client-visits/route.ts": 1, // [1]: calls-connector-filter-db
+    "lib/calls/query.ts": 1, // [1]: calls-routes-db
+    "lib/connectors/page.ts": 1, // [1]: calls-is-test-db
+    "lib/events/orphan-scrub-run.ts": 3, // in a condition: orphan-events-scrub-db
+  };
+  const LIST = /\barray_agg\s*\(|\b(?:any|all)\s*\(\s*\$\{|\bunnest\s*\(|\bARRAY\[|'\{\}'::\w+\[\]|\bsql\.param\s*\(|\bstring_to_array\s*\(/gi;
+  assert.equal("x = ANY(${ids}) array_agg(a) unnest(b)".match(LIST)?.length, 3);
+  const found: Record<string, number> = {};
+  const { execFileSync } = await import("node:child_process");
+  for (const file of execFileSync("git", ["ls-files", "-co", "--exclude-standard", "app", "lib"], { encoding: "utf8" }).split("\n")) {
+    if (!/\.tsx?$/.test(file)) continue;
+    const code = readFileSync(file, "utf8").replace(/^\s*(?:\/\/|\*|\/\*).*$/gm, "");
+    const n = code.match(LIST)?.length ?? 0;
+    if (n > 0) found[file] = n;
+  }
+  assert.deepEqual(found, LISTS);
+  console.log("ok: 4. no list made in SQL is read whole");
   console.log("ALL DB FIRST REQUEST TESTS PASSED");
   process.exit(0);
 }
