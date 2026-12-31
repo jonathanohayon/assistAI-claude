@@ -225,8 +225,10 @@ export async function loadNumberCountries(userId: string): Promise<NumberCountri
     const [account] = await db.select({ site: users.site, timeZone: users.timeZone }).from(users).where(eq(users.id, userId)).limit(1);
     if (account?.site !== "vox") return ISRAEL_ONLY();
     const missing = (codes: string[]) => (zoneOutside(account.timeZone, codes) ? { ownCountryMissing: true as const } : {});
-    const list = numberCountryDeps.worldOpen() ? await storedList() : null;
-    if (!list) return { ...ISRAEL_ONLY(), ...missing([ALWAYS_OPEN_COUNTRY]) };
+    if (!numberCountryDeps.worldOpen()) return { ...ISRAEL_ONLY(), ...missing([ALWAYS_OPEN_COUNTRY]) };
+    const list = await storedList();
+    // Not read, or too old: which countries are open is not known, so nothing is said of the customer's own.
+    if (!list) return ISRAEL_ONLY();
     const countries: NumberCountry[] = [
       ...ISRAEL_ONLY().countries,
       ...list.open.map((o) => ({ code: o.code, dialCode: DIAL_CODES[o.code], available: true as const })),
