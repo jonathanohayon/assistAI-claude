@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
+import { currencySign } from "../../lib/money";
 import { formatMonth, spendByCurrency } from "../../app/[locale]/dashboard/billing/charts/spend-data";
 
 const read = (p: string) => readFileSync(new URL(`../../${p}`, import.meta.url), "utf8");
@@ -30,6 +31,10 @@ assert.equal(formatMonth("not a date", "fr"), "not a date");
 
 // The page draws those groups, each with its own currency.
 const page = read("app/[locale]/dashboard/billing/client.tsx");
-assert.match(page, /spendByCurrency\(stats\.payments, currency\)\.map\(\(g\) => \(\s*<SpendChart key=\{g\.currency\} data=\{g\.data\} currency=\{g\.currency\}/);
+assert.match(page, /spendByCurrency\(stats\.payments, currency\)\.map\(\(g, _, all\) => \(\s*<SpendChart\s+key=\{g\.currency\}\s+data=\{g\.data\}\s+currency=\{g\.currency\}/);
+// Two charts: each names its currency beside the title, and has its own gradient. One: the title alone.
+assert.ok(page.includes('title={all.length > 1 ? `${t("spendTitle")} · ${currencySign(g.currency)}` : t("spendTitle")}'));
+assert.deepEqual([currencySign("EUR"), currencySign("ILS")], ["€", "₪"]);
+assert.ok(read("app/[locale]/dashboard/billing/charts/SpendChart.tsx").includes("`spend-chart-gradient-${currency}`"));
 assert.equal(page.match(/<SpendChart/g)?.length, 1);
 console.log("spend-chart: ok");

@@ -34,7 +34,7 @@ import { MinutesGauge } from "./charts/MinutesGauge";
 import OutcomeDonut from "./charts/OutcomeDonut";
 import SpendChart from "./charts/SpendChart";
 import { spendByCurrency } from "./charts/spend-data";
-import { formatMoney } from "@/lib/money";
+import { currencySign, formatMoney } from "@/lib/money";
 
 // The status → catalogue key map is shared with the settings page (./status-label.ts).
 
@@ -377,8 +377,14 @@ export function BillingClient({
       {stats && (
         <section className="flex flex-col gap-4">
           <SectionTitle title={t("sectionSpend")} />
-          {spendByCurrency(stats.payments, currency).map((g) => (
-            <SpendChart key={g.currency} data={g.data} currency={g.currency} title={t("spendTitle")} emptyLabel={t("chartEmpty")} />
+          {spendByCurrency(stats.payments, currency).map((g, _, all) => (
+            <SpendChart
+              key={g.currency}
+              data={g.data}
+              currency={g.currency}
+              title={all.length > 1 ? `${t("spendTitle")} · ${currencySign(g.currency)}` : t("spendTitle")}
+              emptyLabel={t("chartEmpty")}
+            />
           ))}
           <InvoicesTable
             payments={stats.payments}

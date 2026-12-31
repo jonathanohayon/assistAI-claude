@@ -16,3 +16,8 @@ export function formatMoney(amount: number, currency: string, locale: string, pe
     maximumFractionDigits: digits,
   }).format(amount);
 }
+
+/** The currency's sign alone, to name it: "€", "₪". */
+export function currencySign(currency: string): string {
+  return new Intl.NumberFormat("fr-FR", { style: "currency", currency }).formatToParts(0).find((p) => p.type === "currency")?.value ?? currency;
+}

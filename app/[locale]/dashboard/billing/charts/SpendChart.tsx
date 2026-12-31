@@ -24,8 +24,6 @@ export interface SpendChartProps {
   emptyLabel: string;
 }
 
-const GRADIENT_ID = "spend-chart-gradient";
-
 export default function SpendChart({
   data,
   currency,
@@ -33,6 +31,7 @@ export default function SpendChart({
   emptyLabel,
 }: SpendChartProps) {
   const locale = useLocale();
+  const gradientId = `spend-chart-gradient-${currency}`;
   const isEmpty = !data || data.length === 0;
 
   return (
@@ -59,7 +58,7 @@ export default function SpendChart({
             margin={{ top: 8, right: 8, left: 0, bottom: 0 }}
           >
             <defs>
-              <linearGradient id={GRADIENT_ID} x1="0" y1="0" x2="0" y2="1">
+              <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
                 <stop offset="0%" stopColor="var(--color-primary)" />
                 <stop offset="100%" stopColor="var(--color-accent)" />
               </linearGradient>
@@ -102,7 +101,7 @@ export default function SpendChart({
             />
             <Bar
               dataKey="amount"
-              fill={`url(#${GRADIENT_ID})`}
+              fill={`url(#${gradientId})`}
               radius={[6, 6, 0, 0]}
               maxBarSize={48}
             />
