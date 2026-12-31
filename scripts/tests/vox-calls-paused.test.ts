@@ -19,7 +19,7 @@ import { loadVoxShellAgents } from "../../app/vox-site/[locale]/compte/shell-sou
 import { numberPromise } from "../../components/vox/agents";
 import { NUMBER_GATE_REFUSALS } from "../../lib/connectors/number-cost-kind";
 import { TEST_CARD_MESSAGES } from "../../components/voice-module/test-messages";
-import { voxMessages } from "../../components/vox/i18n";
+import { VOX_MESSAGES, voxMessages } from "../../components/vox/i18n";
 import { VOX_LOCALES, type VoxLocale } from "../../components/vox/locales";
 import { ToastProvider } from "../../components/vox/Toast";
 import { VoxIntlProvider } from "../../components/vox/VoxIntlProvider";
@@ -150,6 +150,13 @@ async function main() {
       assert.ok(!(await step3(null, { loadNumberStanding: async () => ({ cost: null, refusal: NUMBER_GATE_REFUSALS[0] }) })).includes("data-mic-first"), `${l}: a number would be refused → not said`);
     }
 
+    // The demo agent is named on its card, with or without a number; an agent of its owner's says nothing.
+    {
+      const DEMO = `<p class="vx-agent__sub" data-agent-demo="">${esc(VOX_MESSAGES[l].Vox.account.agents.demo)}</p>`;
+      for (const c of [{ ...on, demo: true as const }, { ...bare, demo: true as const }]) assert.ok((await list(deps(pageOf([c]), null))).includes(DEMO), `${l} ${c.name}: named`);
+      assert.ok(!(await list(deps(page, null))).includes("data-agent-demo"), `${l}: its owner's own → nothing`);
+    }
+
     // Deleting a trial's agent uses its one number up for good: the dialog says so, only when the number really goes.
     {
       const more = esc(V.account.agent.releasedTrial);
@@ -188,9 +195,10 @@ async function main() {
     {
       const line = async (inTrial: boolean, cause: CallsPausedCause | null, refusal: "number_entitlement_trial_used" | "account_inactive" | "number_entitlement_none" | null, cs = [on]) =>
         list(deps(pageOf(cs, inTrial), cause, { loadNumberStanding: async () => ({ cost: null, refusal }) }));
-      const says = (html: string) => [A.addIncluded, A.number.used, A.number.over].filter((x) => html.includes(`>${esc(x)}<`));
+      const TRIAL = VOX_MESSAGES[l].Vox.account.agents.addIncludedTrial;
+      const says = (html: string) => [A.addIncluded, TRIAL, A.number.used, A.number.over].filter((x) => html.includes(`>${esc(x)}<`));
       for (const cs of [[on], []]) {
-        assert.deepEqual(says(await line(true, null, null, cs)), [A.addIncluded], `${l}: a trial whose number is free`);
+        assert.deepEqual(says(await line(true, null, null, cs)), [TRIAL], `${l}: a trial whose number is free`);
         assert.deepEqual(says(await line(true, null, "number_entitlement_trial_used", cs)), [A.number.used], `${l}: the trial's number is used`);
         assert.deepEqual(says(await line(true, "trial", "account_inactive", cs)), cs.length ? [A.number.over] : [], `${l}: the trial is over (the empty list says it in its own words)`);
         // The minutes used up: the claim's gate does not look at them (refusal null), and « Numéro inclus » under « vos agents ne prennent plus d'appels » would contradict it.

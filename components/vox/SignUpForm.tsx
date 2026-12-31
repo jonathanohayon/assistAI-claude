@@ -10,7 +10,7 @@ import { useActionState } from "react";
 import { AuthNotice } from "./AuthPanel";
 import { AUTH_UNAVAILABLE, SIGNUP_UNAVAILABLE, type VoxFormAction, type VoxSignUpState } from "./auth-state";
 import { Button } from "./Button";
-import { Field, Input } from "./Field";
+import { EmailField } from "./EmailField";
 
 /** `unavailable`: the page came back from Google with ?notice=signup_unavailable. */
 /** `initial`: the form's starting state (the action's answers replace it; tests render a given state). */
@@ -34,9 +34,7 @@ export function SignUpForm({
     <form action={formAction} className="vx-auth__form">
       {closed ? <AuthNotice tone="info">{t("auth.signUp.unavailable")}</AuthNotice> : null}
       {error ? <AuthNotice tone="error">{error}</AuthNotice> : null}
-      <Field id="vx-signup-email" label={t("auth.fields.email")}>
-        <Input name="email" type="email" autoComplete="email" required defaultValue={state.email ?? ""} />
-      </Field>
+      <EmailField id="vx-signup-email" defaultValue={state.email ?? ""} />
       <Button type="submit" className="vx-auth__wide" disabled={pending} aria-busy={pending || undefined}>
         {pending ? t("auth.signUp.pending") : t("auth.signUp.submit")}
       </Button>

@@ -43,6 +43,7 @@
       },
       "fields": {
         "email": "Adresse e-mail",
+        "emailInvalid": "Saisissez une adresse e-mail valide.",
         "password": "Mot de passe",
         "newPassword": "Nouveau mot de passe",
         "passwordHelp": "{min} caractères au minimum.",
@@ -897,6 +898,7 @@
         "count": "{used, plural, one {# agent} other {# agents}} sur {max}",
         "defaultName": "Votre agent",
         "mainNumber": "Répond sur votre numéro principal",
+        "demo": "Agent de démo",
         "noNumber": "Pas encore de numéro",
         "numberReleased": "Numéro libéré",
         "paused": "En pause",
@@ -909,7 +911,7 @@
           "secret_unreadable": "Régénérez le secret de votre agent : l'ancien n'est plus utilisable.",
           "unsafe_url": "Corrigez l'adresse de votre agent : elle ne peut pas être utilisée.",
           "generic": "Configuration à terminer.",
-          "no_number": "Attribuez un numéro à cet agent pour qu'il réponde."
+          "no_number": "Attribuez un numéro à cet agent pour qu'il reçoive des appels."
         },
         "lastCall": "Dernier appel : {when}",
         "noCall": "Aucun appel pour l'instant",
@@ -925,6 +927,7 @@
           "over": "Votre essai est terminé : il ne comprend plus de numéro."
         },
         "addIncluded": "Numéro inclus.",
+        "addIncludedTrial": "Numéro inclus dans l'essai.",
         "trial": "{max, plural, one {# agent} other {# agents}} pendant l'essai. L'ajout d'agents fait partie de l'offre.",
         "trialPaused": "L'ajout d'agents fait partie de l'offre.",
         "resumeYours": "Reprendre votre agent",
@@ -1227,7 +1230,7 @@
             "invalid": "Entrez de {min} à {max} chiffres, ou videz le champ."
           },
           "off": "Les numéros ouvrent bientôt. Votre agent est enregistré : vous lui attribuerez son numéro depuis Mes agents.",
-          "resumed": "Cet agent est enregistré sans numéro. Attribuez-lui son numéro pour qu'il réponde.",
+          "resumed": "Cet agent est enregistré sans numéro. Attribuez-lui son numéro pour qu'il reçoive des appels.",
           "secretOnce": "Le secret de cet agent n'est affiché qu'une fois, à sa création. Si vous ne l'avez pas copié, régénérez-le.",
           "secretOnceLink": "Ouvrir la page de l'agent",
           "claimed": "Le numéro de votre agent",

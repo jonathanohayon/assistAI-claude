@@ -2601,6 +2601,8 @@
   .vx-infotip__btn {
     /* focus scrolling (Tab) leaves room under the « i » for its note (info-tip-place.ts scrolls the rest) */
     scroll-margin-block-end: var(--vx-space-14);
+    /* and clear of the narrow screens' sticky top bar (.vx-app__bar) */
+    scroll-margin-block-start: calc(var(--vx-hit) + var(--vx-space-6));
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -3535,6 +3537,12 @@
     display: grid;
     gap: 4px;
     line-height: var(--vx-lh-snug);
+  }
+  /* Below 900 px the step's name is said by the stepper and the heading just above: the card's own is not shown (it still names the card). */
+  @media (max-width: 56.249rem) {
+    .vx-wizard__main[data-title-said] > .vx-panel > .vx-panel__head {
+      display: none;
+    }
   }
   .vx-wizard__intro {
     margin: 0;
@@ -6107,7 +6115,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: var(--vx-text-body-sm);
+    font-size: var(--vx-text-caption);
     font-weight: var(--vx-weight-semibold);
   }
   /* (a) the plan line never clips: it wraps */

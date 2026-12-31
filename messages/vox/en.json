@@ -43,6 +43,7 @@
       },
       "fields": {
         "email": "E-mail address",
+        "emailInvalid": "Enter a valid e-mail address.",
         "password": "Password",
         "newPassword": "New password",
         "passwordHelp": "At least {min} characters.",
@@ -897,6 +898,7 @@
         "count": "{used, plural, one {# agent} other {# agents}} of {max}",
         "defaultName": "Your agent",
         "mainNumber": "Answers on your main number",
+        "demo": "Demo agent",
         "noNumber": "No number yet",
         "numberReleased": "Number released",
         "paused": "Paused",
@@ -909,7 +911,7 @@
           "secret_unreadable": "Regenerate your agent's secret: the old one can no longer be used.",
           "unsafe_url": "Fix your agent's address: it can't be used.",
           "generic": "Setup to finish.",
-          "no_number": "Assign a number to this agent so it can answer."
+          "no_number": "Assign a number to this agent so it can receive calls."
         },
         "lastCall": "Last call: {when}",
         "noCall": "No calls yet",
@@ -925,6 +927,7 @@
           "over": "Your trial is over: it no longer includes a number."
         },
         "addIncluded": "Number included.",
+        "addIncludedTrial": "Number included in the trial.",
         "trial": "{max, plural, one {# agent} other {# agents}} during the trial. Adding agents is part of the plan.",
         "trialPaused": "Adding agents is part of the plan.",
         "resumeYours": "Resume your agent",
@@ -1227,7 +1230,7 @@
             "invalid": "Enter {min} to {max} digits, or clear the field."
           },
           "off": "Numbers open soon. Your agent is saved: you will give it its number from My agents.",
-          "resumed": "This agent is saved without a number. Give it its number so it can answer.",
+          "resumed": "This agent is saved without a number. Give it its number so it can receive calls.",
           "secretOnce": "This agent's secret is shown only once, when it is created. If you didn't copy it, regenerate it.",
           "secretOnceLink": "Open the agent's page",
           "claimed": "Your agent's number",

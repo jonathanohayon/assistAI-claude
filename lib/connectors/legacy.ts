@@ -118,6 +118,8 @@ export type ConnectorRowPick = {
   setupIssue: ConnectorSetupIssue | null;
   /** B7: deleting it would release its number (the delete's own test, number-claims.ts). */
   deleteReleasesNumber: boolean;
+  /** Its address is the demo agent's (the page's loader compares it, then drops the address). */
+  demo?: true;
 };
 
 /** The connector's calls, as attributed to it (lib/connectors/page.ts loadConnectorCalls). */
@@ -153,6 +155,7 @@ export function connectorRowView(row: ConnectorRowPick, calls: ConnectorCallSumm
     // Only when a call recorded the outcome (absent otherwise: older payloads unchanged).
     ...(calls?.lastOutcome ? { lastCallReached: calls.lastOutcome.ok } : {}),
     secretSet: row.secretSet,
+    ...(row.demo ? { demo: row.demo } : {}),
     deleteReleasesNumber: row.deleteReleasesNumber,
   };
 }

@@ -203,17 +203,18 @@ const digest = (s: string) => createHash("sha256").update(s).digest("hex").slice
 // 25/12: agent re-recorded (the pages compared: three empty role="status" lines only, the answers beside the switch, the secret and the delete).
 // 25/12: the wizard re-recorded (the pages compared: with the demo chosen, its two code blocks are gone, and React's generated ids; nothing else).
 // 25/12: one call re-recorded (its summary and transcript now come before the response times; calls-outcome-lines proves the same text, moved).
+// 31/12: agent and wizard re-recorded (the switch's « Activé » is gone, its label says it; the first step's card has data-title-said).
 const OFF_SNAPSHOT: Record<string, string> = {
   "fr:agents": "fce6b57c72e5deb8",
-  "fr:agent": "77931b807bf775fc",
-  "fr:wizard": "bac3b08592082435",
+  "fr:agent": "e2934338b80452d2",
+  "fr:wizard": "c358a59401172588",
   "fr:calls": "f75707d13ab3894a",
   "fr:call": "5c7dee4409b2e3f5",
   "fr:billing": "b04c6d2bf461e6fb",
   "fr:settings": "a4126a8f482b5cf1",
   "en:agents": "fce6b57c72e5deb8",
-  "en:agent": "77931b807bf775fc",
-  "en:wizard": "bac3b08592082435",
+  "en:agent": "e2934338b80452d2",
+  "en:wizard": "c358a59401172588",
   "en:calls": "f75707d13ab3894a",
   "en:call": "5c7dee4409b2e3f5",
   "en:billing": "b04c6d2bf461e6fb",
