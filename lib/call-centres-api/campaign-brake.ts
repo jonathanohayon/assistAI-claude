@@ -39,7 +39,7 @@ export async function pauseFromDashboard(accountId: string, id: string, adminId:
 }
 
 /** The campaign is not resumed. null = no such campaign. */
-export async function liftBrake(accountId: string, id: string): Promise<Row | null> {
+export async function liftBrake(accountId: string, id: string, adminId: string): Promise<Row | null> {
   const row = await inTransaction(async (tx) => {
     const held = (await lockAccount(tx, accountId)) ? await lockCampaign(tx, accountId, id) : null;
     if (!held) return null;
@@ -50,6 +50,6 @@ export async function liftBrake(accountId: string, id: string): Promise<Row | nu
       .returning();
     return lifted;
   });
-  if (row) await logEvent({ source: "web", event: "campaign_brake_lifted", message: "Campaign can be resumed again", userId: accountId, metadata: { campaignId: id } });
+  if (row) await logEvent({ source: "web", event: "campaign_brake_lifted", message: "Campaign can be resumed again", userId: accountId, metadata: { campaignId: id, adminId } });
   return row;
 }

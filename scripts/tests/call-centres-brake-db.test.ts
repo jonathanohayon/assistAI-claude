@@ -39,6 +39,7 @@ async function main() {
   const live = (await import("../../app/api/dashboard/campaigns/[id]/live/route")) as unknown as Route;
   const contacts = (await import("../../app/api/dashboard/campaigns/[id]/contacts/route")) as unknown as Route;
   const importing = (await import("../../app/api/dashboard/campaigns/[id]/import/route")) as unknown as Route;
+  const eventsRoute = (await import("../../app/api/dashboard/events/route")) as unknown as Route;
   const testCall = (await import("../../app/api/dashboard/campaigns/[id]/test-call/route")) as unknown as Route;
 
   // What lets an account of the app use the dashboard's campaigns.
@@ -157,7 +158,11 @@ async function main() {
 
     const events = (await db.execute(sql`SELECT event, user_id, metadata FROM events WHERE event LIKE 'campaign_%' ORDER BY created_at`)) as unknown as { event: string; user_id: string; metadata: Row }[];
     assert.deepEqual(events.map((e) => [e.event, e.metadata.campaignId]), [["campaign_pause", id(1)], ["campaign_pause", id(2)], ["campaign_brake_lifted", id(1)], ["campaign_complete", id(3)], ["campaign_brake_lifted", id(3)]]);
-    assert.ok(!JSON.stringify(events).includes(ADMIN));
+    // Who lifted it: for the admins only (`ask` refuses an admin's id in an owner's answer).
+    assert.deepEqual(events.map((e) => e.metadata.adminId), [undefined, undefined, ADMIN, undefined, ADMIN]);
+    const shown = async (viewer: string) => ((await ask(eventsRoute, "GET", "", viewer)).json.events as Row[]).map((e) => e.event as string);
+    assert.deepEqual((await shown(ONE)).sort(), ["campaign_complete", "campaign_pause", "campaign_pause"]);
+    assert.equal((await shown(ADMIN)).filter((event) => event === "campaign_brake_lifted").length, 2);
     console.log("ok: an admin's pause holds the account's campaigns until an admin lifts it");
   }
 

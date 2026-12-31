@@ -76,8 +76,9 @@ export const LIFT_ACTION = "lift";
 /** null = not a campaign of the app: there is no such action. */
 export async function liftManagedCampaign(accountId: string, id: string): Promise<NextResponse | null> {
   if (!isUuid(id)) return null;
-  if (!(await adminFor(accountId))) return (await hasAppCampaign(accountId, id)) ? NextResponse.json({ error: "Forbidden" }, { status: 403 }) : null;
-  const lifted = await inTime(liftBrake(accountId, id));
+  const adminId = await adminFor(accountId);
+  if (!adminId) return (await hasAppCampaign(accountId, id)) ? NextResponse.json({ error: "Forbidden" }, { status: 403 }) : null;
+  const lifted = await inTime(liftBrake(accountId, id, adminId));
   if (lifted === "unavailable") return unavailable();
   return lifted && NextResponse.json({ campaign: campaignForBrowser(lifted) });
 }
