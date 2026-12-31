@@ -554,7 +554,8 @@ async function main() {
       const html = wrap(l, h(AuthNotice, { tone: "info" }, VOX_MESSAGES[l].Vox.auth.verify.resent));
       assert.ok(!html.includes(ERROR_CLASS) && html.includes('role="status"'), `${l}: the resend notice is info, not error`);
     }
-    assert.equal(VOX_MESSAGES.fr.Vox.auth.verify.resent, "Si un compte attend une vérification, un nouveau code a été envoyé. Réessayez plus tard sinon.");
+    assert.equal(VOX_MESSAGES.fr.Vox.auth.verify.resent, "Si un compte attend une vérification, un nouveau code arrive par e-mail. Un seul code par minute : attendez un peu avant d'en redemander un.");
+    assert.equal(VOX_MESSAGES.en.Vox.auth.verify.resent, "If an account is waiting for verification, a new code is on its way by e-mail. Only one code a minute: wait a little before asking again.");
     assert.equal(VOX_MESSAGES.fr.Vox.auth.signUp.unavailable, "Les inscriptions ouvrent très bientôt.");
     assert.equal(VOX_MESSAGES.en.Vox.auth.signUp.unavailable, "Sign-ups open very soon.");
     const verifySrc = src("components/vox/VerifyEmailForm.tsx").replace(/^\s*\/\/.*$/gm, "");

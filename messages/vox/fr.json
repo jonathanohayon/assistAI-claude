@@ -128,7 +128,7 @@
         "submit": "Vérifier",
         "pending": "Vérification…",
         "resend": "Recevoir un nouveau code",
-        "resent": "Si un compte attend une vérification, un nouveau code a été envoyé. Réessayez plus tard sinon.",
+        "resent": "Si un compte attend une vérification, un nouveau code arrive par e-mail. Un seul code par minute : attendez un peu avant d'en redemander un.",
         "rateLimited": "Trop de demandes depuis cette connexion. Réessayez plus tard.",
         "expires": "Le code est valable {minutes} minutes. Pensez à vérifier vos indésirables.",
         "invalid": "Ce code n'est pas valide ou a expiré. Vérifiez l'adresse et le code, ou demandez un nouveau code.",
