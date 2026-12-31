@@ -34,10 +34,13 @@ export async function legacyTransferWriteUpdates(userId: string, transferNumber:
   };
 }
 
-/** A legacy tile-toggles write, plus a stored `tools` refresh, in one transaction. */
+/**
+ * A legacy tile-toggles write, plus a stored `tools` refresh, in one
+ * transaction. The settings row first, then the toggles: the order of
+ * lib/tools/write.ts writeTools.
+ */
 export async function setTileTogglesSyncingTools(userId: string, patch: Partial<TileToggles>): Promise<TileToggles> {
   return db.transaction(async (tx) => {
-    const toggles = await setTileTogglesIn(tx, userId, patch);
     const [row] = await tx
       .select({
         toolsConfig: agentConfigs.toolsConfig,
@@ -47,6 +50,7 @@ export async function setTileTogglesSyncingTools(userId: string, patch: Partial<
       .from(agentConfigs)
       .where(eq(agentConfigs.userId, userId))
       .for("update");
+    const toggles = await setTileTogglesIn(tx, userId, patch);
     if (row && row.toolsConfig != null) {
       await tx
         .update(agentConfigs)
